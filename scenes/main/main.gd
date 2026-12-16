@@ -1,6 +1,6 @@
 extends Control
-## V1 UI (still bare, no art). Plan the week: drag a square over blocks, then
-## queue orders. Nothing resolves until End Turn; the results of last turn's
+## V1 UI. The city is drawn in isometric by IsoCityView. Plan the week: drag
+## across blocks to select them, then queue orders. Nothing resolves until End Turn; the results of last turn's
 ## orders are listed on the right, and hovering an entry highlights where it
 ## happened on the grid.
 
@@ -13,7 +13,8 @@ var target_kind := ""                         ## "", "soften" or "siege": waitin
 var target_action = 0
 var target_button: Button = null
 var target_label := ""
-var _hot_view: BlockView = null               ## block under the mouse
+var _hot_block: Block = null                  ## block under the mouse
+var _hot_slot := -1
 var hover_label: Label
 
 var _dragging := false
@@ -23,12 +24,11 @@ var _base_selection: Array[Block] = []
 var _drag_start := Vector2.ZERO
 var _drag_now := Vector2.ZERO
 
-var grid_buttons: Dictionary = {}   ## block_id -> BlockView
+var city_view: IsoCityView
 var heat_entries: Array = []        ## heat/raid news gathered while a turn resolves
 var results: Array = []             ## last turn's results (copied from TurnManager + heat news)
 var log_lines: Array[String] = []
 
-var selection_overlay: Control
 var orders_list: ItemList
 var results_list: ItemList
 
@@ -78,16 +78,9 @@ func _ready() -> void:
 # ---------------------------------------------------------------- build
 
 func _apply_layout() -> void:
-	## Size the blocks so the whole map fits the window height, and give the map
-	## panel exactly the width it needs; the side panel takes the rest.
+		## The map takes about two thirds of the window; the side panel the rest.
 	var vp := get_viewport_rect().size
-	var gap := 4.0
-	var side := clampi(int((vp.y - 40.0 - gap * (GameState.GRID_HEIGHT - 1)) / GameState.GRID_HEIGHT), 56, 140)
-	for view in grid_buttons.values():
-		view.custom_minimum_size = Vector2(side, side)
-		view.queue_redraw()
-	var map_width := GameState.GRID_WIDTH * side + gap * (GameState.GRID_WIDTH - 1) + 24.0
-	$HSplit.split_offset = int(minf(map_width, vp.x * 0.62))
+	$HSplit.split_offset = int(vp.x * 0.66)
 
 
 func _fit_side_panel() -> void:
@@ -168,38 +161,18 @@ func _build_lists() -> void:
 
 
 func _build_grid() -> void:
-	grid_container.columns = GameState.GRID_WIDTH
-	grid_container.mouse_filter = Control.MOUSE_FILTER_STOP
-	grid_container.gui_input.connect(_on_grid_input)
-	grid_container.mouse_exited.connect(_clear_mouse_hover)
-	for y in range(GameState.GRID_HEIGHT):
-		for x in range(GameState.GRID_WIDTH):
-			var block: Block = GameState.grid.get_block(x, y)
-			var view := BlockView.new()
-			view.block = block
-			view.grid = GameState.grid
-			view.custom_minimum_size = Vector2(66, 66)
-			view.mouse_filter = Control.MOUSE_FILTER_IGNORE   ## the grid container handles click and drag
-			grid_container.add_child(view)
-			grid_buttons[block.block_id] = view
-
-	# Overlay that draws the drag square. It is a sibling of the grid inside
-	# the PanelContainer, so it fills the same area and shares its coordinates.
-	selection_overlay = Control.new()
-	selection_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	selection_overlay.draw.connect(_draw_selection_square)
-	grid_container.get_parent().add_child(selection_overlay)
-
-
-func _draw_selection_square() -> void:
-	if not _dragging:
-		return
-	var r := Rect2(_drag_start, Vector2.ZERO).expand(_drag_now)
-	if r.size.length() < 6.0:
-		return
-	var c := Color(1.0, 0.4, 0.4) if _drag_removing else Color.WHITE
-	selection_overlay.draw_rect(r, Color(c.r, c.g, c.b, 0.12), true)
-	selection_overlay.draw_rect(r, Color(c.r, c.g, c.b, 0.9), false, 2.0)
+	## Swap the old flat grid of squares for the isometric city view.
+	var panel := grid_container.get_parent()
+	panel.remove_child(grid_container)
+	grid_container.queue_free()
+	city_view = IsoCityView.new()
+	city_view.grid = GameState.grid
+	city_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	city_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	city_view.mouse_filter = Control.MOUSE_FILTER_STOP
+	city_view.gui_input.connect(_on_grid_input)
+	city_view.mouse_exited.connect(_clear_mouse_hover)
+	panel.add_child(city_view)
 
 
 # ---------------------------------------------------------------- refresh
@@ -226,28 +199,30 @@ func _refresh_grid_colors() -> void:
 			marked[bid].append(o["slot"])
 		else:
 			block_orders[bid] = true
-	for block_id in grid_buttons.keys():
-		var view: BlockView = grid_buttons[block_id]
-		view.selected = selected_blocks.has(view.block)
-		view.hovered = block_id == hover_block_id
-		view.focus_slot = hover_slot_idx if block_id == hover_block_id else -1
-		view.hot = view == _hot_view
-		view.target_mode = target_kind != ""
-		view.valid_slots = []
-		if target_kind != "":
-			for i in range(view.block.businesses.size()):
-				if TurnManager.target_valid(view.block, i, me, target_kind):
-					view.valid_slots.append(i)
-		view.marked_slots = []
-		if marked.has(block_id):
-			view.marked_slots.assign(marked[block_id])
-		view.block_marked = block_orders.has(block_id)
-		view.queue_redraw()
+	city_view.selected_ids.clear()
+	for b in selected_blocks:
+		city_view.selected_ids[b.block_id] = true
+	city_view.focus_block_id = hover_block_id
+	city_view.focus_slot = hover_slot_idx
+	city_view.hot_block_id = _hot_block.block_id if _hot_block != null else ""
+	city_view.hot_slot = _hot_slot
+	city_view.target_mode = target_kind != ""
+	city_view.valid_slots.clear()
+	if target_kind != "":
+		for block: Block in GameState.grid.blocks.values():
+			var valid: Array[int] = []
+			for i in range(block.businesses.size()):
+				if TurnManager.target_valid(block, i, me, target_kind):
+					valid.append(i)
+			city_view.valid_slots[block.block_id] = valid
+	city_view.marked_slots = marked
+	city_view.marked_blocks = block_orders
+	city_view.queue_redraw()
 
 
 func _refresh_info_panel() -> void:
 	if selected_block == null:
-		info_label.text = "[b]Click a block, or drag a square over several.[/b]"
+		info_label.text = "[b]Click a block, or drag across several. Wheel zooms, middle-drag or WASD pans, Home fits the city.[/b]"
 		return
 
 	var text := "[b]Block %s[/b]  (hostility to you: %d%%)\n" % [selected_block.block_id, int(round(TerritorySystem.hostility_for(selected_block, GameState.get_player(), GameState.grid) * 100.0))]
@@ -352,43 +327,36 @@ func _clear_hover() -> void:
 
 
 func _clear_mouse_hover() -> void:
-	for view in grid_buttons.values():
-		view.hover_slot = -1
-	_hot_view = null
+	_hot_block = null
+	_hot_slot = -1
 	hover_label.text = "Hover a business for details."
 	_refresh_grid_colors()
 
 
-## Track what is under the mouse: highlights the block and slot, and shows
-## the business details in the line above the action buttons.
+## Track what is under the mouse: highlights the building, and shows the
+## business details in the line above the action buttons.
 func _update_mouse_hover(pos: Vector2) -> void:
-	var new_hot: BlockView = null
-	var slot := -1
-	for block_id in grid_buttons.keys():
-		var v: BlockView = grid_buttons[block_id]
-		if Rect2(v.position, v.size).has_point(pos):
-			new_hot = v
-			slot = v.slot_at(pos - v.position)
-			break
-	for v in grid_buttons.values():
-		v.hover_slot = -1
-	_hot_view = new_hot
-	if new_hot != null:
-		new_hot.hover_slot = slot
-	hover_label.text = _hover_text(new_hot, slot)
+	var hit := city_view.pick(pos)
+	var block: Block = hit["block"]
+	var slot: int = hit["slot"]
+	if block == _hot_block and slot == _hot_slot:
+		return
+	_hot_block = block
+	_hot_slot = slot
+	hover_label.text = _hover_text(block, slot)
 	_refresh_grid_colors()
 
 
-func _hover_text(view: BlockView, slot: int) -> String:
+func _hover_text(block: Block, slot: int) -> String:
 	var prefix := ""
 	if target_kind != "":
 		prefix = "%s: " % target_label
-	if view == null:
+	if block == null:
 		return prefix + ("click a business, right-click or Esc to cancel." if target_kind != "" else "Hover a business for details.")
 	if slot < 0:
-		return "%sBlock %s" % [prefix, view.block.block_id]
-	var b: Business = view.block.businesses[slot]
-	var text := "%s (block %s): %s" % [BusinessDefs.display_name(b.econ_type), view.block.block_id, Business.Status.keys()[b.status].capitalize()]
+		return "%sBlock %s" % [prefix, block.block_id]
+	var b: Business = block.businesses[slot]
+	var text := "%s (block %s): %s" % [BusinessDefs.display_name(b.econ_type), block.block_id, Business.Status.keys()[b.status].capitalize()]
 	if b.owner_gang_id != "":
 		var g: GangData = GameState.get_gang(b.owner_gang_id)
 		text += ", %s" % (g.display_name if g else b.owner_gang_id)
@@ -398,33 +366,20 @@ func _hover_text(view: BlockView, slot: int) -> String:
 	if b.status == Business.Status.FRONT:
 		text += "  garrison %d" % b.garrison_strength
 	if target_kind != "":
-		text = prefix + text + ("" if TurnManager.target_valid(view.block, slot, GameState.player_gang_id, target_kind) else "  [not a valid target]")
+		text = prefix + text + ("" if TurnManager.target_valid(block, slot, GameState.player_gang_id, target_kind) else "  [not a valid target]")
 	return text
 
 
 # ---------------------------------------------------------------- selection
 
 func _block_at(pos: Vector2) -> Block:
-	for block_id in grid_buttons.keys():
-		var btn: BlockView = grid_buttons[block_id]
-		if Rect2(btn.position, btn.size).has_point(pos):
-			return GameState.grid.blocks[block_id]
-	return null
+	return city_view.pick(pos)["block"]
 
 
+## Blocks in the grid rectangle from the block where the drag started to the
+## block under the mouse now.
 func _blocks_in_drag() -> Array[Block]:
-	var found: Array[Block] = []
-	var r := Rect2(_drag_start, Vector2.ZERO).expand(_drag_now)
-	if r.size.length() < 6.0:
-		var single := _block_at(_drag_start)
-		if single != null:
-			found.append(single)
-	else:
-		for block_id in grid_buttons.keys():
-			var btn: BlockView = grid_buttons[block_id]
-			if Rect2(btn.position, btn.size).intersects(r):
-				found.append(GameState.grid.blocks[block_id])
-	return found
+	return city_view.blocks_between(_drag_start, _drag_now)
 
 
 func _update_selection() -> void:
@@ -463,14 +418,13 @@ func _on_grid_input(event: InputEvent) -> void:
 			_update_selection()
 		elif not event.pressed and event.button_index == _drag_button:
 			_dragging = false
-		selection_overlay.queue_redraw()
 		_refresh_grid_colors()
 		_refresh_info_panel()
 	elif event is InputEventMouseMotion:
 		if _dragging:
 			_drag_now = event.position
 			_update_selection()
-			selection_overlay.queue_redraw()
+			_update_mouse_hover(event.position)
 			_refresh_grid_colors()
 		else:
 			_update_mouse_hover(event.position)
@@ -483,11 +437,11 @@ func _handle_target_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			_exit_target_mode()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
-			var block := _block_at(event.position)
+			var hit := city_view.pick(event.position)
+			var block: Block = hit["block"]
 			if block == null:
 				return
-			var view: BlockView = grid_buttons[block.block_id]
-			var slot := view.slot_at(event.position - view.position)
+			var slot: int = hit["slot"]
 			if slot < 0 or not TurnManager.target_valid(block, slot, GameState.player_gang_id, target_kind):
 				_on_turn_log("Not a valid target for %s." % target_label)
 				return
@@ -565,9 +519,9 @@ func _on_target_button(button: Button, kind: String, action, label: String) -> v
 	target_button = button
 	target_label = label
 	button.set_pressed_no_signal(true)
-	grid_container.mouse_default_cursor_shape = Control.CURSOR_CROSS
+	city_view.mouse_default_cursor_shape = Control.CURSOR_CROSS
 	_on_turn_log("%s: click a business on the map. Right-click or Esc to cancel." % label)
-	hover_label.text = _hover_text(_hot_view, -1)
+	hover_label.text = _hover_text(_hot_block, -1)
 	_refresh_grid_colors()
 
 
@@ -577,7 +531,7 @@ func _exit_target_mode() -> void:
 	target_kind = ""
 	target_button = null
 	target_label = ""
-	grid_container.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	city_view.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	hover_label.text = "Hover a business for details."
 	_refresh_grid_colors()
 
