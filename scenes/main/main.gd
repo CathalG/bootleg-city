@@ -225,7 +225,7 @@ func _refresh_grid_colors() -> void:
 
 func _refresh_info_panel() -> void:
 	if selected_block == null:
-		info_label.text = "[b]Click a block, or drag across several. Wheel zooms, middle-drag or WASD pans, Home fits the city.[/b]"
+		info_label.text = "[b]Click a block, or drag across several. Hold Ctrl to add to the selection, right-drag to remove. Wheel zooms, middle-drag or WASD pans, Home fits the city.[/b]"
 		return
 
 	var text := "[b]Block %s[/b]  (hostility to you: %d%%)\n" % [selected_block.block_id, int(round(TerritorySystem.hostility_for(selected_block, GameState.get_player(), GameState.grid) * 100.0))]
@@ -386,8 +386,8 @@ func _blocks_in_drag() -> Array[Block]:
 
 
 func _update_selection() -> void:
-	## Left-drag adds the squared blocks to what was already selected;
-	## right-drag removes them.
+	## Left-drag selects the blocks between the start and the mouse, on top of
+	## _base_selection (empty unless Ctrl/Shift was held); right-drag removes them.
 	var inside := _blocks_in_drag()
 	selected_blocks.clear()
 	for b in _base_selection:
@@ -417,7 +417,10 @@ func _on_grid_input(event: InputEvent) -> void:
 			_drag_button = event.button_index
 			_drag_start = event.position
 			_drag_now = event.position
-			_base_selection.assign(selected_blocks)
+			## Plain click or drag replaces the selection; Ctrl (or Shift)
+			## adds to it, and right-drag removes from it.
+			var keep: bool = _drag_removing or event.ctrl_pressed or event.shift_pressed or event.meta_pressed
+			_base_selection.assign(selected_blocks if keep else [])
 			_update_selection()
 		elif not event.pressed and event.button_index == _drag_button:
 			_dragging = false

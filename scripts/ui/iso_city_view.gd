@@ -57,6 +57,8 @@ var marked_blocks := {}            ## block_id -> true (block-level order queued
 var zoom := 0.5
 var pan := Vector2.ZERO            ## screen position of world origin
 var _panning := false
+var _add_mode := false
+var _last_mouse := Vector2.ZERO            ## Ctrl/Shift held: show a "+" by the cursor
 var _fitted := false
 
 var _tex := {}                     ## art name -> Texture2D
@@ -273,6 +275,11 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	var add := not target_mode and (Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_META))
+	if add != _add_mode or (add and get_local_mouse_position() != _last_mouse):
+		_add_mode = add
+		_last_mouse = get_local_mouse_position()
+		queue_redraw()
 	var d := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		d.x += 1
@@ -304,6 +311,12 @@ func _draw() -> void:
 	_draw_territory_edges()
 	draw_set_transform(Vector2.ZERO)
 	_draw_markers()
+	if _add_mode and Rect2(Vector2.ZERO, size).has_point(_last_mouse):
+		var c := _last_mouse + Vector2(18, 18)
+		draw_circle(c, 9.0, Color(0, 0, 0, 0.8))
+		draw_circle(c, 7.5, Color(0.3, 0.85, 0.4))
+		draw_line(c + Vector2(-4.5, 0), c + Vector2(4.5, 0), Color.WHITE, 2.0)
+		draw_line(c + Vector2(0, -4.5), c + Vector2(0, 4.5), Color.WHITE, 2.0)
 
 
 func _draw_ground() -> void:
