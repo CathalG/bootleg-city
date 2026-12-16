@@ -534,10 +534,16 @@ func _draw_building(block: Block, i: int) -> void:
 
 
 func _blit(tex: Texture2D, r: Rect2, flip: bool, modulate_color: Color) -> void:
-	if flip:
-		draw_texture_rect(tex, Rect2(r.position + Vector2(r.size.x, 0), Vector2(-r.size.x, r.size.y)), false, modulate_color)
-	else:
+	if not flip:
 		draw_texture_rect(tex, r, false, modulate_color)
+		return
+	# Mirror about the sprite's own centre line. (A negative-width rect does not
+	# mirror in place: Godot draws it one sprite-width off to the side.)
+	var base := Transform2D(0.0, Vector2(zoom, zoom), 0.0, pan)
+	var mirror := Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(2.0 * r.get_center().x, 0))
+	draw_set_transform_matrix(base * mirror)
+	draw_texture_rect(tex, r, false, modulate_color)
+	draw_set_transform_matrix(base)
 
 
 func _draw_rubble(lot: Vector2) -> void:
