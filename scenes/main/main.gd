@@ -227,7 +227,7 @@ func _refresh_grid_colors() -> void:
 
 func _refresh_info_panel() -> void:
 	if selected_block == null:
-		info_label.text = "[b]Click a block, or drag across several. Hold Ctrl to add to the selection, right-drag to remove. Wheel zooms, middle-drag or WASD pans, Home fits the city.[/b]"
+		info_label.text = "[b]Click a block, or drag across several. Hold Ctrl to add to the selection, right-drag to remove. Wheel zooms, middle-drag or WASD pans, Home fits the city, M changes the mood.[/b]"
 		return
 
 	var text := "[b]Block %s[/b]  (hostility to you: %d%%)\n" % [selected_block.block_id, int(round(TerritorySystem.hostility_for(selected_block, GameState.get_player(), GameState.grid) * 100.0))]
