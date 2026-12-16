@@ -48,6 +48,7 @@ var results_list: ItemList
 
 
 func _ready() -> void:
+	add_child(preload("res://autoload/ScreenCapture.gd").new())   ## F12 / Claude screenshots (debug only)
 	GameState.reset_new_game()
 	EventBus.heat_event.connect(_on_heat_event)
 
