@@ -1,0 +1,94 @@
+# Gemini prompts for the next sheets
+
+Attach the style reference named under each prompt every time. Download as PNG if offered.
+Common rules are baked into each prompt: same 2:1 isometric camera from the south, light from the upper left,
+flat solid magenta (#FF00FF) background, generous spacing, no shadows onto the background, no caption text.
+
+## 1. Gangster walk cycle (attach reference/gangster-01.png)
+```
+Using the attached character sheet as the exact reference, draw the SAME gangster (same fedora, long dark overcoat, waistcoat and tie, tommy gun, same proportions, same pixel-art style and palette) as a walking animation sprite sheet.
+
+Row 1: 4 frames walking towards the bottom-left of the screen (three-quarter front view). Frames: left foot forward, legs passing, right foot forward, legs passing.
+Row 2: 4 frames walking towards the top-left of the screen (three-quarter back view), same 4 steps.
+
+Every frame the same size and scale as the attached sheet, feet on the same baseline, figures evenly spaced in a neat grid with lots of empty space between them. Gun held the same way in every frame. 2:1 isometric game angle, light from the upper left. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text or labels.
+```
+
+## 2. Trees, parks and street greenery (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted palette, light from the upper left, camera from the south.
+
+Draw these separate assets, arranged in a neat grid with generous empty space between them:
+- 4 single street trees with a small square of soil and an iron tree guard: a full summer oak, a London plane tree, a tall thin elm, a young sapling
+- 2 bare winter trees
+- a small city park on one square lot: gravel paths in a cross, grass, two benches, a lamp post, a bronze statue on a plinth in the middle
+- a park lot with a small round fountain, flower beds and a low iron railing round the edge
+- a bandstand on a lawn
+- a short run of clipped hedge, a park bench, a stone planter with flowers
+
+Each park piece sits on a flat diamond-shaped lot base the same width as one building base in the reference image. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no text or labels.
+```
+
+## 3. Hospitality businesses (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted brick, limestone and copper palette, warm lit windows, light from the upper left, camera from the south.
+
+Draw 7 separate small city buildings, each on its own square pavement lot, all with the SAME footprint size (a single lot, the same base width as the buildings in the reference), 2 to 4 storeys tall:
+1. a corner bar with a striped awning and a "BAR" sign
+2. a pool hall with a long low frontage and a "BILLIARDS" sign
+3. a deli with a hanging meat-shop sign and crates outside
+4. a small cafe with an awning and two little tables on the pavement
+5. a corner grocery store with fruit stands
+6. a restaurant with tall arched windows and a canopy over the door
+7. a nightclub with a flashy neon-style marquee and a doorman's rope
+
+Each building shows a distinct shopfront so it is recognisable at small size. Arrange them in a neat grid with generous empty space between them. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no caption text under the buildings (shop signs on the buildings are fine).
+```
+
+## 4. Service businesses (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted palette, light from the upper left, camera from the south.
+
+Draw 6 separate small city buildings, each on its own square pavement lot, all with the SAME footprint size (a single lot, the same base width as the buildings in the reference), 1 to 3 storeys tall:
+1. a barbershop with a red-and-white striped pole
+2. a beauty salon with a curved shop window
+3. a tattoo parlour in a narrow building with a painted sign
+4. a boxing gym in a brick building with big windows
+5. an auto repair garage with a roll-up door and an old car inside
+6. a hand car wash: an open-sided brick shed with a car and buckets
+
+Each building shows a distinct shopfront so it is recognisable at small size. Arrange them in a neat grid with generous empty space between them. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no caption text under the buildings (signs on the buildings are fine).
+```
+
+## 5. Construction, trade and finance (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted palette, light from the upper left, camera from the south.
+
+Draw 8 separate city buildings, each on its own square pavement lot, all with the SAME footprint size (a single lot, the same base width as the buildings in the reference):
+1. a builder's yard with stacked timber, bricks and a small office hut
+2. a waste-hauling depot with a garbage truck and bins behind a fence
+3. a real estate office with "FOR SALE" boards in the window
+4. a wholesale food warehouse with a loading dock
+5. a vending machine supplier's workshop with machines on the pavement
+6. a holding company: a narrow, tall stone office tower, 6 storeys
+7. a financial services office: a smart limestone building with columns, 3 storeys
+8. a property investment firm: a modern 1920s art-deco office block, 5 storeys
+
+Arrange them in a neat grid with generous empty space between them. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no caption text under the buildings.
+```
+
+## 6. Residences and the gang office (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted brick palette, some lit windows, light from the upper left, camera from the south.
+
+Draw 7 separate residential buildings, each on its own square pavement lot, all with the SAME footprint size (a single lot, the same base width as the buildings in the reference):
+1. a 5-storey brick tenement with fire escapes and washing lines
+2. a pair of brownstone houses with front stoops
+3. a narrow wooden rooming house
+4. a 4-storey apartment block with a water tower on the roof
+5. a corner building with flats above a boarded-up shop
+6. a modest 2-storey house with a small yard
+7. a gang headquarters: a plain 3-storey brick office above a social club, blinds drawn, a car parked out front
+
+Arrange them in a neat grid with generous empty space between them. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no caption text.
+```
