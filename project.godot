@@ -24,6 +24,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 GameState="*res://autoload/GameState.gd"
 TurnManager="*res://autoload/TurnManager.gd"
 EventBus="*res://autoload/EventBus.gd"
+ScreenCapture="*res://autoload/ScreenCapture.gd"
 
 [display]
 

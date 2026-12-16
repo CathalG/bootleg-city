@@ -15,7 +15,7 @@ class_name IsoCityView
 
 const UNIT_W := 128.0              ## width of one lot diamond at zoom 1
 const UNIT_H := 64.0
-const ROAD := 1.5                  ## street width, in lots
+const ROAD := 2.0                  ## street width, in lots
 const PITCH := 3.0 + ROAD          ## one block plus the street on its north-west side
 const WALK := 0.16                 ## pavement round each block, in lots
 const RING := [
@@ -32,14 +32,15 @@ const CATEGORY_ART := {
 	"finance": "bank",
 	"residence": "brownstone-row",
 }
-const BASE_DROP := 0.07            ## sprites' painted pavement sits slightly below the lot's bottom corner
+const BASE_DROP := 0.07
+const BUILDING_SCALE := 0.86       ## buildings a little narrower than their lot, so pavement and street show            ## sprites' painted pavement sits slightly below the lot's bottom corner
 
-const ASPHALT := Color(0.20, 0.22, 0.22)
-const KERB := Color(0.42, 0.41, 0.38)
+const ASPHALT := Color(0.17, 0.18, 0.19)
+const KERB := Color(0.55, 0.53, 0.49)
 const YARD := Color(0.27, 0.25, 0.22)
-const ROAD_PAINT := Color(0.85, 0.80, 0.55, 0.35)
-const JUNCTION := Color(0.23, 0.245, 0.245)
-const ZEBRA := Color(0.88, 0.86, 0.80, 0.55)
+const ROAD_PAINT := Color(0.92, 0.85, 0.55, 0.55)
+const JUNCTION := Color(0.17, 0.18, 0.19)
+const ZEBRA := Color(0.88, 0.86, 0.80, 0.35)
 
 signal view_moved   ## zoom or pan changed: what is under the mouse may have changed
 
@@ -222,10 +223,11 @@ func _flipped(block: Block, slot: int) -> bool:
 
 func _sprite_rect(art_name: String, lot: Vector2) -> Rect2:
 	var tex: Texture2D = _tex[art_name]
-	var w := UNIT_W
+	var w := UNIT_W * BUILDING_SCALE
 	var h := tex.get_height() * w / tex.get_width()
-	var bottom := world(lot.x + 1, lot.y + 1)
-	return Rect2(Vector2(bottom.x - w * 0.5, bottom.y + UNIT_H * BASE_DROP - h), Vector2(w, h))
+	var centre := world(lot.x + 0.5, lot.y + 0.5)
+	var base := centre.y + UNIT_H * (0.5 + BASE_DROP) * BUILDING_SCALE
+	return Rect2(Vector2(centre.x - w * 0.5, base - h), Vector2(w, h))
 
 
 # ---------------------------------------------------------------- picking
