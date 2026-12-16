@@ -113,7 +113,7 @@ func _report(pop: Population, ms: int) -> void:
 		for x in range(10):
 			row += letters.get(pop.district_by_block.get(CityGrid.key(x, y), ""), "?") + " "
 		print(row)
-	print("  I Irish  T Italian  J Jewish  G German  P Polish  R Russian  B Black  C Chinese  A Uptown")
+	print("  I Irish  T Italian  J Jewish  G German  P Polish  R Russian  B Black  C Chinese  A Yankee (Uptown)")
 
 	print("\nA few citizens:")
 	for id in [0, 1, 2, 3, 500, 2500, 5000, 7500, 9000]:

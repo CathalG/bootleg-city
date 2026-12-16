@@ -133,7 +133,7 @@ const GROUPS := {
 			"Ong", "Kwong", "Tam", "Lau", "Ho", "Wu", "Seto", "Yip", "Low", "Hong"],
 	},
 	"american": {
-		"label": "Old-stock American", "share": 12.0, "district": "Uptown", "bachelor_share": 0.18,
+		"label": "Yankee", "share": 12.0, "district": "Uptown", "bachelor_share": 0.18,
 		"male": ["John", "William", "James", "George", "Charles", "Robert", "Frank", "Edward", "Henry", "Harry",
 			"Walter", "Arthur", "Albert", "Clarence", "Fred", "Harold", "Paul", "Raymond", "Richard", "Roy",
 			"Ralph", "Howard", "Earl", "Herbert", "Elmer", "Lloyd", "Chester"],

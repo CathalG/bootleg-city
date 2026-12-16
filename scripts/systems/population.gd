@@ -165,9 +165,12 @@ func _workplace_label(p: Person) -> String:
 
 ## BBCode lines for the building card: who owns, works at or lives in a lot.
 func describe_business(business_id: String, max_names: int = 6) -> String:
-	var t := ""
 	var owner := owner_of(business_id)
 	var b: Business = _business_by_id.get(business_id)
+	var t := ""
+	var hood := district_of(_block_of_business.get(business_id, ""))
+	if hood != "":
+		t += "[color=#9aa]Neighbourhood: %s[/color]\n" % _hood_title(hood)
 	if b and b.is_residence():
 		var res := residents_of(business_id)
 		t += "[b]%s[/b]: %d residents" % [home_kind_by_business.get(business_id, "Home"), res.size()]
@@ -200,6 +203,20 @@ func describe_business(business_id: String, max_names: int = 6) -> String:
 		if staff.size() > max_names:
 			t += "[color=#9aa]  ...and %d more[/color]\n" % (staff.size() - max_names)
 	return t
+
+
+func _hood_title(group: String) -> String:
+	var n := PopulationDefs.district_name(group)
+	return n.substr(0, 1).to_upper() + n.substr(1)   # "the Irish Patch" -> "The Irish Patch"
+
+
+## Block ids of a neighbourhood, e.g. blocks_in_district("chinese").
+func blocks_in_district(group: String) -> Array:
+	var out: Array = []
+	for block_id in district_by_block:
+		if district_by_block[block_id] == group:
+			out.append(block_id)
+	return out
 
 
 func _name_line(p: Person, with_job: bool) -> String:
