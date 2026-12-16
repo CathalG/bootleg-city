@@ -181,6 +181,7 @@ func _build_grid() -> void:
 # ---------------------------------------------------------------- refresh
 
 func _refresh_all() -> void:
+	_refresh_card()
 	_refresh_grid_colors()
 	_refresh_info_panel()
 	_refresh_gang_status()
@@ -373,6 +374,51 @@ func _hover_text(block: Block, slot: int) -> String:
 	return text
 
 
+# ---------------------------------------------------------------- building card
+
+## A click (not a drag) on a building opens its card; a click on a street or
+## yard closes it.
+func _inspect_at(pos: Vector2) -> void:
+	var hit := city_view.pick(pos)
+	var block: Block = hit["block"]
+	var slot: int = hit["slot"]
+	if block == null or slot < 0:
+		city_view.close_card()
+		return
+	city_view.inspect(block, slot, _card_text(block, slot))
+
+
+func _refresh_card() -> void:
+	if city_view != null and city_view.inspect_block != null:
+		city_view.inspect(city_view.inspect_block, city_view.inspect_slot, _card_text(city_view.inspect_block, city_view.inspect_slot))
+
+
+func _card_text(block: Block, slot: int) -> String:
+	var b: Business = block.businesses[slot]
+	var me := GameState.player_gang_id
+	var t := "[font_size=20][b]%s[/b][/font_size]\n" % BusinessDefs.display_name(b.econ_type)
+	t += "[color=#9aa]Block %s, lot %d  ·  %s[/color]\n\n" % [block.block_id, slot + 1, str(BusinessDefs.TABLE.get(b.econ_type, {}).get("category", "")).capitalize()]
+	var owner_name := ""
+	if b.owner_gang_id != "":
+		var g: GangData = GameState.get_gang(b.owner_gang_id)
+		owner_name = g.display_name if g else b.owner_gang_id
+	var col := "#%s" % IsoCityView.gang_color(b.owner_gang_id).to_html(false)
+	match b.status:
+		Business.Status.NEUTRAL:
+			t += "[b]Independent[/b]: pays nobody\n"
+		Business.Status.PAYING:
+			t += "[b]Pays protection[/b] to [color=%s]%s[/color]\n" % [col, "you" if b.owner_gang_id == me else owner_name]
+		Business.Status.FRONT:
+			t += "[b]Front[/b] for [color=%s]%s[/color]  ·  garrison %d\n" % [col, "you" if b.owner_gang_id == me else owner_name, b.garrison_strength]
+		Business.Status.RESISTING:
+			t += "[color=#f90][b]Holding out[/b][/color]  ·  resistance %d%%\n" % int(round(b.resistance * 100.0))
+		Business.Status.DESTROYED:
+			t += "[color=#e55][b]Destroyed[/b][/color]: empty lot, rebuilding\n"
+	t += "\nEarns [b]$%d[/b] a turn\nProtection [b]$%d[/b] a turn\n" % [b.gross_income, b.base_protection_revenue]
+	t += "\n[color=#9aa]People: not modelled yet (owner, staff and residents will appear here).[/color]"
+	return t
+
+
 # ---------------------------------------------------------------- selection
 
 func _block_at(pos: Vector2) -> Block:
@@ -424,6 +470,8 @@ func _on_grid_input(event: InputEvent) -> void:
 			_update_selection()
 		elif not event.pressed and event.button_index == _drag_button:
 			_dragging = false
+			if event.button_index == MOUSE_BUTTON_LEFT and _drag_start.distance_to(event.position) < 6.0:
+				_inspect_at(event.position)
 		_refresh_grid_colors()
 		_refresh_info_panel()
 	elif event is InputEventMouseMotion:
@@ -465,6 +513,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		if target_kind != "":
 			_exit_target_mode()
+			return
+		if city_view.inspect_block != null:
+			city_view.close_card()
 			return
 		selected_blocks.clear()
 		selected_block = null

@@ -61,6 +61,12 @@ var _add_mode := false
 var _last_mouse := Vector2.ZERO            ## Ctrl/Shift held: show a "+" by the cursor
 var _fitted := false
 
+# --- building card (click a building to inspect it)
+var inspect_block: Block = null
+var inspect_slot := -1
+var _card: PanelContainer
+var _card_text: RichTextLabel
+
 var _tex := {}                     ## art name -> Texture2D
 var _img := {}                     ## art name -> Image (hit testing)
 var _sil := {}                     ## art name -> white silhouette Texture2D
@@ -99,7 +105,69 @@ func _ready() -> void:
 		_img[art_name] = img
 		_sil[art_name] = ImageTexture.create_from_image(sil)
 	resized.connect(_on_resized)
+	_build_card()
 
+
+func _build_card() -> void:
+	_card = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.09, 0.09, 0.94)
+	style.border_color = Color(0.85, 0.7, 0.4)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(12)
+	style.shadow_color = Color(0, 0, 0, 0.5)
+	style.shadow_size = 6
+	_card.add_theme_stylebox_override("panel", style)
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_text = RichTextLabel.new()
+	_card_text.bbcode_enabled = true
+	_card_text.fit_content = true
+	_card_text.scroll_active = false
+	_card_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_card_text.custom_minimum_size = Vector2(300, 0)
+	_card_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.add_child(_card_text)
+	_card.visible = false
+	add_child(_card)
+
+
+## Show the card above a building. `bbcode` comes from main.gd, which knows the game state.
+func inspect(block: Block, slot: int, bbcode: String) -> void:
+	inspect_block = block
+	inspect_slot = slot
+	_card_text.text = bbcode
+	_card.visible = true
+	_card.reset_size()
+	_place_card()
+	queue_redraw()
+
+
+func close_card() -> void:
+	inspect_block = null
+	inspect_slot = -1
+	_card.visible = false
+	queue_redraw()
+
+
+func _place_card() -> void:
+	if inspect_block == null:
+		return
+	var lot := _lot_units(inspect_block, inspect_slot)
+	var b: Business = inspect_block.businesses[inspect_slot]
+	var art := _art_for(b)
+	var top := world(lot.x + 0.5, lot.y + 0.5)
+	if b.status != Business.Status.DESTROYED and _tex.has(art):
+		top = _sprite_rect(art, lot).position + Vector2(UNIT_W * 0.5, 0)
+	var anchor := to_screen(top)
+	var cs := _card.get_combined_minimum_size()
+	var pos := anchor + Vector2(-cs.x * 0.5, -cs.y - 22)
+	if pos.y < 6:
+		pos.y = anchor.y + 40 + (_sprite_rect(art, lot).size.y * zoom if _tex.has(art) else 0.0)
+	pos.x = clampf(pos.x, 6, maxf(6, size.x - cs.x - 6))
+	pos.y = clampf(pos.y, 6, maxf(6, size.y - cs.y - 6))
+	_card.position = pos
+	_card.size = cs
 
 # ---------------------------------------------------------------- geometry
 
@@ -311,6 +379,8 @@ func _draw() -> void:
 	_draw_territory_edges()
 	draw_set_transform(Vector2.ZERO)
 	_draw_markers()
+	if _card != null and _card.visible:
+		_place_card()
 	if _add_mode and Rect2(Vector2.ZERO, size).has_point(_last_mouse):
 		var c := _last_mouse + Vector2(18, 18)
 		draw_circle(c, 9.0, Color(0, 0, 0, 0.8))
@@ -445,6 +515,8 @@ func _draw_building(block: Block, i: int) -> void:
 		outline = Color(1, 1, 1, 0.3)          ## block under the mouse
 	if here == focus_block_id and i == focus_slot:
 		outline = Color(1, 1, 0.3)
+	if inspect_block == block and i == inspect_slot and not target_mode:
+		outline = Color(0.95, 0.75, 0.35)
 	if outline.a > 0.0:
 		var o := 2.5 / zoom
 		for off in [Vector2(-o, 0), Vector2(o, 0), Vector2(0, -o), Vector2(0, o), Vector2(-o, -o), Vector2(o, o), Vector2(-o, o), Vector2(o, -o)]:
