@@ -14,8 +14,8 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="Gangsters Successor"
-config/description="Turn-based crime-empire management prototype."
+config/name="Bootleg City"
+config/description="Turn-based 1920s organised crime sim."
 run/main_scene="res://scenes/main/Main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 

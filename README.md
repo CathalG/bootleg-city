@@ -1,4 +1,4 @@
-# Gangsters Successor
+# Bootleg City
 
 Turn-based 1920s organised crime sim, built in Godot 4.7 (GDScript). Open `project.godot` in Godot and press F5.
 

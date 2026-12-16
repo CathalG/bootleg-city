@@ -1,4 +1,4 @@
-# Gangsters city assets
+# Bootleg City art assets
 
 Working folder for the isometric 1920s city: generated sheets in, cut sprites out, placed on a grid.
 
