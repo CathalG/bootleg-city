@@ -5,16 +5,19 @@ class_name IsoCityView
 ## under the mouse (pick) and tells it what to highlight.
 ##
 ## Layout: each block is 3x3 lots (8 businesses round the edge, the centre
-## reserved for a racket) with a one-lot-wide street between blocks. Positions
-## are in "units" (one lot or one street width): block bx covers units
-## bx*4+1 .. bx*4+3, streets sit on multiples of 4.
+## reserved for a racket), ringed by a pavement and a street on every side,
+## streets meeting at junctions. Positions are in "units" (one lot wide):
+## block bx starts at ROAD + bx * PITCH; streets fill the gaps, including a
+## street round the outside of the city.
 ##
 ## Controls handled here: mouse wheel zooms, middle-drag or WASD/arrow keys pan,
 ## Home refits the whole city. Left/right click and drag stay with main.gd.
 
 const UNIT_W := 128.0              ## width of one lot diamond at zoom 1
 const UNIT_H := 64.0
-const STRIDE := 4                  ## 3 lots + 1 street per block
+const ROAD := 1.5                  ## street width, in lots
+const PITCH := 3.0 + ROAD          ## one block plus the street on its north-west side
+const WALK := 0.16                 ## pavement round each block, in lots
 const RING := [
 	Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(2, 1),
 	Vector2i(2, 2), Vector2i(1, 2), Vector2i(0, 2), Vector2i(0, 1),
@@ -191,13 +194,17 @@ func units_at(s: Vector2) -> Vector2:
 	return Vector2((a + b) * 0.5, (b - a) * 0.5)
 
 
-func _span() -> int:
-	return maxi(grid.width, grid.height) * STRIDE + 1
+func _span() -> float:
+	return maxi(grid.width, grid.height) * PITCH + ROAD
 
 
-func _lot_units(block: Block, slot: int) -> Vector2i:
+func _origin(block: Block) -> Vector2:
+	return Vector2(ROAD + block.grid_x * PITCH, ROAD + block.grid_y * PITCH)
+
+
+func _lot_units(block: Block, slot: int) -> Vector2:
 	var c: Vector2i = RING[slot]
-	return Vector2i(block.grid_x * STRIDE + 1 + c.x, block.grid_y * STRIDE + 1 + c.y)
+	return _origin(block) + Vector2(c.x, c.y)
 
 
 func _diamond(u: float, v: float, w: float, h: float) -> PackedVector2Array:
@@ -213,7 +220,7 @@ func _flipped(block: Block, slot: int) -> bool:
 	return ((block.grid_x * 7 + block.grid_y * 13 + slot * 5) % 3) == 0
 
 
-func _sprite_rect(art_name: String, lot: Vector2i) -> Rect2:
+func _sprite_rect(art_name: String, lot: Vector2) -> Rect2:
 	var tex: Texture2D = _tex[art_name]
 	var w := UNIT_W
 	var h := tex.get_height() * w / tex.get_width()
@@ -230,7 +237,7 @@ func pick(s: Vector2) -> Dictionary:
 	if grid == null:
 		return {"block": null, "slot": -1}
 	var p := to_world(s)
-	var best_depth := -1
+	var best_depth := -1.0
 	var hit := {"block": null, "slot": -1}
 	for block: Block in grid.blocks.values():
 		for i in range(mini(RING.size(), block.businesses.size())):
@@ -257,20 +264,18 @@ func pick(s: Vector2) -> Dictionary:
 		return hit
 	# Ground: which lot or street is under the mouse.
 	var uv := units_at(s)
-	var u := int(floor(uv.x))
-	var v := int(floor(uv.y))
-	if u < 0 or v < 0:
+	if uv.x < 0.0 or uv.y < 0.0 or uv.x > _span() or uv.y > _span():
 		return hit
-	var bx := u / STRIDE
-	var by := v / STRIDE
+	# Each half of a street belongs to the block beside it.
+	var bx := clampi(int(floor((uv.x - ROAD * 0.5) / PITCH)), 0, grid.width - 1)
+	var by := clampi(int(floor((uv.y - ROAD * 0.5) / PITCH)), 0, grid.height - 1)
 	var block := grid.get_block(bx, by)
 	if block == null:
 		return hit
-	var lu := u - bx * STRIDE - 1
-	var lv := v - by * STRIDE - 1
-	if lu < 0 or lv < 0:
-		return {"block": block, "slot": -1}   ## street along the block's north/west side
-	var slot := RING.find(Vector2i(lu, lv))
+	var local := uv - _origin(block)
+	if local.x < 0.0 or local.y < 0.0 or local.x >= 3.0 or local.y >= 3.0:
+		return {"block": block, "slot": -1}   ## street or pavement
+	var slot := RING.find(Vector2i(int(local.x), int(local.y)))
 	return {"block": block, "slot": slot}
 
 
@@ -300,7 +305,7 @@ func blocks_between(a: Vector2, b: Vector2) -> Array[Block]:
 func fit_city() -> void:
 	if grid == null or size.x < 10.0:
 		return
-	var n := float(_span())
+	var n := _span()
 	var map_w := n * UNIT_W
 	var map_h := n * UNIT_H
 	zoom = clampf(minf((size.x - 20.0) / map_w, (size.y - 20.0) / map_h), 0.15, 2.0)
@@ -390,53 +395,55 @@ func _draw() -> void:
 
 
 func _draw_ground() -> void:
-	var n := float(_span())
-	draw_colored_polygon(_diamond(0, 0, n, n), ASPHALT)
-	# Dashed centre lines along every street, stopping at the junctions.
+	var n := _span()
+	var count := maxi(grid.width, grid.height)
 	var px := 1.0 / zoom
-	var lines := range(0, int(n), STRIDE)
-	for k: int in lines:
-		var c := k + 0.5
-		for t in range(int(n)):
-			if t % STRIDE == 0:
-				continue   ## junction
-			draw_line(world(c, t + 0.3), world(c, t + 0.7), ROAD_PAINT, 2.0 * px)
-			draw_line(world(t + 0.3, c), world(t + 0.7, c), ROAD_PAINT, 2.0 * px)
-	# Junctions: a slightly worn patch with a zebra crossing on each arm.
-	for ju: int in lines:
-		for jv: int in lines:
-			draw_colored_polygon(_diamond(ju, jv, 1, 1), JUNCTION)
-			_draw_crossings(ju, jv, px)
+	draw_colored_polygon(_diamond(0, 0, n, n), ASPHALT)
+	# Dashed centre lines along every street, between junctions.
+	for k in range(count + 1):
+		var c := k * PITCH + ROAD * 0.5
+		for seg in range(count):
+			var t := seg * PITCH + ROAD + 0.15
+			while t < (seg + 1) * PITCH - 0.15:
+				draw_line(world(c, t), world(c, t + 0.35), ROAD_PAINT, 2.0 * px)
+				draw_line(world(t, c), world(t + 0.35, c), ROAD_PAINT, 2.0 * px)
+				t += 0.7
+	# Junctions: a slightly worn square with a zebra crossing on each arm.
+	for ju in range(count + 1):
+		for jv in range(count + 1):
+			draw_colored_polygon(_diamond(ju * PITCH, jv * PITCH, ROAD, ROAD), JUNCTION)
+			_draw_crossings(ju * PITCH, jv * PITCH, px)
+	# Pavement ringing each block, then the racket yard in its centre.
 	for block: Block in grid.blocks.values():
-		var u0 := block.grid_x * STRIDE + 1
-		var v0 := block.grid_y * STRIDE + 1
-		draw_colored_polygon(_diamond(u0 - 0.06, v0 - 0.06, 3.12, 3.12), KERB)
-		draw_colored_polygon(_diamond(u0 + 1, v0 + 1, 1, 1), YARD)   ## racket site
+		var o := _origin(block)
+		draw_colored_polygon(_diamond(o.x - WALK - 0.04, o.y - WALK - 0.04, 3 + (WALK + 0.04) * 2, 3 + (WALK + 0.04) * 2), KERB.darkened(0.35))
+		draw_colored_polygon(_diamond(o.x - WALK, o.y - WALK, 3 + WALK * 2, 3 + WALK * 2), KERB)
+		draw_colored_polygon(_diamond(o.x + 1, o.y + 1, 1, 1), YARD)   ## racket site
 
 
-## Zebra stripes just outside the junction at unit (ju, jv), on every arm
-## that leads to more road. Stripes run with the traffic, spaced across the road.
-func _draw_crossings(ju: int, jv: int, px: float) -> void:
+## Zebra stripes just outside the junction whose corner is (ju, jv), on every
+## arm that leads to more street. Stripes run with the traffic, across the road.
+func _draw_crossings(ju: float, jv: float, px: float) -> void:
 	var n := _span()
 	var w := 4.0 * px
 	for side in [-1, 1]:
-		var a := ju + (1.06 if side > 0 else -0.36)       ## arm along u
-		if a > 0.0 and a < n:
+		var a: float = ju + (ROAD + 0.06 if side > 0 else -0.36)      ## arm along u
+		if a > 0.0 and a + 0.3 < n:
 			var s := 0.14
-			while s < 0.9:
+			while s < ROAD - 0.1:
 				draw_line(world(a, jv + s), world(a + 0.3, jv + s), ZEBRA, w)
 				s += 0.15
-		var b := jv + (1.06 if side > 0 else -0.36)       ## arm along v
-		if b > 0.0 and b < n:
+		var b: float = jv + (ROAD + 0.06 if side > 0 else -0.36)      ## arm along v
+		if b > 0.0 and b + 0.3 < n:
 			var t := 0.14
-			while t < 0.9:
+			while t < ROAD - 0.1:
 				draw_line(world(ju + t, b), world(ju + t, b + 0.3), ZEBRA, w)
 				t += 0.15
 
 
 func _block_poly(block: Block, grow: float) -> PackedVector2Array:
-	var u0 := block.grid_x * STRIDE + 1 - grow
-	var v0 := block.grid_y * STRIDE + 1 - grow
+	var u0 := _origin(block).x - grow
+	var v0 := _origin(block).y - grow
 	return _diamond(u0, v0, 3 + grow * 2.0, 3 + grow * 2.0)
 
 
@@ -448,24 +455,24 @@ func _draw_territory_wash() -> void:
 		if owner_id == "":
 			continue
 		var c := gang_color(owner_id)
-		draw_colored_polygon(_block_poly(block, 0.5), Color(c.r, c.g, c.b, 0.16))
+		draw_colored_polygon(_block_poly(block, ROAD * 0.5), Color(c.r, c.g, c.b, 0.16))
 
 
 func _draw_block_highlights() -> void:
 	var px := 1.0 / zoom
 	for block: Block in grid.blocks.values():
-		var poly := _block_poly(block, 0.12)
+		var poly := _block_poly(block, WALK + 0.08)
 		poly.append(poly[0])
 		if block.block_id == focus_block_id:
-			draw_colored_polygon(_block_poly(block, 0.12), Color(1, 1, 0.3, 0.18))
+			draw_colored_polygon(_block_poly(block, WALK + 0.08), Color(1, 1, 0.3, 0.18))
 			draw_polyline(poly, Color(1, 1, 0.3), 3.0 * px)
 		elif selected_ids.has(block.block_id):
-			draw_colored_polygon(_block_poly(block, 0.12), Color(1, 1, 1, 0.12))
+			draw_colored_polygon(_block_poly(block, WALK + 0.08), Color(1, 1, 1, 0.12))
 			draw_polyline(poly, Color.WHITE, 2.5 * px)
 		elif block.block_id == hot_block_id:
 			draw_polyline(poly, Color(1, 1, 1, 0.45), 1.5 * px)
 		if marked_blocks.has(block.block_id):
-			var top := world(block.grid_x * STRIDE + 1, block.grid_y * STRIDE + 1)
+			var top := world(_origin(block).x, _origin(block).y)
 			draw_colored_polygon(PackedVector2Array([top, top + Vector2(0, -34), top + Vector2(22, -27), top + Vector2(0, -20)]), Color(1, 0.9, 0.2))
 			draw_line(top, top + Vector2(0, -34), Color(0.1, 0.1, 0.1), 2.0)
 
@@ -531,7 +538,7 @@ func _blit(tex: Texture2D, r: Rect2, flip: bool, modulate_color: Color) -> void:
 		draw_texture_rect(tex, r, false, modulate_color)
 
 
-func _draw_rubble(lot: Vector2i) -> void:
+func _draw_rubble(lot: Vector2) -> void:
 	draw_colored_polygon(_diamond(lot.x + 0.08, lot.y + 0.08, 0.84, 0.84), Color(0.16, 0.13, 0.12))
 	var c := world(lot.x + 0.5, lot.y + 0.5)
 	for k in 6:
@@ -550,10 +557,11 @@ func _draw_territory_edges() -> void:
 			continue
 		var c := gang_color(owner_id)
 		var inset := 0.12
-		var u0 := block.grid_x * STRIDE + 0.5 + inset
-		var v0 := block.grid_y * STRIDE + 0.5 + inset
-		var u1 := block.grid_x * STRIDE + 4.5 - inset
-		var v1 := block.grid_y * STRIDE + 4.5 - inset
+		var o := _origin(block)
+		var u0 := o.x - ROAD * 0.5 + inset
+		var v0 := o.y - ROAD * 0.5 + inset
+		var u1 := o.x + 3.0 + ROAD * 0.5 - inset
+		var v1 := o.y + 3.0 + ROAD * 0.5 - inset
 		var sides := []
 		if _neighbour_owner(block, 0, -1) != owner_id:
 			sides.append([world(u0, v0), world(u1, v0)])
