@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gangsters city grid builder</title>
+<meta name="claude:search" content="An isometric city block builder for a 1920s gangster city. Pick a building, street tile, car or prop from the side palette and click the grid to place it, and watch gangsters in fedoras walk the streets, flip it, or erase it. Dark teal ground with brick, brass and cobblestone sprites, like a tile-based city-builder level editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Limelight&family=Work+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9e2d0,#16211f);--panel:light-dark(#f6f1e4,#1f2d2a);--ink:light-dark(#1d2422,#efe7d6);--muted:light-dark(#5b625e,#a9b2ac);--line:light-dark(#cfc5ad,#33443f);--accent:#c8892e;--ground:#3b4d48}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Work Sans",system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:baseline;padding:16px 20px 8px}
+h1{font:400 36px/1.05 Limelight,Georgia,serif;margin:0}
+header p{margin:0;color:var(--muted);font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:8px 20px 20px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;background:#2f3f3b;border-radius:10px;overflow:auto;height:min(78vh,820px);touch-action:pan-x pan-y}
+canvas{display:block}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px;max-height:min(78vh,820px);overflow:auto}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 14px "Work Sans",sans-serif;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.on{background:var(--accent);border-color:var(--accent);color:#1b1408}
+h2{font:600 13px "Work Sans",sans-serif;color:var(--muted);margin:6px 0 0}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:6px}
+.pal button{height:84px;overflow:hidden;padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;font-weight:400;font-size:12px;line-height:1.1}
+.pal img{max-width:100%;max-height:52px;object-fit:contain}
+#status{font-size:13px;color:var(--muted);min-height:20px}
+label{font-size:14px;display:flex;align-items:center;gap:8px}
+input[type=range]{flex:1}
+</style>
+</head>
+<body>
+<header><h1>City grid builder</h1><p>Sprites sliced from Gemini sheet 01. Gangsters walk the streets and pavements. Pick an asset, click the grid to place it. Right-click or Erase to remove, F or Flip to mirror the next placement.</p></header>
+<main>
+<div id="stage"><canvas id="cv"></canvas></div>
+<aside>
+<div class="tools">
+<button id="flip" title="Mirror the next placement (F)">Flip</button>
+<button id="erase">Erase</button>
+<button id="sample">Sample block</button>
+<button id="clear">Clear</button>
+<button id="copy">Copy layout</button>
+<button id="pause">Pause</button>
+</div>
+<label>Zoom <input id="zoom" type="range" min="0.4" max="1.4" step="0.05" value="0.8"></label>
+<div id="status"></div>
+<div id="pal"></div>
+</aside>
+</main>
+<script>
+{
+const ASSETS=[["tenement-fire-escapes","building",2],["warehouse-yard","building",2],["bank","building",2],["speakeasy-corner","building",2],["brownstone-row","building",2],["el-station-partial","structure",2],["tile-street","ground",1],["tile-tram-tracks","ground",1],["tile-cobble-sidewalk","ground",1],["tile-street-newsstand","ground",1],["sedan-black-a","vehicle",0],["sedan-black-b","vehicle",0],["sedan-green-a","vehicle",0],["pickup-green","vehicle",0],["delivery-truck-crates","vehicle",0],["el-train-car","vehicle",0],["telephone-pole","prop",0],["crates-barrel","prop",0],["signpost","prop",0],["tile-cobble-small","prop",0],["gangster-a","person",0]].map(([id,kind,fp])=>({id,kind,fp}));
+const BY=Object.fromEntries(ASSETS.map(a=>[a.id,a]));
+const N=14,TW=128,TH=64,K=128/145,PAD=260;
+const cv=document.getElementById('cv');let ctx=cv.getContext('2d'),stage=document.getElementById('stage');
+const imgs={};let loaded=0;
+const S={sel:'tile-street',flip:false,erase:false,zoom:.8,ground:{},objs:[],people:[],hover:null};
+let dirty=true;const gcv=document.createElement('canvas'),gctx=gcv.getContext('2d');
+const KEY='gangstersCityGrid.v1';
+const label=id=>id.replace(/^tile-/,'').replace(/-/g,' ');
+const groups=[['People',a=>a.kind==='person'],['Buildings',a=>a.fp===2],['Ground tiles',a=>a.kind==='ground'],['Vehicles',a=>a.kind==='vehicle'],['Props',a=>a.kind==='prop']];
+document.getElementById('pal').innerHTML=groups.map(([g,f])=>`<h2>${g}</h2><div class="pal">${ASSETS.filter(f).map(a=>`<button data-id="${a.id}" title="${a.id}"><img src="${a.kind==='person'?`sprites/people/${a.id}_s.png`:`sprites/${a.id}.png`}" alt="">${label(a.id)}</button>`).join('')}</div>`).join('');
+const DIRS=['s','sw','w','nw','n','ne','e','se'];
+const load=(k,src)=>{const i=new Image();i.onload=()=>{loaded++;dirty=true};i.src=src;imgs[k]=i};
+ASSETS.forEach(a=>a.kind==='person'?DIRS.forEach(d=>load(`${a.id}_${d}`,`sprites/people/${a.id}_${d}.png`)):load(a.id,`sprites/${a.id}.png`));
+const W=N*TW+PAD*2,H=N*TH+PAD*2,OX=W/2,OY=PAD;
+const toScreen=(gx,gy)=>[OX+(gx-gy)*TW/2,OY+(gx+gy)*TH/2];
+function toGrid(px,py){const a=(px-OX)/(TW/2),b=(py-OY)/(TH/2);return[Math.floor((a+b)/2),Math.floor((b-a)/2)]}
+function diamond(gx,gy,w=1){const[x,y]=toScreen(gx,gy);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w*TW/2,y+w*TH/2);ctx.lineTo(x,y+w*TH);ctx.lineTo(x-w*TW/2,y+w*TH/2);ctx.closePath()}
+function sprite(id,gx,gy,flip,alpha=1){
+  const a=BY[id],im=imgs[id];if(!im||!im.width)return;
+  const g=a.kind==='ground',w=g?TW:im.width*K,h=g?im.height*TW/im.width:im.height*K;let x,y;
+  if(g){const[sx,sy]=toScreen(gx,gy);x=sx;y=sy+TH+h*.1}
+  else if(a.fp){const[sx,sy]=toScreen(gx,gy);x=sx;y=sy+a.fp*TH+TH*.15}
+  else{const[sx,sy]=toScreen(gx,gy);x=sx;y=sy+TH*.75}
+  ctx.save();ctx.globalAlpha=alpha;ctx.translate(x,y);if(flip)ctx.scale(-1,1);ctx.drawImage(im,-w/2,-h,w,h);ctx.restore()}
+function occupied(gx,gy,fp){return S.objs.some(o=>{const f=BY[o.id].fp||1;return gx<o.x+f&&o.x<gx+fp&&gy<o.y+f&&o.y<gy+fp&&(BY[o.id].fp===2||fp===2)})}
+function drawGround(){
+  const main=ctx;ctx=gctx;
+  gcv.width=W*S.zoom;gcv.height=H*S.zoom;ctx.setTransform(S.zoom,0,0,S.zoom,0,0);
+  for(let gx=0;gx<N;gx++)for(let gy=0;gy<N;gy++){diamond(gx,gy);ctx.fillStyle='#3b4d48';ctx.fill();ctx.strokeStyle='rgba(255,255,255,.08)';ctx.stroke()}
+  const g=Object.entries(S.ground).map(([k,v])=>{const[x,y]=k.split(',').map(Number);return{...v,x,y}}).sort((a,b)=>a.x+a.y-b.x-b.y);
+  g.forEach(t=>sprite(t.id,t.x,t.y,t.f));
+  ctx=main;dirty=false}
+function person(p,alpha=1){
+  const im=imgs[`${p.id}_${p.dir}`];if(!im||!im.width)return;
+  const[x,y]=toScreen(p.x+.5,p.y+.5),hh=38,w=im.width*hh/im.height,bob=p.moving?Math.abs(Math.sin(p.t*9))*2:0;
+  ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(x,y+TH*.5,9,4,0,0,7);ctx.fill();
+  ctx.drawImage(im,x-w/2,y+TH*.5-hh-bob+2,w,hh);ctx.restore()}
+function draw(){
+  if(dirty)drawGround();
+  if(cv.width!==gcv.width||cv.height!==gcv.height){cv.width=gcv.width;cv.height=gcv.height}
+  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(gcv,0,0);ctx.setTransform(S.zoom,0,0,S.zoom,0,0);
+  const h=S.hover,a=BY[S.sel];
+  if(h&&!S.erase&&a.fp===2){diamond(h[0],h[1],2);ctx.fillStyle=occupied(h[0],h[1],2)?'rgba(200,60,40,.35)':'rgba(200,137,46,.3)';ctx.fill()}
+  const items=S.objs.map(o=>({...o,d:o.x+o.y+(BY[o.id].fp===2?2:.5)}));
+  S.people.forEach(p=>items.push({...p,person:1,d:p.x+p.y+1}));
+  if(h&&!S.erase&&a.kind==='person')items.push({id:S.sel,x:h[0],y:h[1],dir:'s',person:1,ghost:1,d:h[0]+h[1]+1});
+  else if(h&&!S.erase&&a.kind!=='ground')items.push({id:S.sel,x:h[0],y:h[1],f:S.flip,ghost:1,d:h[0]+h[1]+(a.fp===2?2:.5)});
+  items.sort((p,q)=>p.d-q.d).forEach(o=>o.person?person(o,o.ghost?.55:1):sprite(o.id,o.x,o.y,o.f,o.ghost?.55:1));
+  if(h&&!S.erase&&a.kind==='ground')sprite(S.sel,h[0],h[1],S.flip,.55);
+  if(h&&S.erase){diamond(h[0],h[1]);ctx.strokeStyle='#e0533a';ctx.lineWidth=3;ctx.stroke();ctx.lineWidth=1}
+  document.getElementById('status').textContent=`${S.people.length} gangsters, ${S.objs.length} objects, ${Object.keys(S.ground).length} tiles · selected: ${S.erase?'erase':label(S.sel)}${S.flip?' (flipped)':''}`;
+}
+const inGrid=(x,y,fp=1)=>x>=0&&y>=0&&x+fp<=N&&y+fp<=N;
+function save(){try{localStorage.setItem(KEY,JSON.stringify({ground:S.ground,objs:S.objs,people:S.people.map(p=>({id:p.id,x:Math.round(p.x),y:Math.round(p.y)}))}))}catch(e){}}
+function place(gx,gy){
+  const a=BY[S.sel];
+  if(S.erase)return remove(gx,gy);
+  if(!inGrid(gx,gy,a.fp||1))return;
+  if(a.kind==='person'){if(!walkable(gx,gy))return;S.people.push(spawn(a.id,gx,gy))}
+  else if(a.kind==='ground'){S.ground[gx+','+gy]={id:a.id,f:S.flip};dirty=true}
+  else{if(occupied(gx,gy,a.fp||1))return;S.objs.push({id:a.id,x:gx,y:gy,f:S.flip})}
+  save();draw()}
+function remove(gx,gy){
+  const i=S.objs.findLastIndex(o=>{const f=BY[o.id].fp||1;return gx>=o.x&&gx<o.x+f&&gy>=o.y&&gy<o.y+f});
+  const pi=S.people.findIndex(p=>Math.round(p.x)===gx&&Math.round(p.y)===gy);
+  if(pi>=0)S.people.splice(pi,1);else if(i>=0)S.objs.splice(i,1);else{delete S.ground[gx+','+gy];dirty=true}save();draw()}
+const WALK=new Set(['tile-street','tile-tram-tracks','tile-cobble-sidewalk','tile-street-newsstand']);
+function walkable(x,y){const g=S.ground[x+','+y];return inGrid(x,y)&&g&&WALK.has(g.id)&&!S.objs.some(o=>BY[o.id].fp===2&&x>=o.x&&x<o.x+2&&y>=o.y&&y<o.y+2)}
+const STEP={'1,0':'se','-1,0':'nw','0,1':'sw','0,-1':'ne'};
+function spawn(id,x,y){return{id,x,y,tx:x,ty:y,dir:'s',t:Math.random()*9,moving:false,wait:Math.random()*1.5}}
+function tick(p,dt){
+  p.t+=dt;
+  if(p.wait>0){p.wait-=dt;p.moving=false;return}
+  const dx=p.tx-p.x,dy=p.ty-p.y,dist=Math.hypot(dx,dy),sp=1.1*dt;
+  if(dist>sp){p.x+=dx/dist*sp;p.y+=dy/dist*sp;p.moving=true;return}
+  p.x=p.tx;p.y=p.ty;
+  const opts=[[1,0],[-1,0],[0,1],[0,-1]].filter(([a,b])=>walkable(p.x+a,p.y+b));
+  if(!opts.length){p.moving=false;p.wait=1;p.dir='s';return}
+  const fwd=opts.filter(([a,b])=>STEP[a+','+b]===p.dir);
+  const pick=fwd.length&&Math.random()<.75?fwd[0]:opts[Math.floor(Math.random()*opts.length)];
+  if(Math.random()<.08){p.wait=1+Math.random()*2;p.dir=['s','sw','se','e','w'][Math.floor(Math.random()*5)];return}
+  p.tx=p.x+pick[0];p.ty=p.y+pick[1];p.dir=STEP[pick.join(',')]}
+let last=performance.now(),paused=false;
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!paused)S.people.forEach(p=>tick(p,dt));draw();requestAnimationFrame(loop)}
+function evGrid(e){const r=cv.getBoundingClientRect();return toGrid((e.clientX-r.left)/S.zoom,(e.clientY-r.top)/S.zoom)}
+cv.addEventListener('mousemove',e=>{const g=evGrid(e);if(!S.hover||g[0]!==S.hover[0]||g[1]!==S.hover[1]){S.hover=inGrid(g[0],g[1])?g:null}});
+cv.addEventListener('mouseleave',()=>{S.hover=null});
+cv.addEventListener('click',e=>{const g=evGrid(e);place(g[0],g[1])});
+cv.addEventListener('contextmenu',e=>{e.preventDefault();const g=evGrid(e);remove(g[0],g[1])});
+document.getElementById('pal').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(!b)return;S.sel=b.dataset.id;S.erase=false;mark();draw()});
+function mark(){document.querySelectorAll('.pal button').forEach(b=>b.classList.toggle('on',b.dataset.id===S.sel&&!S.erase));document.getElementById('erase').classList.toggle('on',S.erase);document.getElementById('flip').classList.toggle('on',S.flip)}
+const flip=()=>{S.flip=!S.flip;mark();draw()};
+document.getElementById('flip').onclick=flip;
+addEventListener('keydown',e=>{if(e.key==='f'||e.key==='F')flip()});
+document.getElementById('erase').onclick=()=>{S.erase=!S.erase;mark();draw()};
+document.getElementById('clear').onclick=()=>{S.ground={};S.objs=[];S.people=[];dirty=true;save()};
+document.getElementById('zoom').oninput=e=>{S.zoom=+e.target.value;dirty=true};
+document.getElementById('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Resume':'Pause';e.target.classList.toggle('on',paused)};
+document.getElementById('copy').onclick=async e=>{const t=JSON.stringify({grid:N,ground:S.ground,objects:S.objs,people:S.people.map(p=>({id:p.id,x:Math.round(p.x),y:Math.round(p.y)}))});try{await navigator.clipboard.writeText(t);e.target.textContent='Copied'}catch(_){e.target.textContent='Copy blocked'}setTimeout(()=>e.target.textContent='Copy layout',1500)};
+function sample(){
+  S.ground={};S.objs=[];
+  for(let i=0;i<N;i++){S.ground[`6,${i}`]={id:'tile-street',f:true};S.ground[`${i},6`]={id:'tile-tram-tracks',f:false}}
+  S.ground['6,6']={id:'tile-street',f:false};S.ground['7,6']={id:'tile-street-newsstand',f:false};
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++){const k=x+','+y;if(!S.ground[k]&&(x===5||x===7||y===5||y===7))S.ground[k]={id:'tile-cobble-sidewalk',f:false}}
+  [['tenement-fire-escapes',1,1],['warehouse-yard',3,1],['speakeasy-corner',8,1],['bank',10,2],['brownstone-row',1,8],['bank',3,10],['speakeasy-corner',9,8],['warehouse-yard',11,10]].forEach(([id,x,y])=>S.objs.push({id,x,y,f:false}));
+  [['sedan-black-a',6,2,true],['delivery-truck-crates',6,10,true],['sedan-green-a',3,6,false],['el-train-car',10,6,false],['telephone-pole',5,3,false],['crates-barrel',4,3,false],['signpost',7,4,false],['pickup-green',12,7,false]].forEach(([id,x,y,f])=>S.objs.push({id,x,y,f}));
+  S.people=[[6,1],[5,9],[2,7],[11,6],[7,12]].map(([x,y])=>spawn('gangster-a',x,y));
+  dirty=true;save();draw();stage.scrollTo((W*S.zoom-stage.clientWidth)/2,PAD*S.zoom*.6)}
+document.getElementById('sample').onclick=sample;
+let st=null;try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+mark();
+if(st&&st.objs){S.ground=st.ground||{};S.objs=st.objs;S.people=(st.people||[]).map(p=>spawn(p.id,p.x,p.y));if(!st.people)S.people=[[6,1],[5,9],[2,7],[11,6],[7,12]].map(([x,y])=>spawn('gangster-a',x,y));draw();stage.scrollTo((W*S.zoom-stage.clientWidth)/2,PAD*S.zoom*.6)}else sample();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

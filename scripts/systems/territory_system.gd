@@ -1,0 +1,146 @@
+extends RefCounted
+class_name TerritorySystem
+## Extortion/claim attempts and front-business siege combat. Softening
+## (intimidate..kidnap) lives in softening_system.gd and feeds in by
+## lowering Business.resistance / destroying it before a claim is attempted.
+
+const EXTORT_BASE_SUCCESS := 0.55
+
+## Hostility = chance a fresh extortion attempt on a block is met with
+## resistance at all. Deliberately low by default (about 2-3 resisted
+## attempts per few turns at ~10 attempts a turn). First-guess values.
+const HOSTILITY_BASE := 0.04
+const HOSTILITY_PER_RIVAL_ON_BLOCK := 0.02       ## per rival-controlled business on the same block
+const HOSTILITY_PER_RIVAL_ADJACENT := 0.005      ## per rival-controlled business on a neighbouring block
+const HOSTILITY_REPUTATION_WEIGHT := 0.10        ## x gang.reputation (0-1)
+const HOSTILITY_MAX := 0.20
+
+
+## A block is fully controlled when every slot in it (residences included)
+## is controlled (paying or a front) by the gang.
+static func is_fully_controlled(block: Block, gang_id: String) -> bool:
+	var counted := 0
+	for b in block.businesses:
+		if not b.is_controlled_by(gang_id):
+			return false
+		counted += 1
+	return counted > 0
+
+
+## Expansion rule: a gang may only work a block where it already has presence,
+## or one next to a block it fully controls.
+static func can_operate_in(block: Block, gang: GangData, grid: CityGrid) -> bool:
+	if gang == null:
+		return false
+	if block.has_any_presence_of(gang.gang_id):
+		return true
+	for adj in grid.get_adjacent_blocks(block.grid_x, block.grid_y):
+		if is_fully_controlled(adj, gang.gang_id):
+			return true
+	return false
+
+
+static func _rival_controlled_count(block: Block, gang_id: String) -> int:
+	var n := 0
+	for b in block.businesses:
+		if (b.status == Business.Status.PAYING or b.status == Business.Status.FRONT) and b.owner_gang_id != "" and b.owner_gang_id != gang_id:
+			n += 1
+	return n
+
+
+static func hostility_for(block: Block, gang: GangData, grid: CityGrid) -> float:
+	var h := HOSTILITY_BASE
+	h += _rival_controlled_count(block, gang.gang_id) * HOSTILITY_PER_RIVAL_ON_BLOCK
+	for adj in grid.get_adjacent_blocks(block.grid_x, block.grid_y):
+		h += _rival_controlled_count(adj, gang.gang_id) * HOSTILITY_PER_RIVAL_ADJACENT
+	h += gang.reputation * HOSTILITY_REPUTATION_WEIGHT
+	return clampf(h, 0.0, HOSTILITY_MAX)
+
+
+
+## Extort/claim a NEUTRAL or rival-PAYING business - a resistance check,
+## no combat. Succeeding on a rival-paid business "annoys" them but does
+## NOT fight their garrison (paying businesses are diplomatic friction only).
+static func attempt_extort(business: Business, acting_gang: GangData, owner_block: Block, rng: RandomNumberGenerator) -> Dictionary:
+	if business.status == Business.Status.FRONT:
+		push_warning("attempt_extort called on a FRONT business - use attempt_siege instead")
+		return {"success": false, "reason": "is_front"}
+
+	# Fresh target (not already holding out): the only thing that can stop it is
+	# block hostility. A hostile response turns the business into a holdout,
+	# which then needs softening (its stubbornness is business.resistance).
+	if business.status != Business.Status.RESISTING:
+		if rng.randf() < hostility_for(owner_block, acting_gang, GameState.grid):
+			business.status = Business.Status.RESISTING
+			business.resisting_against_gang_id = acting_gang.gang_id
+			return {"success": false, "reason": "hostile"}
+		var previous := business.owner_gang_id
+		business.status = Business.Status.PAYING
+		business.owner_gang_id = acting_gang.gang_id
+		business.resisting_against_gang_id = ""
+		business.backed_by_gang_id = ""
+		return {"success": true, "annoyed_gang_id": previous}
+
+	var resistance_modifier := business.resistance
+	if business.backed_by_gang_id != "":
+		resistance_modifier += 0.25   ## propped up by a rival = harder to flip
+
+	var home_bonus := 0.1 if owner_block.has_any_presence_of(acting_gang.gang_id) else 0.0
+
+	var success_chance: float = clamp(EXTORT_BASE_SUCCESS - resistance_modifier + home_bonus, 0.05, 0.95)
+	var success := rng.randf() <= success_chance
+
+	if success:
+		var previous_owner := business.owner_gang_id
+		business.status = Business.Status.PAYING
+		business.owner_gang_id = acting_gang.gang_id
+		business.resisting_against_gang_id = ""
+		business.backed_by_gang_id = ""
+		return {"success": true, "annoyed_gang_id": previous_owner}
+	else:
+		business.status = Business.Status.RESISTING
+		business.resisting_against_gang_id = acting_gang.gang_id
+		return {"success": false, "reason": "resisted"}
+
+
+## Take a rival's FRONT business by force: committed strength vs. garrison +
+## adjacent-block defense buff from the rival's other nearby fronts.
+static func attempt_siege(business: Business, acting_gang: GangData, committed_strength: int, grid: CityGrid, block: Block, rng: RandomNumberGenerator) -> Dictionary:
+	if business.status != Business.Status.FRONT:
+		push_warning("attempt_siege called on a non-FRONT business - use attempt_extort instead")
+		return {"success": false, "reason": "not_a_front"}
+
+	var defense := business.garrison_strength
+	defense += _adjacent_defense_buff(grid, block, business.owner_gang_id)
+
+	var home_bonus := 1.1 if block.has_any_presence_of(business.owner_gang_id) else 1.0
+	var attack_roll: float = committed_strength * rng.randf_range(0.8, 1.2)
+	var defense_roll: float = defense * home_bonus * rng.randf_range(0.8, 1.2)
+
+	if attack_roll > defense_roll:
+		var defeated_gang_id := business.owner_gang_id
+		business.status = Business.Status.DESTROYED
+		business.owner_gang_id = ""
+		business.garrison_strength = 0
+		return {"success": true, "defeated_gang_id": defeated_gang_id, "respawn_delay": 3}
+	else:
+		return {"success": false, "reason": "repelled"}
+
+
+static func _adjacent_defense_buff(grid: CityGrid, block: Block, gang_id: String) -> int:
+	var buff := 0.0
+	for adj in grid.get_adjacent_blocks(block.grid_x, block.grid_y):
+		buff += adj.aggregate_garrison_for(gang_id) * 0.25
+	return int(buff)
+
+
+## Clean purchase: establish a front on a business you already control
+## (PAYING) or a NEUTRAL one - no resistance roll.
+static func establish_front(business: Business, acting_gang: GangData, cost: int, garrison: int) -> Dictionary:
+	if acting_gang.cash < cost:
+		return {"success": false, "reason": "insufficient_funds"}
+	acting_gang.cash -= cost
+	business.status = Business.Status.FRONT
+	business.owner_gang_id = acting_gang.gang_id
+	business.garrison_strength = garrison
+	return {"success": true}

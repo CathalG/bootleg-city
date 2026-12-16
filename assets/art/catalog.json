@@ -1,0 +1,289 @@
+{
+ "tile": {
+  "width": 128,
+  "height": 64,
+  "note": "2:1 isometric diamond"
+ },
+ "assets": [
+  {
+   "id": "tenement-fire-escapes",
+   "file": "sprites/sheet-01/tenement-fire-escapes.png",
+   "kind": "building",
+   "footprint": 2,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 31,
+    "y": 30,
+    "w": 293,
+    "h": 338
+   }
+  },
+  {
+   "id": "warehouse-yard",
+   "file": "sprites/sheet-01/warehouse-yard.png",
+   "kind": "building",
+   "footprint": 2,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 335,
+    "y": 57,
+    "w": 346,
+    "h": 313
+   }
+  },
+  {
+   "id": "bank",
+   "file": "sprites/sheet-01/bank.png",
+   "kind": "building",
+   "footprint": 2,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 688,
+    "y": 27,
+    "w": 325,
+    "h": 341
+   }
+  },
+  {
+   "id": "speakeasy-corner",
+   "file": "sprites/sheet-01/speakeasy-corner.png",
+   "kind": "building",
+   "footprint": 2,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 1022,
+    "y": 64,
+    "w": 291,
+    "h": 303
+   }
+  },
+  {
+   "id": "el-train-car",
+   "file": "sprites/sheet-01/el-train-car.png",
+   "kind": "vehicle",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 1141,
+    "y": 374,
+    "w": 168,
+    "h": 137
+   }
+  },
+  {
+   "id": "brownstone-row",
+   "file": "sprites/sheet-01/brownstone-row.png",
+   "kind": "building",
+   "footprint": 2,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 20,
+    "y": 388,
+    "w": 350,
+    "h": 332
+   }
+  },
+  {
+   "id": "el-station-partial",
+   "file": "sprites/sheet-01/el-station-partial.png",
+   "kind": "structure",
+   "footprint": 2,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 352,
+    "y": 435,
+    "w": 318,
+    "h": 274
+   }
+  },
+  {
+   "id": "tile-cobble-sidewalk",
+   "file": "sprites/sheet-01/tile-cobble-sidewalk.png",
+   "kind": "ground",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 668,
+    "y": 483,
+    "w": 176,
+    "h": 104
+   }
+  },
+  {
+   "id": "sedan-black-a",
+   "file": "sprites/sheet-01/sedan-black-a.png",
+   "kind": "vehicle",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 694,
+    "y": 393,
+    "w": 113,
+    "h": 86
+   }
+  },
+  {
+   "id": "sedan-green-a",
+   "file": "sprites/sheet-01/sedan-green-a.png",
+   "kind": "vehicle",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 808,
+    "y": 379,
+    "w": 111,
+    "h": 100
+   }
+  },
+  {
+   "id": "tile-street-newsstand",
+   "file": "sprites/sheet-01/tile-street-newsstand.png",
+   "kind": "ground",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 845,
+    "y": 503,
+    "w": 234,
+    "h": 132
+   }
+  },
+  {
+   "id": "pickup-green",
+   "file": "sprites/sheet-01/pickup-green.png",
+   "kind": "vehicle",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 916,
+    "y": 399,
+    "w": 110,
+    "h": 80
+   }
+  },
+  {
+   "id": "sedan-black-b",
+   "file": "sprites/sheet-01/sedan-black-b.png",
+   "kind": "vehicle",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 1026,
+    "y": 403,
+    "w": 111,
+    "h": 75
+   }
+  },
+  {
+   "id": "tile-cobble-small",
+   "file": "sprites/sheet-01/tile-cobble-small.png",
+   "kind": "prop",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 1070,
+    "y": 510,
+    "w": 85,
+    "h": 58
+   }
+  },
+  {
+   "id": "telephone-pole",
+   "file": "sprites/sheet-01/telephone-pole.png",
+   "kind": "prop",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 1266,
+    "y": 509,
+    "w": 44,
+    "h": 126
+   }
+  },
+  {
+   "id": "tile-tram-tracks",
+   "file": "sprites/sheet-01/tile-tram-tracks.png",
+   "kind": "ground",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 668,
+    "y": 613,
+    "w": 176,
+    "h": 105
+   }
+  },
+  {
+   "id": "tile-street",
+   "file": "sprites/sheet-01/tile-street.png",
+   "kind": "ground",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 848,
+    "y": 634,
+    "w": 138,
+    "h": 85
+   }
+  },
+  {
+   "id": "crates-barrel",
+   "file": "sprites/sheet-01/crates-barrel.png",
+   "kind": "prop",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 1049,
+    "y": 652,
+    "w": 67,
+    "h": 66
+   }
+  },
+  {
+   "id": "signpost",
+   "file": "sprites/sheet-01/signpost.png",
+   "kind": "prop",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 1116,
+    "y": 632,
+    "w": 31,
+    "h": 89
+   }
+  },
+  {
+   "id": "delivery-truck-crates",
+   "file": "sprites/sheet-01/delivery-truck-crates.png",
+   "kind": "vehicle",
+   "footprint": 0,
+   "source": {
+    "sheet": "reference/sheet-01.jpg",
+    "x": 1147,
+    "y": 570,
+    "w": 160,
+    "h": 148
+   }
+  },
+  {
+   "id": "gangster-a",
+   "kind": "person",
+   "footprint": 0,
+   "directions": {
+    "s": "sprites/people/gangster-a_s.png",
+    "sw": "sprites/people/gangster-a_sw.png",
+    "w": "sprites/people/gangster-a_w.png",
+    "nw": "sprites/people/gangster-a_nw.png",
+    "n": "sprites/people/gangster-a_n.png",
+    "ne": "sprites/people/gangster-a_ne.png",
+    "e": "sprites/people/gangster-a_e.png",
+    "se": "sprites/people/gangster-a_se.png"
+   },
+   "note": "8 standing facings, no walk frames yet; drawn ~36px tall at game scale",
+   "source": {
+    "sheet": "reference/gangster-01.png"
+   }
+  }
+ ],
+ "scale_note": "Sprites keep sheet scale: one grid tile = ~145 px of sheet width; draw everything at 128/145."
+}

@@ -1,0 +1,52 @@
+extends Node
+## Global game state singleton.
+
+var current_turn: int = 0
+var player_gang_id: String = "player"
+
+var grid: CityGrid
+var gangs: Dictionary = {}   ## gang_id -> GangData
+var rng := RandomNumberGenerator.new()
+
+const GRID_WIDTH := 10
+const GRID_HEIGHT := 10
+const AI_GANG_COUNT := 3
+
+
+func reset_new_game() -> void:
+	current_turn = 0
+	gangs.clear()
+	rng.randomize()
+
+	grid = CityGrid.new(GRID_WIDTH, GRID_HEIGHT)
+	grid.generate(rng)
+
+	var player := GangData.new()
+	player.gang_id = player_gang_id
+	player.display_name = "Your Outfit"
+	player.is_player = true
+	gangs[player.gang_id] = player
+
+	var ai_names := ["The Moretti Crew", "North Side Boys", "The Kowalski Outfit"]
+	for i in range(AI_GANG_COUNT):
+		var ai := GangData.new()
+		ai.gang_id = "ai_%d" % i
+		ai.display_name = ai_names[i] if i < ai_names.size() else "Gang %d" % i
+		ai.boss_name = ai.display_name + " Boss"
+		gangs[ai.gang_id] = ai
+
+	var all_gang_ids: Array = [player_gang_id]
+	for i in range(AI_GANG_COUNT):
+		all_gang_ids.append("ai_%d" % i)
+
+	var positions := grid.get_starting_positions(all_gang_ids.size())
+	for i in range(all_gang_ids.size()):
+		grid.place_starting_office(positions[i][0], positions[i][1], all_gang_ids[i])
+
+
+func get_gang(gang_id: String) -> GangData:
+	return gangs.get(gang_id)
+
+
+func get_player() -> GangData:
+	return gangs.get(player_gang_id)
