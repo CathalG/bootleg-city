@@ -424,6 +424,12 @@ func _draw_building(block: Block, i: int) -> void:
 			outline = Color(1, 1, 1, 0.55)
 	elif here == hot_block_id and i == hot_slot:
 		outline = Color.WHITE
+	elif here == focus_block_id and focus_slot < 0:
+		outline = Color(1, 1, 0.3, 0.85)       ## whole block picked from a list
+	elif selected_ids.has(here):
+		outline = Color(1, 1, 1, 0.85)         ## every building in a selected block
+	elif here == hot_block_id:
+		outline = Color(1, 1, 1, 0.3)          ## block under the mouse
 	if here == focus_block_id and i == focus_slot:
 		outline = Color(1, 1, 0.3)
 	if outline.a > 0.0:
