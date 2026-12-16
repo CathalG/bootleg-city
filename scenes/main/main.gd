@@ -222,7 +222,7 @@ func _refresh_grid_colors() -> void:
 			city_view.valid_slots[block.block_id] = valid
 	city_view.marked_slots = marked
 	city_view.marked_blocks = block_orders
-	city_view.queue_redraw()
+	city_view.redraw_all()
 
 
 func _refresh_info_panel() -> void:

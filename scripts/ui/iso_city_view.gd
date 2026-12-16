@@ -105,6 +105,17 @@ var _car_tex := {}
 var _cars: Array[Dictionary] = []  ## {axis: 0 = along u / 1 = along v, line, dir, t, speed, kind}
 var traffic := true
 
+var _c: CanvasItem = self          ## the layer the draw helpers are drawing into
+var _ground_layer: Control         ## world layers: drawn once in world space, the camera
+var _marks_layer: Control          ## just moves and scales them (no redraw to pan or zoom)
+var _traffic_layer: Control
+var _ground_dirty := true          ## streets only change with mood, zoom or a new grid
+var _upper_layer: Control
+var _screen_layer: Control         ## markers, toast, cursor badge: screen space, cheap
+var _drawn_zoom := 0.0             ## zoom the world layers' line widths were drawn for
+var _zoom_target := 0.5
+var _zoom_anchor := Vector2.ZERO
+
 
 static func gang_color(gang_id: String) -> Color:
 	match gang_id:
@@ -146,9 +157,65 @@ func _ready() -> void:
 			if ResourceLoader.exists(car_path):
 				_car_tex[car_name] = load(car_path)
 	_build_glow()
+	_ground_layer = _make_layer(_draw_ground_layer)
+	_marks_layer = _make_layer(_draw_marks_layer)
+	_traffic_layer = _make_layer(_draw_traffic_layer)
+	_upper_layer = _make_layer(_draw_upper_layer)
+	_screen_layer = _make_layer(_draw_screen_layer)
 	_build_weather()
 	resized.connect(_on_resized)
 	_build_card()
+
+
+func _make_layer(painter: Callable) -> Control:
+	var layer := Control.new()
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.draw.connect(painter)
+	add_child(layer)
+	return layer
+
+
+## Redraw every layer (camera, selection, mood or data changed).
+func redraw_all() -> void:
+	queue_redraw()
+	if _ground_layer != null:
+		if _ground_dirty or absf(zoom - _drawn_zoom) > 0.0001:
+			_ground_dirty = false
+			_ground_layer.queue_redraw()
+		_drawn_zoom = zoom
+		_marks_layer.queue_redraw()
+		_traffic_layer.queue_redraw()
+		_upper_layer.queue_redraw()
+		_apply_camera()
+
+
+## Only the screen-space bits changed (cursor badge, toast).
+func redraw_screen() -> void:
+	if _screen_layer != null:
+		_screen_layer.queue_redraw()
+
+
+## Move the world layers to the camera. Cheap: nothing is re-recorded, unless
+## the zoom has drifted far from the one line widths were drawn for.
+func _apply_camera() -> void:
+	if _ground_layer == null:
+		return
+	for layer: Control in [_ground_layer, _marks_layer, _traffic_layer, _upper_layer]:
+		layer.position = pan
+		layer.scale = Vector2(zoom, zoom)
+	_update_weather()
+	_screen_layer.queue_redraw()
+	if _card != null and _card.visible:
+		_place_card()
+
+
+func _camera_moved() -> void:
+	_apply_camera()
+	var settled := absf(zoom - _zoom_target) < 0.0005
+	if settled and _drawn_zoom > 0.0 and absf(log(zoom / _drawn_zoom)) > log(1.35):
+		redraw_all()
+	view_moved.emit()
 
 
 func _build_glow() -> void:
@@ -186,7 +253,8 @@ func set_mood(new_name: String, instant := false) -> void:
 		mood = _mood_to.duplicate()
 	_toast = new_name
 	_toast_left = 2.5
-	queue_redraw()
+	_ground_dirty = true
+	redraw_all()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -227,14 +295,14 @@ func inspect(block: Block, slot: int, bbcode: String) -> void:
 	_card.visible = true
 	_card.reset_size()
 	_place_card()
-	queue_redraw()
+	redraw_all()
 
 
 func close_card() -> void:
 	inspect_block = null
 	inspect_slot = -1
 	_card.visible = false
-	queue_redraw()
+	redraw_all()
 
 
 func _place_card() -> void:
@@ -395,23 +463,34 @@ func fit_city() -> void:
 	var map_h := n * UNIT_H
 	zoom = clampf(minf((size.x - 20.0) / map_w, (size.y - 20.0) / map_h), 0.15, 2.0)
 	pan = Vector2(size.x * 0.5, (size.y - map_h * zoom) * 0.5)
+	_zoom_target = zoom
 	_fitted = true
-	queue_redraw()
+	redraw_all()
 	view_moved.emit()
 
 
 func _on_resized() -> void:
 	if not _fitted:
 		fit_city()
-	queue_redraw()
+	redraw_all()
 
 
+## Wheel zoom eases towards its target over a few frames, keeping the point
+## under the cursor still.
 func _zoom_at(s: Vector2, factor: float) -> void:
-	var before := to_world(s)
-	zoom = clampf(zoom * factor, 0.15, 2.0)
-	pan = s - before * zoom
-	queue_redraw()
-	view_moved.emit()
+	_zoom_target = clampf(_zoom_target * factor, 0.15, 2.0)
+	_zoom_anchor = s
+
+
+func _step_zoom(delta: float) -> void:
+	if absf(zoom - _zoom_target) < 0.0005:
+		return
+	var before := to_world(_zoom_anchor)
+	zoom = lerpf(zoom, _zoom_target, 1.0 - exp(-16.0 * delta))
+	if absf(zoom - _zoom_target) < 0.0005:
+		zoom = _zoom_target
+	pan = _zoom_anchor - before * zoom
+	_camera_moved()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -427,12 +506,12 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 	elif event is InputEventMouseMotion and _panning:
 		pan += event.relative
-		queue_redraw()
-		view_moved.emit()
+		_camera_moved()
 		accept_event()
 
 
 func _process(delta: float) -> void:
+	_step_zoom(delta)
 	if traffic and grid != null:
 		if _cars.is_empty():
 			_spawn_cars()
@@ -444,19 +523,20 @@ func _process(delta: float) -> void:
 				car["dir"] = -car["dir"]           ## street ends: turn round
 				t = clampf(t, car["lo"], car["hi"])
 			car["t"] = t
-		queue_redraw()
+		_traffic_layer.queue_redraw()
 	if _mood_t < 1.0:
 		_mood_t = minf(1.0, _mood_t + delta / 1.5)
 		mood = CityMood.blend(_mood_from, _mood_to, smoothstep(0.0, 1.0, _mood_t))
-		queue_redraw()
+		_ground_dirty = true
+		redraw_all()
 	if _toast_left > 0.0:
 		_toast_left -= delta
-		queue_redraw()
+		redraw_screen()
 	var add := not target_mode and (Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_META))
 	if add != _add_mode or (add and get_local_mouse_position() != _last_mouse):
 		_add_mode = add
 		_last_mouse = get_local_mouse_position()
-		queue_redraw()
+		redraw_screen()
 	var d := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		d.x += 1
@@ -470,49 +550,81 @@ func _process(delta: float) -> void:
 		fit_city()
 	if d != Vector2.ZERO:
 		pan += d * 900.0 * delta
-		queue_redraw()
-		view_moved.emit()
+		_camera_moved()
 
 
 # ---------------------------------------------------------------- drawing
 
+## The city is drawn in three layers so moving cars can be redrawn on their own
+## every frame without redrawing thousands of static street markings and
+## buildings: this node draws the ground, _traffic_layer the cars, and
+## _upper_layer the buildings and everything over them. Cars only ever sit on
+## streets, so the buildings that overlap them are always the ones in front.
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), mood["sky"])
-	_update_weather()
+
+
+func _draw_ground_layer() -> void:
+	_c = _ground_layer
 	if grid == null:
+		_ground_dirty = true
 		return
-	draw_set_transform(pan, 0.0, Vector2(zoom, zoom))
 	_draw_ground()
 	_draw_shadows()
 	_draw_lamps()
+
+
+## Territory wash and block highlights: change with play, so kept off the streets layer.
+func _draw_marks_layer() -> void:
+	_c = _marks_layer
+	if grid == null:
+		return
 	_draw_territory_wash()
 	_draw_block_highlights()
+
+
+func _draw_traffic_layer() -> void:
+	_c = _traffic_layer
+	if grid == null or not traffic:
+		return
+	_cars.sort_custom(func(a, b): return _car_depth(a) < _car_depth(b))
+	for car in _cars:
+		_draw_car(car)
+
+
+func _draw_upper_layer() -> void:
+	_c = _upper_layer
+	if grid == null:
+		return
 	_draw_buildings()
 	_draw_territory_edges()
-	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_screen_layer() -> void:
+	_c = _screen_layer
+	if grid == null:
+		return
 	_draw_markers()
 	if _toast_left > 0.0:
 		var a := clampf(_toast_left, 0.0, 1.0)
 		var text := _toast + "   (M: next mood)"
 		var tw := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		var at := Vector2((size.x - tw) * 0.5, 44)
-		draw_rect(Rect2(at + Vector2(-14, -28), Vector2(tw + 28, 40)), Color(0, 0, 0, 0.6 * a))
-		draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.9, 0.7, a))
-	if _card != null and _card.visible:
-		_place_card()
+		_c.draw_rect(Rect2(at + Vector2(-14, -28), Vector2(tw + 28, 40)), Color(0, 0, 0, 0.6 * a))
+		_c.draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.9, 0.7, a))
 	if _add_mode and Rect2(Vector2.ZERO, size).has_point(_last_mouse):
 		var c := _last_mouse + Vector2(18, 18)
-		draw_circle(c, 9.0, Color(0, 0, 0, 0.8))
-		draw_circle(c, 7.5, Color(0.3, 0.85, 0.4))
-		draw_line(c + Vector2(-4.5, 0), c + Vector2(4.5, 0), Color.WHITE, 2.0)
-		draw_line(c + Vector2(0, -4.5), c + Vector2(0, 4.5), Color.WHITE, 2.0)
+		_c.draw_circle(c, 9.0, Color(0, 0, 0, 0.8))
+		_c.draw_circle(c, 7.5, Color(0.3, 0.85, 0.4))
+		_c.draw_line(c + Vector2(-4.5, 0), c + Vector2(4.5, 0), Color.WHITE, 2.0)
+		_c.draw_line(c + Vector2(0, -4.5), c + Vector2(0, 4.5), Color.WHITE, 2.0)
 
 
 func _draw_ground() -> void:
 	var n := _span()
 	var count := maxi(grid.width, grid.height)
 	var px := 1.0 / zoom
-	draw_colored_polygon(_diamond(0, 0, n, n), _amb(ASPHALT))
+	_c.draw_colored_polygon(_diamond(0, 0, n, n), _amb(ASPHALT))
 	# Dashed centre lines along every street, between junctions.
 	for k in range(count + 1):
 		var c := k * PITCH + ROAD * 0.5
@@ -522,14 +634,14 @@ func _draw_ground() -> void:
 			var along_u := street_open(0, k, seg)
 			while t < (seg + 1) * PITCH - 0.15:
 				if along_v:
-					draw_line(world(c, t), world(c, t + 0.35), _amb(ROAD_PAINT), 2.0 * px)
+					_c.draw_line(world(c, t), world(c, t + 0.35), _amb(ROAD_PAINT), 2.0 * px)
 				if along_u:
-					draw_line(world(t, c), world(t + 0.35, c), _amb(ROAD_PAINT), 2.0 * px)
+					_c.draw_line(world(t, c), world(t + 0.35, c), _amb(ROAD_PAINT), 2.0 * px)
 				t += 0.7
 	# Junctions: a slightly worn square with a zebra crossing on each arm.
 	for ju in range(count + 1):
 		for jv in range(count + 1):
-			draw_colored_polygon(_diamond(ju * PITCH, jv * PITCH, ROAD, ROAD), _amb(JUNCTION))
+			_c.draw_colored_polygon(_diamond(ju * PITCH, jv * PITCH, ROAD, ROAD), _amb(JUNCTION))
 			if _arms(ju, jv) >= 3:
 				_draw_crossings(ju, jv, px)
 	# Closed streets: paved over as a pedestrian way joining the two blocks.
@@ -538,17 +650,17 @@ func _draw_ground() -> void:
 		var b := ROAD + key.z * PITCH - WALK
 		var run_len := 3.0 + WALK * 2.0
 		if key.x == 0:
-			draw_colored_polygon(_diamond(b, a, run_len, ROAD), _amb(KERB))
-			draw_colored_polygon(_diamond(b + 0.25, a + ROAD * 0.5 - 0.12, run_len - 0.5, 0.24), _amb(KERB.darkened(0.18)))
+			_c.draw_colored_polygon(_diamond(b, a, run_len, ROAD), _amb(KERB))
+			_c.draw_colored_polygon(_diamond(b + 0.25, a + ROAD * 0.5 - 0.12, run_len - 0.5, 0.24), _amb(KERB.darkened(0.18)))
 		else:
-			draw_colored_polygon(_diamond(a, b, ROAD, run_len), _amb(KERB))
-			draw_colored_polygon(_diamond(a + ROAD * 0.5 - 0.12, b + 0.25, 0.24, run_len - 0.5), _amb(KERB.darkened(0.18)))
+			_c.draw_colored_polygon(_diamond(a, b, ROAD, run_len), _amb(KERB))
+			_c.draw_colored_polygon(_diamond(a + ROAD * 0.5 - 0.12, b + 0.25, 0.24, run_len - 0.5), _amb(KERB.darkened(0.18)))
 	# Pavement ringing each block, then the racket yard in its centre.
 	for block: Block in grid.blocks.values():
 		var o := _origin(block)
-		draw_colored_polygon(_diamond(o.x - WALK - 0.04, o.y - WALK - 0.04, 3 + (WALK + 0.04) * 2, 3 + (WALK + 0.04) * 2), _amb(KERB.darkened(0.35)))
-		draw_colored_polygon(_diamond(o.x - WALK, o.y - WALK, 3 + WALK * 2, 3 + WALK * 2), _amb(KERB))
-		draw_colored_polygon(_diamond(o.x + 1, o.y + 1, 1, 1), _amb(YARD))   ## racket site
+		_c.draw_colored_polygon(_diamond(o.x - WALK - 0.04, o.y - WALK - 0.04, 3 + (WALK + 0.04) * 2, 3 + (WALK + 0.04) * 2), _amb(KERB.darkened(0.35)))
+		_c.draw_colored_polygon(_diamond(o.x - WALK, o.y - WALK, 3 + WALK * 2, 3 + WALK * 2), _amb(KERB))
+		_c.draw_colored_polygon(_diamond(o.x + 1, o.y + 1, 1, 1), _amb(YARD))   ## racket site
 
 
 ## Zebra stripes just outside the junction whose corner is (ju, jv), on every
@@ -563,13 +675,13 @@ func _draw_crossings(jx: int, jy: int, px: float) -> void:
 		if a > 0.0 and a + 0.3 < n and street_open(0, jy, jx if side > 0 else jx - 1):
 			var s := 0.14
 			while s < ROAD - 0.1:
-				draw_line(world(a, jv + s), world(a + 0.3, jv + s), _amb(ZEBRA), w)
+				_c.draw_line(world(a, jv + s), world(a + 0.3, jv + s), _amb(ZEBRA), w)
 				s += 0.15
 		var b: float = jv + (ROAD + 0.06 if side > 0 else -0.36)      ## arm along v
 		if b > 0.0 and b + 0.3 < n and street_open(1, jx, jy if side > 0 else jy - 1):
 			var t := 0.14
 			while t < ROAD - 0.1:
-				draw_line(world(ju + t, b), world(ju + t, b + 0.3), _amb(ZEBRA), w)
+				_c.draw_line(world(ju + t, b), world(ju + t, b + 0.3), _amb(ZEBRA), w)
 				t += 0.15
 
 
@@ -637,7 +749,7 @@ func _draw_territory_wash() -> void:
 		if owner_id == "":
 			continue
 		var c := gang_color(owner_id)
-		draw_colored_polygon(_block_poly(block, ROAD * 0.5), Color(c.r, c.g, c.b, 0.16))
+		_c.draw_colored_polygon(_block_poly(block, ROAD * 0.5), Color(c.r, c.g, c.b, 0.16))
 
 
 func _draw_block_highlights() -> void:
@@ -646,17 +758,17 @@ func _draw_block_highlights() -> void:
 		var poly := _block_poly(block, WALK + 0.08)
 		poly.append(poly[0])
 		if block.block_id == focus_block_id:
-			draw_colored_polygon(_block_poly(block, WALK + 0.08), Color(1, 1, 0.3, 0.18))
-			draw_polyline(poly, Color(1, 1, 0.3), 3.0 * px)
+			_c.draw_colored_polygon(_block_poly(block, WALK + 0.08), Color(1, 1, 0.3, 0.18))
+			_c.draw_polyline(poly, Color(1, 1, 0.3), 3.0 * px)
 		elif selected_ids.has(block.block_id):
-			draw_colored_polygon(_block_poly(block, WALK + 0.08), Color(1, 1, 1, 0.12))
-			draw_polyline(poly, Color.WHITE, 2.5 * px)
+			_c.draw_colored_polygon(_block_poly(block, WALK + 0.08), Color(1, 1, 1, 0.12))
+			_c.draw_polyline(poly, Color.WHITE, 2.5 * px)
 		elif block.block_id == hot_block_id:
-			draw_polyline(poly, Color(1, 1, 1, 0.45), 1.5 * px)
+			_c.draw_polyline(poly, Color(1, 1, 1, 0.45), 1.5 * px)
 		if marked_blocks.has(block.block_id):
 			var top := world(_origin(block).x, _origin(block).y)
-			draw_colored_polygon(PackedVector2Array([top, top + Vector2(0, -34), top + Vector2(22, -27), top + Vector2(0, -20)]), Color(1, 0.9, 0.2))
-			draw_line(top, top + Vector2(0, -34), Color(0.1, 0.1, 0.1), 2.0)
+			_c.draw_colored_polygon(PackedVector2Array([top, top + Vector2(0, -34), top + Vector2(22, -27), top + Vector2(0, -20)]), Color(1, 0.9, 0.2))
+			_c.draw_line(top, top + Vector2(0, -34), Color(0.1, 0.1, 0.1), 2.0)
 
 
 func _draw_buildings() -> void:
@@ -665,16 +777,9 @@ func _draw_buildings() -> void:
 		for i in range(mini(RING.size(), block.businesses.size())):
 			var lot := _lot_units(block, i)
 			lots.append([lot.x + lot.y, block, i])
-	if traffic:
-		for car in _cars:
-			var at := _car_units(car)
-			lots.append([at.x + at.y - 1.0, null, car])   ## compared centre to centre with the lots
 	lots.sort_custom(func(a, b): return a[0] < b[0])
 	for e in lots:
-		if e[1] == null:
-			_draw_car(e[2])
-		else:
-			_draw_building(e[1], e[2])
+		_draw_building(e[1], e[2])
 
 
 ## One to three cars in every lane, spread along it, each lane at its own speed.
@@ -707,6 +812,11 @@ func _spawn_cars() -> void:
 								"lo": lo, "hi": hi, "wrap": whole})
 
 
+func _car_depth(car: Dictionary) -> float:
+	var at := _car_units(car)
+	return at.x + at.y
+
+
 ## Where a car is, in units. Traffic keeps to the right of the centre line.
 func _car_units(car: Dictionary) -> Vector2:
 	var side := 1.0 if car["axis"] == 0 else -1.0
@@ -730,7 +840,7 @@ func _draw_car(car: Dictionary) -> void:
 	if lights > 0.05 and heading_down:
 		var ahead := world(at.x + (0.45 if car["axis"] == 0 else 0.0), at.y + (0.45 if car["axis"] == 1 else 0.0))
 		var g := Vector2(UNIT_W * 0.28, UNIT_H * 0.28)
-		draw_texture_rect(_glow, Rect2(ahead - g, g * 2.0), false, Color(1, 0.9, 0.6, 0.5 * lights))
+		_c.draw_texture_rect(_glow, Rect2(ahead - g, g * 2.0), false, Color(1, 0.9, 0.6, 0.5 * lights))
 	_blit(tex, r, flip, _amb(Color.WHITE))
 
 
@@ -742,7 +852,7 @@ func _draw_building(block: Block, i: int) -> void:
 		return
 	var art := _art_for(b)
 	if not _tex.has(art):
-		draw_colored_polygon(_diamond(lot.x + 0.1, lot.y + 0.1, 0.8, 0.8), _amb(Color(0.5, 0.4, 0.35)))
+		_c.draw_colored_polygon(_diamond(lot.x + 0.1, lot.y + 0.1, 0.8, 0.8), _amb(Color(0.5, 0.4, 0.35)))
 		return
 	var r := _sprite_rect(art, lot)
 	var flip := _flipped(block, i)
@@ -810,8 +920,8 @@ func _draw_shadows() -> void:
 			var lot := _lot_units(block, i)
 			var l := reach * tall
 			var w := 1.0 - inset * 2.0
-			draw_colored_polygon(_diamond(lot.x + inset, lot.y + inset, w + l * 1.15, w + 0.06), Color(0, 0, 0.04, alpha * 0.45))
-			draw_colored_polygon(_diamond(lot.x + inset, lot.y + inset, w + l, w), Color(0, 0, 0.04, alpha * 0.55))
+			_c.draw_colored_polygon(_diamond(lot.x + inset, lot.y + inset, w + l * 1.15, w + 0.06), Color(0, 0, 0.04, alpha * 0.45))
+			_c.draw_colored_polygon(_diamond(lot.x + inset, lot.y + inset, w + l, w), Color(0, 0, 0.04, alpha * 0.55))
 
 
 ## Warm pools of street-lamp light at the corners of every block.
@@ -825,7 +935,7 @@ func _draw_lamps() -> void:
 		var o := _origin(block)
 		for c in [Vector2(-WALK, -WALK), Vector2(3 + WALK, -WALK), Vector2(3 + WALK, 3 + WALK), Vector2(-WALK, 3 + WALK), Vector2(1.5, -WALK), Vector2(1.5, 3 + WALK), Vector2(-WALK, 1.5), Vector2(3 + WALK, 1.5)]:
 			var p := world(o.x + c.x, o.y + c.y)
-			draw_texture_rect(_glow, Rect2(p - r, r * 2.0), false, col)
+			_c.draw_texture_rect(_glow, Rect2(p - r, r * 2.0), false, col)
 
 
 func _update_weather() -> void:
@@ -842,24 +952,24 @@ func _update_weather() -> void:
 
 func _blit(tex: Texture2D, r: Rect2, flip: bool, modulate_color: Color) -> void:
 	if not flip:
-		draw_texture_rect(tex, r, false, modulate_color)
+		_c.draw_texture_rect(tex, r, false, modulate_color)
 		return
 	# Mirror about the sprite's own centre line. (A negative-width rect does not
 	# mirror in place: Godot draws it one sprite-width off to the side.)
-	var base := Transform2D(0.0, Vector2(zoom, zoom), 0.0, pan)
+	var base := Transform2D.IDENTITY     ## world layers are moved by the camera, not by a draw transform
 	var mirror := Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(2.0 * r.get_center().x, 0))
-	draw_set_transform_matrix(base * mirror)
-	draw_texture_rect(tex, r, false, modulate_color)
-	draw_set_transform_matrix(base)
+	_c.draw_set_transform_matrix(base * mirror)
+	_c.draw_texture_rect(tex, r, false, modulate_color)
+	_c.draw_set_transform_matrix(base)
 
 
 func _draw_rubble(lot: Vector2) -> void:
-	draw_colored_polygon(_diamond(lot.x + 0.08, lot.y + 0.08, 0.84, 0.84), _amb(Color(0.16, 0.13, 0.12)))
+	_c.draw_colored_polygon(_diamond(lot.x + 0.08, lot.y + 0.08, 0.84, 0.84), _amb(Color(0.16, 0.13, 0.12)))
 	var c := world(lot.x + 0.5, lot.y + 0.5)
 	for k in 6:
 		var off := Vector2(((k * 37) % 50) - 25, ((k * 23) % 24) - 12)
-		draw_rect(Rect2(c + off, Vector2(10 + (k % 3) * 4, 5)), _amb(Color(0.33, 0.24, 0.20)))
-	draw_circle(c + Vector2(4, -6), 7.0, Color(0.9, 0.35, 0.1, 0.55))
+		_c.draw_rect(Rect2(c + off, Vector2(10 + (k % 3) * 4, 5)), _amb(Color(0.33, 0.24, 0.20)))
+	_c.draw_circle(c + Vector2(4, -6), 7.0, Color(0.9, 0.35, 0.1, 0.55))
 
 
 ## The neon border: a glowing line on each side of a block where its owner's
@@ -887,9 +997,9 @@ func _draw_territory_edges() -> void:
 		if _neighbour_owner(block, 1, 0) != owner_id:
 			sides.append([world(u1, v0), world(u1, v1)])
 		for s in sides:
-			draw_line(s[0], s[1], Color(c.r, c.g, c.b, 0.12), 14.0 * px)
-			draw_line(s[0], s[1], Color(c.r, c.g, c.b, 0.30), 7.0 * px)
-			draw_line(s[0], s[1], c.lightened(0.45), 2.5 * px)
+			_c.draw_line(s[0], s[1], Color(c.r, c.g, c.b, 0.12), 14.0 * px)
+			_c.draw_line(s[0], s[1], Color(c.r, c.g, c.b, 0.30), 7.0 * px)
+			_c.draw_line(s[0], s[1], c.lightened(0.45), 2.5 * px)
 
 
 func _neighbour_owner(block: Block, dx: int, dy: int) -> String:
@@ -912,23 +1022,23 @@ func _draw_markers() -> void:
 			var s := to_screen(anchor) + Vector2(0, -r_px - 2)
 			match b.status:
 				Business.Status.PAYING:
-					draw_circle(s, r_px + 1.5, Color(0, 0, 0, 0.75))
-					draw_circle(s, r_px, gang_color(b.owner_gang_id))
+					_c.draw_circle(s, r_px + 1.5, Color(0, 0, 0, 0.75))
+					_c.draw_circle(s, r_px, gang_color(b.owner_gang_id))
 				Business.Status.FRONT:
 					var d := r_px + 3.0
 					var dia := PackedVector2Array([s + Vector2(0, -d), s + Vector2(d, 0), s + Vector2(0, d), s + Vector2(-d, 0)])
-					draw_colored_polygon(dia, Color.WHITE)
+					_c.draw_colored_polygon(dia, Color.WHITE)
 					dia = PackedVector2Array([s + Vector2(0, -d + 2), s + Vector2(d - 2, 0), s + Vector2(0, d - 2), s + Vector2(-d + 2, 0)])
-					draw_colored_polygon(dia, gang_color(b.owner_gang_id))
+					_c.draw_colored_polygon(dia, gang_color(b.owner_gang_id))
 				Business.Status.RESISTING:
-					draw_circle(s, r_px + 1.5, Color(0, 0, 0, 0.75))
-					draw_circle(s, r_px, Color(1.0, 0.55, 0.1))
-					draw_string(_font, s + Vector2(-r_px * 0.3, r_px * 0.6), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, int(r_px * 1.7), Color.BLACK)
+					_c.draw_circle(s, r_px + 1.5, Color(0, 0, 0, 0.75))
+					_c.draw_circle(s, r_px, Color(1.0, 0.55, 0.1))
+					_c.draw_string(_font, s + Vector2(-r_px * 0.3, r_px * 0.6), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, int(r_px * 1.7), Color.BLACK)
 				Business.Status.DESTROYED:
 					var x := r_px * 0.8
-					draw_line(s + Vector2(-x, -x), s + Vector2(x, x), Color(0.9, 0.15, 0.15), 3.0)
-					draw_line(s + Vector2(-x, x), s + Vector2(x, -x), Color(0.9, 0.15, 0.15), 3.0)
+					_c.draw_line(s + Vector2(-x, -x), s + Vector2(x, x), Color(0.9, 0.15, 0.15), 3.0)
+					_c.draw_line(s + Vector2(-x, x), s + Vector2(x, -x), Color(0.9, 0.15, 0.15), 3.0)
 			if marks.has(i):
 				var m := s + Vector2(r_px + 6, -r_px)
-				draw_circle(m, 5.0, Color(0, 0, 0, 0.8))
-				draw_circle(m, 3.5, Color(1.0, 0.9, 0.2))
+				_c.draw_circle(m, 5.0, Color(0, 0, 0, 0.8))
+				_c.draw_circle(m, 3.5, Color(1.0, 0.9, 0.2))
