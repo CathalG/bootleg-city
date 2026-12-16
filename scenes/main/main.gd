@@ -416,7 +416,12 @@ func _card_text(block: Block, slot: int) -> String:
 		Business.Status.DESTROYED:
 			t += "[color=#e55][b]Destroyed[/b][/color]: empty lot, rebuilding\n"
 	t += "\nEarns [b]$%d[/b] a turn\nProtection [b]$%d[/b] a turn\n" % [b.gross_income, b.base_protection_revenue]
-	t += "\n[color=#9aa]People: not modelled yet (owner, staff and residents will appear here).[/color]"
+	# Citizens come from the population system (its own branch until merged), so look it up loosely.
+	var population = GameState.get("population")
+	if population != null:
+		t += "\n" + population.describe_business(b.business_id)
+	else:
+		t += "\n[color=#9aa]People: not modelled yet (owner, staff and residents will appear here).[/color]"
 	return t
 
 
