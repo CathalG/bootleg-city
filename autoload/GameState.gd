@@ -5,6 +5,8 @@ var current_turn: int = 0
 var player_gang_id: String = "player"
 
 var grid: CityGrid
+var population: Population      ## every citizen: names, families, homes, jobs
+var world_seed: int = 0         ## same seed, same city and same people
 var gangs: Dictionary = {}   ## gang_id -> GangData
 var rng := RandomNumberGenerator.new()
 
@@ -13,10 +15,15 @@ const GRID_HEIGHT := 10
 const AI_GANG_COUNT := 3
 
 
-func reset_new_game() -> void:
+## seed 0 picks a random world; any other seed rebuilds the same one.
+func reset_new_game(new_seed: int = 0) -> void:
 	current_turn = 0
 	gangs.clear()
-	rng.randomize()
+	if new_seed == 0:
+		rng.randomize()
+		new_seed = rng.randi()
+	world_seed = new_seed
+	rng.seed = new_seed
 
 	grid = CityGrid.new(GRID_WIDTH, GRID_HEIGHT)
 	grid.generate(rng)
@@ -42,6 +49,9 @@ func reset_new_game() -> void:
 	var positions := grid.get_starting_positions(all_gang_ids.size())
 	for i in range(all_gang_ids.size()):
 		grid.place_starting_office(positions[i][0], positions[i][1], all_gang_ids[i])
+
+	population = Population.new()
+	population.generate(grid, hash(world_seed))
 
 
 func get_gang(gang_id: String) -> GangData:
