@@ -35,6 +35,10 @@ const ASPHALT := Color(0.20, 0.22, 0.22)
 const KERB := Color(0.42, 0.41, 0.38)
 const YARD := Color(0.27, 0.25, 0.22)
 const ROAD_PAINT := Color(0.85, 0.80, 0.55, 0.35)
+const JUNCTION := Color(0.23, 0.245, 0.245)
+const ZEBRA := Color(0.88, 0.86, 0.80, 0.55)
+
+signal view_moved   ## zoom or pan changed: what is under the mouse may have changed
 
 var grid: CityGrid
 
@@ -233,6 +237,7 @@ func fit_city() -> void:
 	pan = Vector2(size.x * 0.5, (size.y - map_h * zoom) * 0.5)
 	_fitted = true
 	queue_redraw()
+	view_moved.emit()
 
 
 func _on_resized() -> void:
@@ -246,6 +251,7 @@ func _zoom_at(s: Vector2, factor: float) -> void:
 	zoom = clampf(zoom * factor, 0.15, 2.0)
 	pan = s - before * zoom
 	queue_redraw()
+	view_moved.emit()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -262,6 +268,7 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _panning:
 		pan += event.relative
 		queue_redraw()
+		view_moved.emit()
 		accept_event()
 
 
@@ -280,6 +287,7 @@ func _process(delta: float) -> void:
 	if d != Vector2.ZERO:
 		pan += d * 900.0 * delta
 		queue_redraw()
+		view_moved.emit()
 
 
 # ---------------------------------------------------------------- drawing
@@ -301,20 +309,46 @@ func _draw() -> void:
 func _draw_ground() -> void:
 	var n := float(_span())
 	draw_colored_polygon(_diamond(0, 0, n, n), ASPHALT)
-	# Dashed centre lines along every street.
+	# Dashed centre lines along every street, stopping at the junctions.
 	var px := 1.0 / zoom
-	for k in range(0, int(n), STRIDE):
+	var lines := range(0, int(n), STRIDE)
+	for k: int in lines:
 		var c := k + 0.5
-		var t := 0.0
-		while t < n:
-			draw_line(world(c, t + 0.2), world(c, t + 0.6), ROAD_PAINT, 2.0 * px)
-			draw_line(world(t + 0.2, c), world(t + 0.6, c), ROAD_PAINT, 2.0 * px)
-			t += 1.0
+		for t in range(int(n)):
+			if t % STRIDE == 0:
+				continue   ## junction
+			draw_line(world(c, t + 0.3), world(c, t + 0.7), ROAD_PAINT, 2.0 * px)
+			draw_line(world(t + 0.3, c), world(t + 0.7, c), ROAD_PAINT, 2.0 * px)
+	# Junctions: a slightly worn patch with a zebra crossing on each arm.
+	for ju: int in lines:
+		for jv: int in lines:
+			draw_colored_polygon(_diamond(ju, jv, 1, 1), JUNCTION)
+			_draw_crossings(ju, jv, px)
 	for block: Block in grid.blocks.values():
 		var u0 := block.grid_x * STRIDE + 1
 		var v0 := block.grid_y * STRIDE + 1
 		draw_colored_polygon(_diamond(u0 - 0.06, v0 - 0.06, 3.12, 3.12), KERB)
 		draw_colored_polygon(_diamond(u0 + 1, v0 + 1, 1, 1), YARD)   ## racket site
+
+
+## Zebra stripes just outside the junction at unit (ju, jv), on every arm
+## that leads to more road. Stripes run with the traffic, spaced across the road.
+func _draw_crossings(ju: int, jv: int, px: float) -> void:
+	var n := _span()
+	var w := 4.0 * px
+	for side in [-1, 1]:
+		var a := ju + (1.06 if side > 0 else -0.36)       ## arm along u
+		if a > 0.0 and a < n:
+			var s := 0.14
+			while s < 0.9:
+				draw_line(world(a, jv + s), world(a + 0.3, jv + s), ZEBRA, w)
+				s += 0.15
+		var b := jv + (1.06 if side > 0 else -0.36)       ## arm along v
+		if b > 0.0 and b < n:
+			var t := 0.14
+			while t < 0.9:
+				draw_line(world(ju + t, b), world(ju + t, b + 0.3), ZEBRA, w)
+				t += 0.15
 
 
 func _block_poly(block: Block, grow: float) -> PackedVector2Array:

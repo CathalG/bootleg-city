@@ -172,6 +172,9 @@ func _build_grid() -> void:
 	city_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	city_view.gui_input.connect(_on_grid_input)
 	city_view.mouse_exited.connect(_clear_mouse_hover)
+	city_view.view_moved.connect(func():
+		if Rect2(Vector2.ZERO, city_view.size).has_point(city_view.get_local_mouse_position()):
+			_update_mouse_hover(city_view.get_local_mouse_position()))
 	panel.add_child(city_view)
 
 
