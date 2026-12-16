@@ -92,3 +92,16 @@ Draw 7 separate residential buildings, each on its own square pavement lot, all 
 
 Arrange them in a neat grid with generous empty space between them. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no caption text.
 ```
+
+## 7. Rival crews by community (attach reference/gangster-01.png)
+One sheet per crew works best: run it four times, swapping the crew line. Keep the characters as real people of the era, not caricatures.
+```
+Using the attached character as the exact style reference (same pixel-art style, palette, outline weight, proportions and 2:1 isometric angle), draw a 1920s American street crew of 4 different men, each standing facing the bottom-left of the screen (three-quarter front view), evenly spaced in one row with lots of empty space between them.
+
+Crew: [IRISH: working-class Irish-American bootleggers from the docks: flat caps and tweed, rolled sleeves, one older boss in a dark three-piece suit and bowler, one young driver in a newsboy cap]
+(or) [ITALIAN: Italian-American outfit: sharp pinstripe suits, fedoras with coloured bands, a boss in a camel overcoat, a heavy in shirt sleeves and braces]
+(or) [JEWISH: Jewish-American gang from the Lower East Side: double-breasted grey suits, homburg and fedora hats, a bookkeeper type with round glasses, a tough in a leather jacket]
+(or) [RUSSIAN: Russian émigré gang: long dark wool coats, fur-trimmed collars and caps, a bearded older boss, a young enforcer in a peaked cap]
+
+Each man distinct in build, face and clothing so they read apart at small size. Same scale as the reference, feet on one baseline. Light from the upper left. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text or labels.
+```
