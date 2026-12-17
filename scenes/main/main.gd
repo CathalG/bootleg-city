@@ -96,6 +96,7 @@ func _ready() -> void:
 	_build_bottom_bar()
 	_build_drawer()
 	_build_overlays()
+	_build_props()
 	_mark_week_start()
 	_set_drawer_open(true)
 	_refresh_all()
@@ -275,7 +276,9 @@ func _build_top_bar() -> void:
 	week_card.add_theme_stylebox_override("panel", parch)
 	var card_row := HBoxContainer.new()
 	card_row.add_theme_constant_override("separation", 6)
-	var clock_tex := HudBrass.art("clock.png")
+	var clock_tex := HudBrass.art("props/pocket-watch.png")
+	if clock_tex == null:
+		clock_tex = HudBrass.art("clock.png")
 	if clock_tex != null:
 		var clock := TextureRect.new()
 		clock.texture = clock_tex
@@ -565,8 +568,57 @@ func _build_overlays() -> void:
 	city_view.add_child(summary_panel)
 
 
+## Desk dressing from the props sheet: an ashtray and a pen lying on the
+## ledger's bottom corner, and a wax seal on the week's telegram. Purely
+## decorative; they never take the mouse.
+var _props: Array[Control] = []
+
+func _prop(path: String, w: float, rot := 0.0) -> TextureRect:
+	var tex := HudBrass.art(path)
+	if tex == null:
+		return null
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.size = Vector2(w, w * tex.get_size().y / tex.get_size().x)
+	r.pivot_offset = r.size * 0.5
+	r.rotation = rot
+	return r
+
+
+func _build_props() -> void:
+	var ash := _prop("props/ashtray.png", 150, 0.05)
+	if ash != null:
+		add_child(ash)
+		_props.append(ash)
+	var pen := _prop("props/pen.png", 230, -0.12)
+	if pen != null:
+		add_child(pen)
+		_props.append(pen)
+	var seal := _prop("props/wax-seal.png", 56, 0.2)
+	if seal != null:
+		summary_label.add_child(seal)   ## a label lays out no children, so it stays where put
+		summary_label.resized.connect(func(): seal.position = summary_label.size - Vector2(20, 30))
+	get_viewport().size_changed.connect(_place_props)
+	_place_props()
+
+
+func _place_props() -> void:
+	var vp := get_viewport_rect().size
+	if _props.size() > 0:
+		var ash := _props[0]
+		ash.position = Vector2(vp.x - ash.size.x + 14, vp.y - BOTTOM_H - GAP - ash.size.y + 8)
+	if _props.size() > 1:
+		var pen := _props[1]
+		pen.position = Vector2(vp.x - DRAWER_W - GAP + 16, vp.y - BOTTOM_H - GAP - 54)
+
+
 func _set_drawer_open(open: bool) -> void:
 	drawer.visible = open
+	for p in _props:
+		p.visible = open
 	btn_details.set_pressed_no_signal(open)
 	## The map takes the desk between the bars and (when open) the ledger;
 	## the city sits inside the bezel.

@@ -111,3 +111,76 @@ alpha[(d<3)&(rng.random((size,size))<0.45)] = 0
 img = np.dstack([a,alpha]).clip(0,255).astype(np.uint8)
 Image.fromarray(img,'RGBA').save(out+'frame-parchment.png')
 
+
+# ---- ledger folder (the blank folder on the gangster UI sheet)
+from PIL import ImageDraw
+folder = s2.crop((867, 102, 1261, 495))
+F = np.asarray(folder).astype(np.float32)
+
+# Photo frame with its clip, cut out as its own sprite (the game draws the
+# block's building into it); then the page under it is patched with ruled
+# paper from five lines further down.
+PX, PY = 262, 40
+photo = folder.crop((PX, PY, PX + 123, PY + 125))
+mask = Image.new('L', photo.size, 0)
+md = ImageDraw.Draw(mask)
+md.polygon([(20, 8), (112, 23), (102, 117), (8, 101)], fill=255)
+md.rectangle((84, 12, 116, 46), fill=255)   # paper clip
+clip_px = np.asarray(photo).astype(np.float32)
+lum = clip_px[:, :, :3].mean(axis=2)
+m = np.asarray(mask).astype(np.float32) / 255.0
+# In the clip box keep only the wire (darker than the paper round it).
+box = np.zeros_like(m); box[12:47, 84:117] = 1
+poly = np.asarray(Image.new('L', photo.size, 0)).astype(np.float32)
+pm = Image.new('L', photo.size, 0); ImageDraw.Draw(pm).polygon([(20, 8), (112, 23), (102, 117), (8, 101)], fill=255)
+pm = np.asarray(pm).astype(np.float32) / 255.0
+wire = np.clip((150 - lum) / 40.0, 0, 1) * box * (1 - pm)
+alpha = np.maximum(pm, wire)
+Image.fromarray(np.dstack([clip_px[:, :, :3], alpha * 255]).astype(np.uint8), 'RGBA').save(OUT + 'photo-frame.png')
+Image.fromarray(np.dstack([clip_px[:, :, :3], wire * 255]).astype(np.uint8), 'RGBA').save(OUT + 'photo-clip.png')
+
+# Ruled lines are horizontal, so paper from further left on the same rows
+# lines up exactly; the torn right edge comes from five lines further down.
+# Scale it by how much brighter the paper is over there (measured on clean
+# rows just below), per column, so no lighter box shows.
+gain = F[170:260, 262:362, :3].mean(axis=0) / np.maximum(F[170:260, 142:242, :3].mean(axis=0), 1)
+F[38:164, 262:362, :3] = F[38:164, 142:242, :3] * gain[None, :, :]
+F[38:164, 262:362, 3] = F[38:164, 142:242, 3]
+period = 102
+F[44:100, 362:386] = F[44 + period:100 + period, 362:386]
+
+# Tabs without their words: each text row is refilled from the clean paper
+# either side of the word, keeping the tab's shading.
+def blank_tab(x0, x1, y0=4, y1=47, tx0=6, ty0=13, ty1=39):
+    """A tab with its word painted out: each column is blended from the
+    clean paper just above the word to just below it."""
+    t = F[y0:y1, x0:x1].copy()
+    w = x1 - x0
+    a, b = ty0 - y0, ty1 - y0
+    rng = np.random.default_rng(x0)
+    for c in range(tx0, w - tx0):
+        top, bot = t[a - 2:a, c].mean(axis=0), t[b:b + 2, c].mean(axis=0)
+        for r in range(a, b):
+            k = (r - a) / (b - a)
+            t[r, c] = top * (1 - k) + bot * k
+    t[a:b, tx0:w - tx0, :3] += rng.normal(0, 2.0, (b - a, w - 2 * tx0, 1))
+    return Image.fromarray(t.clip(0, 255).astype(np.uint8), 'RGBA')
+
+blank_tab(17, 86).save(OUT + 'tab-selected.png')
+blank_tab(87, 159).save(OUT + 'tab.png')
+
+# The page, from just under the tabs to the torn bottom.
+page = Image.fromarray(F.clip(0, 255).astype(np.uint8), 'RGBA').crop((0, 44, folder.size[0], folder.size[1]))
+page.save(OUT + 'folder-page.png')
+
+# ---- desk props (the props sheet), each trimmed and at most 256 px
+os.makedirs(OUT + 'props', exist_ok=True)
+props = Image.open(REF + 'vintage-desk-props-atlas.png').convert('RGBA')
+PROPS = {'ashtray': (17, 13, 471, 376), 'cigar-box': (1024, 20, 492, 389), 'pen': (471, 179, 528, 74),
+         'lighter': (456, 369, 253, 286), 'coffee': (743, 368, 375, 303), 'matches': (96, 406, 276, 251),
+         'whisky': (1196, 413, 222, 262), 'tray': (15, 689, 444, 278), 'photos': (475, 688, 346, 304),
+         'pocket-watch': (1250, 685, 276, 289), 'bell': (814, 720, 243, 239), 'wax-seal': (1067, 746, 162, 164)}
+for name, (x, y, w, h) in PROPS.items():
+    p = props.crop((x - 4, y - 4, x + w + 4, y + h + 4))
+    k = min(1.0, 256 / max(p.size))
+    p.resize((max(1, int(p.size[0] * k)), max(1, int(p.size[1] * k))), Image.LANCZOS).save(OUT + 'props/%s.png' % name)

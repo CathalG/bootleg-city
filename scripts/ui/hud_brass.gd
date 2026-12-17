@@ -216,6 +216,43 @@ static func make_theme() -> Theme:
 	t.set_color("font_unselected_color", "TabContainer", Color(0.18, 0.12, 0.06))
 	t.set_color("font_hovered_color", "TabContainer", Color(0.05, 0.03, 0.0))
 
+	# ChatGPT's folder: a stack of ruled pages with manila tabs (sprites cut
+	# by tools/make_ui_sprites.py). The page tiles down so its lines keep
+	# their spacing however tall the ledger is.
+	var folder := art("folder-page.png")
+	if folder != null:
+		var fp := StyleBoxTexture.new()
+		fp.texture = folder
+		fp.texture_margin_left = 26
+		fp.texture_margin_right = 46
+		fp.texture_margin_top = 34
+		fp.texture_margin_bottom = 44
+		fp.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		fp.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+		fp.content_margin_left = 34
+		fp.content_margin_right = 52
+		fp.content_margin_top = 22
+		fp.content_margin_bottom = 46
+		t.set_stylebox("panel", "TabContainer", fp)
+	for pair in [["tab_selected", "tab-selected.png"], ["tab_unselected", "tab.png"], ["tab_hovered", "tab.png"]]:
+		var tex := art(pair[1])
+		if tex == null:
+			continue
+		var tb := StyleBoxTexture.new()
+		tb.texture = tex
+		tb.texture_margin_left = 12
+		tb.texture_margin_right = 12
+		tb.texture_margin_top = 10
+		tb.texture_margin_bottom = 4
+		tb.content_margin_left = 18
+		tb.content_margin_right = 18
+		tb.content_margin_top = 10
+		tb.content_margin_bottom = 8
+		if pair[0] == "tab_hovered":
+			tb.modulate_color = Color(1.08, 1.05, 1.0)
+		t.set_stylebox(pair[0], "TabContainer", tb)
+	t.set_constant("side_margin", "TabContainer", 16)
+
 	t.set_stylebox("panel", "TooltipPanel", frame_box("leather", 10))
 	t.set_color("font_color", "TooltipLabel", CREAM)
 	return t
@@ -415,9 +452,35 @@ class Photo extends Control:
 
 	func set_texture(t: Texture2D) -> void:
 		tex = t
+		if HudBrass.art("photo-frame.png") != null:
+			custom_minimum_size = Vector2(123, 125)
+			material = _mat     ## the whole print in sepia, frame included
 		queue_redraw()
 
+	## The print from ChatGPT's folder (photo-frame.png, 123x125), with the
+	## block's building in the picture and the paper clip back on top.
+	func _draw_sprite_photo(frame: Texture2D) -> void:
+		draw_texture(frame, Vector2.ZERO)
+		var centre := Vector2(61, 62)
+		draw_set_transform(centre, 0.163, Vector2.ONE)
+		var inner := Rect2(Vector2(-40, -38), Vector2(80, 76))
+		draw_rect(inner, Color(0.42, 0.36, 0.28))
+		if tex != null:
+			var ts := tex.get_size()
+			var k := maxf(inner.size.x / ts.x, inner.size.y / ts.y)
+			var src_size := inner.size / k
+			draw_texture_rect_region(tex, inner, Rect2((ts - src_size) * Vector2(0.5, 0.3), src_size))
+		draw_rect(inner, Color(0, 0, 0, 0.3), false, 1.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var clip := HudBrass.art("photo-clip.png")
+		if clip != null:
+			draw_texture(clip, Vector2.ZERO)
+
 	func _draw() -> void:
+		var frame := HudBrass.art("photo-frame.png")
+		if frame != null:
+			_draw_sprite_photo(frame)
+			return
 		draw_set_transform(size * 0.5, tilt, Vector2.ONE)
 		var r := Rect2(-size * 0.5, size)
 		draw_rect(Rect2(r.position + Vector2(2, 3), r.size), Color(0, 0, 0, 0.35))
