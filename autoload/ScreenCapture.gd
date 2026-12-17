@@ -20,7 +20,7 @@ var _last_perf_request := 0
 var _perf_left := 0.0              ## > 0 while recording
 var _frames := []                  ## one row per frame, columns as COLUMNS
 const COLUMNS := ["frame", "all scripts (process)", "draw + render CPU", "waiting (vsync/GPU)",
-		"  of which city view", "render GPU", "draw calls", "building rows redrawn"]
+		"  of which city view", "render GPU", "draw calls", "building rows redrawn", "hover work (pick + redraw)"]
 var _t_start := 0                  ## this frame's _process began (we run first)
 var _t_end := 0                    ## last node's _process finished (FrameEnd runs last)
 var _t_post := 0                   ## the frame was drawn and handed to the GPU
@@ -91,14 +91,16 @@ func _record(delta: float, now: int) -> void:
 	var view = get_parent().get("city_view") if get_parent() != null else null
 	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp)
 	var bands: int = view.bands_drawn if view != null else 0
+	var hover: float = view.hover_ms if view != null else 0.0
 	if view != null:
 		view.bands_drawn = 0
+		view.hover_ms = 0.0
 	if (gpu <= 0.0 and _frames.is_empty()) or _t_start == 0 or _t_post < _t_start:
 		return                        ## the GPU timer starts a frame or two late
 	var end: int = _end_marker.stamp if _end_marker != null and _end_marker.stamp >= _t_start else _t_start
 	_frames.append([delta * 1000.0, (end - _t_start) / 1000.0, (_t_post - end) / 1000.0, (now - _t_post) / 1000.0,
 			view.last_process_ms if view != null else 0.0, gpu,
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), bands])
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), bands, hover])
 	_perf_left -= delta
 	if _perf_left <= 0.0:
 		_write_perf()
@@ -139,8 +141,8 @@ func _write_perf() -> void:
 		if f[0] > 40.0:
 			over[1] += 1
 			if spikes.size() < 30:
-				spikes.append("%5.1fs: %3.0f ms = scripts %.1f (city view %.1f) + draw/render %.1f + waiting %.1f; gpu %.1f; rows redrawn %d" % [
-						t / 1000.0, f[0], f[1], f[4], f[2], f[3], f[5], f[7]])
+				spikes.append("%5.1fs: %3.0f ms = scripts %.1f (city view %.1f) + draw/render %.1f + waiting %.1f; gpu %.1f; rows redrawn %d; hover work %.1f" % [
+						t / 1000.0, f[0], f[1], f[4], f[2], f[3], f[5], f[7], f[8]])
 	lines.append("Frames over 18 ms (missed 60 fps): %d of %d" % [over[0], _frames.size()])
 	lines.append("Spikes over 40 ms: %d" % over[1])
 	lines.append_array(spikes)

@@ -625,6 +625,12 @@ func _world_layers() -> Array[Node2D]:
 ## re-records the one or two diagonals of buildings whose outlines changed,
 ## and a mood fade re-records nothing (the light is applied on the GPU).
 func redraw_all() -> void:
+	var started := Time.get_ticks_usec()
+	_redraw_all()
+	hover_ms += (Time.get_ticks_usec() - started) / 1000.0
+
+
+func _redraw_all() -> void:
 	queue_redraw()
 	if _ground_layer != null:
 		if _ground_dirty:
@@ -1013,6 +1019,13 @@ const PICK_RISE := 420.0            ## world px a building sprite can stand abov
 
 
 func pick(s: Vector2) -> Dictionary:
+	var started := Time.get_ticks_usec()
+	var hit := _pick(s)
+	hover_ms += (Time.get_ticks_usec() - started) / 1000.0
+	return hit
+
+
+func _pick(s: Vector2) -> Dictionary:
 	if grid == null:
 		return {"block": null, "slot": -1}
 	var p := to_world(s)
@@ -1156,6 +1169,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 var last_process_ms := 0.0          ## how long the last _process took (frame reports)
+var hover_ms := 0.0                 ## time in pick() and redraw_all() since the frame report last looked
 var bands_drawn := 0                ## building rows re-recorded since the frame report last looked
 
 
@@ -1262,12 +1276,17 @@ func _sort_movers() -> void:
 		_gap_movers.resize(gaps)
 	for k in gaps:
 		_gap_movers[k] = []
+	# Only what's on screen is drawn: zoomed in, most of the traffic is off it.
+	var margin := 120.0 / zoom
+	var seen := Rect2(to_world(Vector2.ZERO), size / zoom).grow(margin)
 	for car in _cars:
 		var at := _car_units(car)
-		_gap_movers[_gap_of(at)].append([at.x + at.y, car, true])
+		if seen.has_point(world(at.x, at.y)):
+			_gap_movers[_gap_of(at)].append([at.x + at.y, car, true])
 	for w in _walkers:
 		var at := _walker_units(w)
-		_gap_movers[_gap_of(at)].append([at.x + at.y, w, false])
+		if seen.has_point(world(at.x, at.y)):
+			_gap_movers[_gap_of(at)].append([at.x + at.y, w, false])
 	var busy := {}
 	for k in gaps:
 		var list: Array = _gap_movers[k]
