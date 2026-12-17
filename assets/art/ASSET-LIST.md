@@ -1,7 +1,24 @@
 # Planned assets (for review before generating)
 
 Status of the art the game uses, and what is still to make. Prompts live in PROMPTS.md.
-Nothing here is generated until Cathal has reviewed the list.
+Nothing here is generated until Cathal has reviewed the list. Goal: get it right first time
+with a paid model, cohesive prompts, and every variant listed, so the finished game feels
+like a real city rather than a prototype.
+
+## Requirements from Cathal (2026-12-17), to discuss in detail
+- **Buildings, every one:** all facings and backs needed by the iso view (front-left, front-right,
+  rear views for the far side of a block), plus damage states: **torched** (burnt out),
+  **blown up** (rubble), **trashed** (broken glass and debris strewn out front).
+- **Ground:** a comprehensive, final set of road, junction, kerb and cobblestone tiles.
+- **People:** eventually a sprite for every person in the game (gangsters, citizens, police...):
+  walking in all directions, a **profile portrait** for the UI, and **states** such as shot,
+  intimidated, assaulted.
+- **Districts:** each district (e.g. Little Italy, Chinatown) has a few signature assets that
+  set it apart.
+- **Central district:** held by police and government, taken over in later stages (violence,
+  influence, politics, bribery). Present from day one with its own distinct buildings, higher
+  land value and higher-end businesses: department stores, upscale residences, banks,
+  municipal buildings.
 
 ## Have (in the game)
 - Buildings for every business type (sheets 01, 03-06), six extra tenements (sheet 08)
