@@ -274,15 +274,50 @@ def cloud_noise(path):
     Image.fromarray(np.dstack(chans).astype(np.uint8), "RGB").save(path)
 
 
+def unskew_top(rgb, box, xr, yr, size=256):
+    """Like unskew, for pieces drawn as slabs with a visible edge: the top face is the
+    diamond whose height is half the piece's width; the slab's side below it is dropped."""
+    l, t, r, _ = box
+    w = r - l
+    top, right, left = np.array([(l + r) / 2, t]), np.array([r, t + w / 4]), np.array([l, t + w / 4])
+    S, T = np.meshgrid(np.linspace(*xr, size), np.linspace(*yr, size))
+    P = top + S[..., None] * (right - top) + T[..., None] * (left - top)
+    xi = np.clip(P[..., 0], 0, rgb.shape[1] - 1.001)
+    yi = np.clip(P[..., 1], 0, rgb.shape[0] - 1.001)
+    xa, ya = np.floor(xi).astype(int), np.floor(yi).astype(int)
+    fx, fy = (xi - xa)[..., None], (yi - ya)[..., None]
+    return (rgb[ya, xa] * (1 - fx) * (1 - fy) + rgb[ya, xa + 1] * fx * (1 - fy)
+            + rgb[ya + 1, xa] * (1 - fx) * fy + rgb[ya + 1, xa + 1] * fx * fy)
+
+
+def from_junction_sheet(art, out):
+    """Second road sheet (reference/new/junctions.png, Gemini 2026-12-17): T and L junctions,
+    setts junctions, backyards and lawn. Kerbs sit at 0.29 / 0.74 of each piece; the
+    pieces are cropped to 0.22..0.78 so they reach just past the kerbs."""
+    from scipy import ndimage as ndi
+    rgb = np.asarray(Image.open(os.path.join(art, "reference", "new", "junctions.png")).convert("RGB")).astype(np.float32)
+    mag = (rgb[..., 0] > 170) & (rgb[..., 2] > 170) & (rgb[..., 1] < 100)
+    lab, _ = ndi.label(ndi.binary_opening(~mag, iterations=2))
+    boxes = []
+    for i, sl in enumerate(ndi.find_objects(lab)):
+        if (lab[sl] == i + 1).sum() >= 2000:
+            boxes.append((sl[1].start, sl[0].start, sl[1].stop, sl[0].stop))
+    boxes.sort(key=lambda b: (round(b[1] / 150), b[0]))
+    crop = (0.22, 0.78)
+    whole = (0.01, 0.99)
+    pieces = {"t-junction": (0, crop), "corner": (5, crop), "setts-cross": (10, crop),
+              "setts-corner": (12, crop), "yard": (14, whole), "cinder": (15, whole), "grass": (16, whole)}
+    for name, (i, r) in pieces.items():
+        save(unskew_top(rgb, boxes[i], r, r), os.path.join(out, name + ".png"))
+        print(name, "<- junction sheet")
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "ground")
     os.makedirs(out, exist_ok=True)
-    # Painted here: only what the sheets don't have yet (bare backyard earth).
-    for name, fn in [("yard", yard)]:
-        save(fn(), os.path.join(out, name + ".png"))
-        print(name)
     art = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     from_sheets(art, out)
+    from_junction_sheet(art, out)
     os.makedirs(os.path.join(art, "fx"), exist_ok=True)
     cloud_noise(os.path.join(art, "fx", "cloud-noise.png"))
     print("fx/cloud-noise")

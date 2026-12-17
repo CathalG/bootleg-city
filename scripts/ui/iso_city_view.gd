@@ -72,8 +72,17 @@ const GRASS := Color(0.30, 0.38, 0.22)
 const GROUND := "res://assets/art/ground/"
 ## Square materials repeat every this many lots; the road pieces (road, tram,
 ## setts, junction) are fitted to each street's width instead.
-const GROUND_TILE := {"slabs": 0.6, "flags": 0.8, "plaza": 0.7, "grass": 1.2, "yard": 1.2,
-		"road": 0.0, "tram": 0.0, "setts": 0.0, "junction": 0.0, "junction-plain": 0.0}
+const GROUND_TILE := {"slabs": 0.6, "flags": 0.8, "plaza": 0.7, "grass": 1.0, "yard": 1.0, "cinder": 1.0,
+		"road": 0.0, "tram": 0.0, "setts": 0.0, "junction": 0.0, "junction-plain": 0.0,
+		"t-junction": 0.0, "corner": 0.0, "setts-cross": 0.0, "setts-corner": 0.0}
+## Junction pieces from the second road sheet: kerbs at these fractions of the
+## piece, and which way their streets leave (x = +u, y = +v) before turning.
+const PIECE_KERB := Vector2(0.125, 0.929)
+const PIECE_ARMS := {
+	"t-junction": [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 0)],
+	"corner": [Vector2i(0, 1), Vector2i(1, 0)],
+	"setts-corner": [Vector2i(-1, 0), Vector2i(0, 1)],
+}
 ## Where the kerbs sit across the road and junction pieces (0..1 of the piece).
 const ROAD_KERB := Vector2(0.069, 0.931)
 ## The two tram tracks' centres across the tram piece.
@@ -326,6 +335,61 @@ func _strip(along_v: bool, a: float, b: float, t0: float, t1: float, mat: String
 			uvs.append(Vector2(corner[2], along / period))
 			cols.append(Color(1, 1, 1, corner[3]))
 		_c.draw_polygon(pts, cols, uvs, tex)
+
+
+## A whole texture laid once over a (u, v) rectangle, turned rot quarter turns.
+func _quad(u: float, v: float, w: float, h: float, mat: String, rot := 0) -> void:
+	var tex: Texture2D = _ground_tex.get(mat)
+	if tex == null:
+		return
+	var uvs := PackedVector2Array()
+	for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+		var p := c - Vector2(0.5, 0.5)
+		for k in rot:
+			p = Vector2(p.y, -p.x)     ## world turned back to the piece's own frame
+		uvs.append(p + Vector2(0.5, 0.5))
+	_c.draw_colored_polygon(_diamond(u, v, w, h), Color.WHITE, uvs, tex)
+
+
+## The streets leaving junction (ju, jv), as unit steps.
+func _arm_set(ju: int, jv: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if street_open(0, jv, ju):
+		out.append(Vector2i(1, 0))
+	if street_open(0, jv, ju - 1):
+		out.append(Vector2i(-1, 0))
+	if street_open(1, ju, jv):
+		out.append(Vector2i(0, 1))
+	if street_open(1, ju, jv - 1):
+		out.append(Vector2i(0, -1))
+	return out
+
+
+## How many quarter turns make piece's streets match these arms, or -1.
+func _turns_for(piece: String, arms: Array[Vector2i]) -> int:
+	var base: Array = PIECE_ARMS[piece]
+	if base.size() != arms.size():
+		return -1
+	for k in 4:
+		var ok := true
+		for a: Vector2i in base:
+			var d := a
+			for i in k:
+				d = Vector2i(-d.y, d.x)
+			if not arms.has(d):
+				ok = false
+				break
+		if ok:
+			return k
+	return -1
+
+
+## A second-sheet junction piece fitted to the junction's kerbs, turned to fit.
+func _piece(ju: int, jv: int, mat: String, rot: int) -> void:
+	var span := PIECE_KERB.y - PIECE_KERB.x
+	var wu := _lw[ju] / span
+	var wv := _lw[jv] / span
+	_quad(_ls[ju] - PIECE_KERB.x * wu, _ls[jv] - PIECE_KERB.x * wv, wu, wv, mat, rot)
 
 
 ## A junction piece fitted so its corner kerbs meet the four streets' kerbs.
@@ -1004,7 +1068,8 @@ func _draw_ground() -> void:
 	for block: Block in grid.blocks.values():
 		var o := _origin(block)
 		_paint(o.x - WALK - 0.06, o.y - WALK - 0.06, 3 + (WALK + 0.06) * 2, 3 + (WALK + 0.06) * 2, "slabs", KERB)
-		_paint(o.x + 1, o.y + 1, 1, 1, "grass" if _green_yard(block) else "yard", GRASS if _green_yard(block) else YARD)
+		var yard_mat := "grass" if _green_yard(block) else ("yard" if (block.grid_x + block.grid_y) % 2 == 0 else "cinder")
+		_quad(o.x + 1, o.y + 1, 1, 1, yard_mat, (block.grid_x * 3 + block.grid_y) % 4)
 	# Streets between junctions: the road piece (kerbs, centre line) fitted to the
 	# street's width; side streets get granite setts laid between their kerbs.
 	for k in range(count + 1):
@@ -1033,13 +1098,32 @@ func _draw_ground() -> void:
 				_paint(_ls[ju] - 0.04, _ls[jv] - 0.04, _lw[ju] + 0.08, _lw[jv] + 0.08, "flags", COBBLE)
 				_paint(_ls[ju] + 0.1, _ls[jv] + 0.1, _lw[ju] - 0.2, _lw[jv] - 0.2, "plaza", COBBLE)
 				var g := minf(_lw[ju], _lw[jv]) * 0.78
-				_paint(_street_mid(ju) - g * 0.5, _street_mid(jv) - g * 0.5, g, g, "grass", GRASS)
+				_quad(_street_mid(ju) - g * 0.5, _street_mid(jv) - g * 0.5, g, g, "grass", (ju + jv) % 4)
 				continue
 			var avenue := is_avenue(ju) or is_avenue(jv)
-			_junction(ju, jv, "junction" if avenue and arms >= 3 else "junction-plain")
-			if not avenue:
-				_strip(true, _ls[ju] + 0.03, _ls[ju] + _lw[ju] - 0.03, _ls[jv] + 0.03, _ls[jv] + _lw[jv] - 0.03,
-						"setts", 0.0, 1.0, _lw[ju], 0.03)
+			var set := _arm_set(ju, jv)
+			if arms == 2 and set.has(-set[0]):
+				# straight on (the cross street is paved over): carry the street through
+				var along_v: bool = set[0].x == 0
+				var line := ju if along_v else jv
+				var cross := jv if along_v else ju
+				var piece := _lw[line] / span
+				var x0 := _ls[line] - ROAD_KERB.x * piece
+				_strip(along_v, x0, x0 + piece, _ls[cross], _ls[cross] + _lw[cross], "road", 0.0, 1.0, piece)
+				if not is_avenue(line):
+					_strip(along_v, _ls[line] + 0.03, _ls[line] + _lw[line] - 0.03, _ls[cross], _ls[cross] + _lw[cross], "setts", 0.0, 1.0, _lw[line], 0.03)
+			elif avenue and arms == 4:
+				_junction(ju, jv, "junction")
+			elif avenue and arms == 3 and _turns_for("t-junction", set) >= 0:
+				_piece(ju, jv, "t-junction", _turns_for("t-junction", set))
+			elif avenue and arms == 2 and _turns_for("corner", set) >= 0:
+				_piece(ju, jv, "corner", _turns_for("corner", set))
+			elif not avenue and arms == 2 and _turns_for("setts-corner", set) >= 0:
+				_piece(ju, jv, "setts-corner", _turns_for("setts-corner", set))
+			elif not avenue:
+				_piece(ju, jv, "setts-cross", 0)
+			else:
+				_junction(ju, jv, "junction-plain")
 	# Tram tracks down the middle of the avenues, through their junctions.
 	var gauge := TRAM_TRACKS.y - TRAM_TRACKS.x
 	var tw := TRACK_OFFSET * 2.0 / gauge
