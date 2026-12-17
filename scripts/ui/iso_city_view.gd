@@ -74,7 +74,17 @@ const GROUND := "res://assets/art/ground/"
 ## setts, junction) are fitted to each street's width instead.
 const GROUND_TILE := {"slabs": 0.6, "flags": 0.8, "plaza": 0.7, "grass": 1.0, "yard": 1.0, "cinder": 1.0,
 		"road": 0.0, "tram": 0.0, "setts": 0.0, "junction": 0.0, "junction-plain": 0.0,
-		"t-junction": 0.0, "corner": 0.0, "setts-cross": 0.0, "setts-corner": 0.0}
+		"t-junction": 0.0, "corner": 0.0, "setts-cross": 0.0, "setts-corner": 0.0,
+		"footpath-pv": 0.0, "footpath-pu": 0.0, "footpath-mv": 0.0, "footpath-mu": 0.0,
+		"footpath-top": 0.0, "footpath-right": 0.0, "footpath-left": 0.0, "footpath-bottom": 0.0}
+## Footpaths with a raised kerb along every open street (from the kerb sheet,
+## tools/make_ground.py from_kerb_sheet): this wide on avenues and side streets, in lots.
+const FOOT_AVENUE := 0.32
+const FOOT_SIDE := 0.24
+## Footpath strips repeat along the street every this many footpath-widths
+## (the strip art is 0.96 or 0.48 of a sheet tile long and 0.3 of one wide).
+const FOOT_PERIOD_NEAR := 3.2
+const FOOT_PERIOD_FAR := 1.6
 ## Junction pieces from the second road sheet: kerbs at these fractions of the
 ## piece, and which way their streets leave (x = +u, y = +v) before turning.
 const PIECE_KERB := Vector2(0.125, 0.929)
@@ -183,7 +193,8 @@ const WALK_SPEED := 0.35           ## lots per second
 const WALKER_HEIGHT := 24.0        ## px at zoom 1: about the roof of a 1920s sedan
 var _walkers: Array[Dictionary] = []
 var _walk_clock := 0.0
-var _gap_movers := []              ## gap index -> [[depth, thing, is_car], ...], rebuilt each frame
+var _gap_movers := []              ## gap index -> [[depth, thing, kind 0 car / 1 walker / 2 prop], ...], rebuilt each frame
+var _seen_last := Rect2()
 var _prop_list := []
 var _props_for: CityGrid = null
 
@@ -1290,11 +1301,23 @@ func _sort_movers() -> void:
 	for car in _cars:
 		var at := _car_units(car)
 		if seen.has_point(world(at.x, at.y)):
-			_gap_movers[_gap_of(at)].append([at.x + at.y, car, true])
+			_gap_movers[_gap_of(at)].append([at.x + at.y, car, 0])
 	for w in _walkers:
 		var at := _walker_units(w)
 		if seen.has_point(world(at.x, at.y)):
-			_gap_movers[_gap_of(at)].append([at.x + at.y, w, false])
+			_gap_movers[_gap_of(at)].append([at.x + at.y, w, 1])
+	# Street trees, lamps and benches stand in the same gaps as the traffic and
+	# are sorted with it, so a car in front of a tree is drawn in front of it.
+	var tall := seen.grow(UNIT_W * 1.5)
+	for prop in _props():
+		var g: int = prop.get("gap", -1)
+		if g < 0:
+			continue
+		var at: Vector2 = prop["at"]
+		if tall.has_point(world(at.x, at.y)):
+			_gap_movers[mini(g, gaps - 1)].append([at.x + at.y, prop, 2])
+	var moved := seen != _seen_last
+	_seen_last = seen
 	var busy := {}
 	for k in gaps:
 		var list: Array = _gap_movers[k]
@@ -1302,8 +1325,14 @@ func _sort_movers() -> void:
 			continue
 		if list.size() > 1:
 			list.sort_custom(func(a, b): return a[0] < b[0])
+		var live := moved
+		for m in list:
+			if m[2] != 2:
+				live = true
+				break
 		busy[k] = true
-		_gap_layers[k].queue_redraw()
+		if live or not _gap_busy.has(k):
+			_gap_layers[k].queue_redraw()
 	for k in _gap_busy:
 		if not busy.has(k) and k < gaps:
 			_gap_layers[k].queue_redraw()   ## emptied: clear what it drew last frame
@@ -1315,34 +1344,20 @@ func _draw_gap(i: int) -> void:
 	if grid == null or not traffic or i >= _gap_movers.size():
 		return
 	for m in _gap_movers[i]:
-		if m[2]:
-			_draw_car(m[1])
-		else:
-			_draw_walker(m[1])
+		match m[2]:
+			0: _draw_car(m[1])
+			1: _draw_walker(m[1])
+			_: _draw_prop(m[1])
 
 
 ## A diagonal's own layer: the street props in the gap behind it. Its blocks
 ## are child items, drawn after (over) these.
 func _draw_band(i: int) -> void:
-	_c = _band_layers[i]
-	if grid == null:
-		return
-	_in_band = true
-	for prop in _props():
-		if prop.get("gap", -1) == i:
-			_draw_prop(prop)
-	_in_band = false
+	_c = _band_layers[i]           ## its street props moved into the gap layers, sorted with the traffic
 
 
 func _draw_tail() -> void:
-	_c = _tail_layer
-	if grid == null:
-		return
-	_in_band = true
-	for prop in _props():
-		if prop.get("gap", -1) >= _band_layers.size():
-			_draw_prop(prop)
-	_in_band = false
+	_c = _tail_layer               ## (its props are drawn by the last gap layer now)
 
 
 ## One block's buildings and courtyard, back to front.
@@ -1501,7 +1516,63 @@ func _draw_ground() -> void:
 				var t0 := 0.0 if first == 0 else _street_mid(first)
 				var t1 := n if seg == count else _street_mid(seg)
 				_strip(along_v, tx0, tx0 + tw, t0, t1, "tram", 0.0, 1.0, tw, 0.08)
+	_pass = 11
+	_draw_footpaths()
 	_batch_flush()
+
+
+func _foot(k: int) -> float:
+	return FOOT_AVENUE if is_avenue(k) else FOOT_SIDE
+
+
+## A footpath with its kerb along each side of every block that faces an open
+## street, and a rounded kerb at each corner where two open streets meet. A
+## corner beside a paved-over street just carries the open street's footpath on.
+func _draw_footpaths() -> void:
+	for block: Block in grid.blocks.values():
+		var o := _origin(block)
+		var gx := block.grid_x
+		var gy := block.grid_y
+		var fu0 := _foot(gx)            ## footpath width along the street on u-line gx (the -u side)
+		var fu1 := _foot(gx + 1)
+		var fv0 := _foot(gy)
+		var fv1 := _foot(gy + 1)
+		var mv := street_open(0, gy, gx)       ## -v side
+		var pv := street_open(0, gy + 1, gx)   ## +v side
+		var mu := street_open(1, gx, gy)       ## -u side
+		var pu := street_open(1, gx + 1, gy)   ## +u side
+		if mv:
+			_strip(false, o.y - fv0, o.y, o.x, o.x + 3.0, "footpath-mv", 0.0, 1.0, fv0 * FOOT_PERIOD_FAR)
+		if pv:
+			_strip(false, o.y + 3.0, o.y + 3.0 + fv1, o.x, o.x + 3.0, "footpath-pv", 1.0, 0.0, fv1 * FOOT_PERIOD_NEAR)
+		if mu:
+			_strip(true, o.x - fu0, o.x, o.y, o.y + 3.0, "footpath-mu", 0.0, 1.0, fu0 * FOOT_PERIOD_FAR)
+		if pu:
+			_strip(true, o.x + 3.0, o.x + 3.0 + fu1, o.y, o.y + 3.0, "footpath-pu", 1.0, 0.0, fu1 * FOOT_PERIOD_NEAR)
+		# corners: [open along u?, open along v?, square, corner art, u-street strip, v-street strip]
+		_foot_corner(mv, mu, Rect2(o.x - fu0, o.y - fv0, fu0, fv0), "footpath-top",
+				["footpath-mv", false, o.y - fv0, o.y, 0.0, 1.0, fv0 * FOOT_PERIOD_FAR],
+				["footpath-mu", true, o.x - fu0, o.x, 0.0, 1.0, fu0 * FOOT_PERIOD_FAR])
+		_foot_corner(mv, pu, Rect2(o.x + 3.0, o.y - fv0, fu1, fv0), "footpath-right",
+				["footpath-mv", false, o.y - fv0, o.y, 0.0, 1.0, fv0 * FOOT_PERIOD_FAR],
+				["footpath-pu", true, o.x + 3.0, o.x + 3.0 + fu1, 1.0, 0.0, fu1 * FOOT_PERIOD_NEAR])
+		_foot_corner(pv, mu, Rect2(o.x - fu0, o.y + 3.0, fu0, fv1), "footpath-left",
+				["footpath-pv", false, o.y + 3.0, o.y + 3.0 + fv1, 1.0, 0.0, fv1 * FOOT_PERIOD_NEAR],
+				["footpath-mu", true, o.x - fu0, o.x, 0.0, 1.0, fu0 * FOOT_PERIOD_FAR])
+		_foot_corner(pv, pu, Rect2(o.x + 3.0, o.y + 3.0, fu1, fv1), "footpath-bottom",
+				["footpath-pv", false, o.y + 3.0, o.y + 3.0 + fv1, 1.0, 0.0, fv1 * FOOT_PERIOD_NEAR],
+				["footpath-pu", true, o.x + 3.0, o.x + 3.0 + fu1, 1.0, 0.0, fu1 * FOOT_PERIOD_NEAR])
+
+
+## One block corner (sq, in lots). u_open: the street along u beside it is open
+## (its footpath is u_strip: [art, along_v, a, b, tx0, tx1, period]); likewise v.
+func _foot_corner(u_open: bool, v_open: bool, sq: Rect2, art: String, u_strip: Array, v_strip: Array) -> void:
+	if u_open and v_open:
+		_quad(sq.position.x, sq.position.y, sq.size.x, sq.size.y, art)
+	elif u_open:
+		_strip(false, u_strip[2], u_strip[3], sq.position.x, sq.end.x, u_strip[0], u_strip[4], u_strip[5], u_strip[6])
+	elif v_open:
+		_strip(true, v_strip[2], v_strip[3], sq.position.y, sq.end.y, v_strip[0], v_strip[4], v_strip[5], v_strip[6])
 
 
 ## About a third of the inner yards are planted; the rest are bare (racket sites).
@@ -1817,7 +1888,7 @@ func _clear(j: Vector2i, d: Vector2i) -> float:
 ## The right-hand lane's offset from the centre line for heading d, in lots.
 func _lane(d: Vector2i, j: Vector2i) -> Vector2:
 	var w := _lw[j.y] if d.x != 0 else _lw[j.x]
-	return Vector2(-d.y, d.x) * w * 0.23
+	return Vector2(-d.y, d.x) * w * (0.23 if w > 1.5 else 0.18)   ## side streets: clear of the footpaths
 
 
 func _spawn_cars() -> void:
@@ -1837,12 +1908,19 @@ func _spawn_cars() -> void:
 				for dir in [d, -d]:
 					var from: Vector2i = j if dir == d else j + d
 					if rng.randf() < busy:
-						var car := {"from": from, "dir": dir, "s": rng.randf() * 2.0, "piece": 0,
+						var car := {"from": from, "dir": dir, "s": rng.randf() * 2.0, "piece": 0, "id": _cars.size(),
 								"kind": VEHICLE_KINDS[rng.randi() % VEHICLE_KINDS.size()],
 								"cruise": CAR_SPEED * rng.randf_range(0.8, 1.15), "v": 0.0,
 								"rng": rng.randi()}
 						_route(car)
-						_cars.append(car)
+						car["pos"] = _car_point(car)
+						var clash := false
+						for other in _cars:
+							if other.has("pos") and other["pos"].distance_to(car["pos"]) < GAP:
+								clash = true          ## don't start on top of another car
+								break
+						if not clash:
+							_cars.append(car)
 
 
 ## Lay out a car's current stretch: piece 0 runs straight down the street from
@@ -1911,9 +1989,12 @@ func _bez(car: Dictionary, t: float) -> Vector2:
 ## Move every car: ease towards its cruising speed (slower through turns),
 ## hang back behind the car ahead in its lane, hand over to the next street.
 func _drive(delta: float) -> void:
+	_build_obstacles()
 	var lanes := {}
 	for car in _cars:
 		if car.get("tram", false):
+			if _tram_blocked(car):
+				continue                  ## something on the track ahead: wait
 			var t: float = car["t"] + car["dir"] * car["speed"] * delta
 			if car["wrap"]:
 				t = car["lo"] + fposmod(t - car["lo"], car["hi"] - car["lo"])
@@ -1949,9 +2030,21 @@ func _drive(delta: float) -> void:
 				target = minf(target, maxf(room, 0.0) * 2.0)
 			var left: float = car["len0"] - car["s"]
 			var junction: Vector2i = car["from"] + car["dir"]
+			var limit := INF                  ## the most it may move this frame
 			if car["piece"] == 0 and left < 0.4 and _blocked(car, busy.get(junction, [])):
 				target = minf(target, maxf(left - 0.05, 0.0) * 3.0)   ## wait at the line
+				limit = maxf(left - 0.05, 0.0)
+			# anything at all in the way just ahead (a car merging into this
+			# street, one still turning out of the junction, a tram): hang back
+			var room := _room_ahead(car, delta)
+			if room < INF:
+				target = minf(target, maxf(room, 0.0) * 2.5)
+				limit = minf(limit, maxf(room, 0.0))
+			if i > 0:
+				limit = minf(limit, maxf(_progress(lane[i - 1]) - _progress(car) - GAP, 0.0))
 			car["v"] = lerpf(car["v"], target, 1.0 - exp(-3.0 * delta))
+			if car["v"] * delta > limit:
+				car["v"] = limit / delta      ## brake hard rather than run into it
 			car["s"] += car["v"] * delta
 			if car["piece"] == 0 and car["s"] >= car["len0"]:
 				car["s"] -= car["len0"]
@@ -1973,6 +2066,115 @@ func _drive(delta: float) -> void:
 			var step: Vector2 = car["pos"] - was
 			if step.length_squared() > 1e-8:
 				car["head"] = step
+
+
+## Every vehicle's position on a coarse grid (one lot per cell), so each car
+## only checks the few vehicles near it. Trams count three times, along their length.
+const LOOK := 0.85                 ## how far ahead a car watches for anything in its way, lots
+const BODY := 0.46                 ## and stops this far short of it (centre to centre)
+const SIDE := 0.22                 ## anything nearer than this to its path is in its way
+var _near := {}                    ## Vector2i cell -> [[point, vehicle], ...]
+
+
+func _build_obstacles() -> void:
+	_near.clear()
+	for v in _cars:
+		var pts: Array[Vector2] = []
+		if v.get("tram", false):
+			var at := _car_units(v)
+			var axis := Vector2(1, 0) if v["axis"] == 0 else Vector2(0, 1)
+			pts = [at, at + axis * 0.35, at - axis * 0.35]
+		else:
+			var at: Vector2 = v.get("pos", _car_point(v))
+			var hd := _heading(v) * 0.17      ## nose and tail as well as the middle
+			pts = [at, at + hd, at - hd]
+		for p in pts:
+			var cell := Vector2i(floori(p.x), floori(p.y))
+			if not _near.has(cell):
+				_near[cell] = []
+			_near[cell].append([p, v])
+
+
+## The heading a car is pointing, in lots.
+func _heading(car: Dictionary) -> Vector2:
+	var h: Vector2 = car.get("head", Vector2(car["dir"]))
+	return h.normalized() if h.length_squared() > 1e-8 else Vector2(car["dir"])
+
+
+## Is q in the path just ahead of a vehicle at p heading h? Returns how far ahead, or -1.
+static func _in_path(p: Vector2, h: Vector2, q: Vector2, look: float, side: float) -> float:
+	var rel := q - p
+	var ahead := rel.dot(h)
+	if ahead <= 0.02 or ahead > look:
+		return -1.0
+	if absf(rel.x * h.y - rel.y * h.x) > side:
+		return -1.0
+	return ahead
+
+
+## How far this car can go before it reaches something in its way (INF: clear).
+## Two cars in each other's way: the one with the lower id goes first. A car
+## that has been stuck for a while squeezes on, so traffic never locks solid.
+func _room_ahead(car: Dictionary, delta: float) -> float:
+	car.erase("yield_to")
+	if car.get("ghost", 0.0) > 0.0:
+		car["ghost"] = car["ghost"] - delta
+		return INF
+	var p: Vector2 = car.get("pos", _car_point(car))
+	var h := _heading(car)
+	var cell := Vector2i(floori(p.x), floori(p.y))
+	var best := INF
+	var blocker = null
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			for e in _near.get(cell + Vector2i(dx, dy), []):
+				var other: Dictionary = e[1]
+				if is_same(other, car):
+					continue
+				var ahead := _in_path(p, h, e[0], LOOK, SIDE)
+				if ahead < 0.0:
+					continue
+				if not other.get("tram", false):
+					if car["piece"] == 1 and other["piece"] == 0 and other["from"] + other["dir"] == car["from"] + car["dir"] \
+							and other["len0"] - other["s"] < 0.2:
+						continue          ## a car waiting at this junction's line: its nose isn't in the way
+					var op: Vector2 = other.get("pos", _car_point(other))
+					if ahead > BODY + 0.1 and _in_path(op, _heading(other), p, LOOK, SIDE) >= 0.0 and car["id"] < other["id"]:
+						continue          ## both in each other's way: the lower id goes
+				else:
+					car["yield_to"] = other
+				if ahead - BODY < best:
+					best = ahead - BODY
+					blocker = other
+	# Only a car held up by traffic crossing it can be in a deadlock; one
+	# queueing behind a car going its way just waits its turn.
+	var queueing: bool = blocker != null and not blocker.get("tram", false) and _heading(blocker).dot(h) > 0.7
+	if best < 0.05 and car["v"] < 0.05 and not queueing:
+		car["stuck"] = car.get("stuck", 0.0) + delta
+		if car["stuck"] > 4.0:
+			car["stuck"] = 0.0
+			car["ghost"] = 1.2
+	else:
+		car["stuck"] = 0.0
+	return best
+
+
+## A tram stops for a car on its track just ahead, unless that car is itself
+## waiting for this tram (the tram has right of way).
+func _tram_blocked(tram: Dictionary) -> bool:
+	var at := _car_units(tram)
+	var axis := Vector2(1, 0) if tram["axis"] == 0 else Vector2(0, 1)
+	var h := axis * float(tram["dir"])
+	var cell := Vector2i(floori(at.x), floori(at.y))
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			for e in _near.get(cell + Vector2i(dx, dy), []):
+				var other: Dictionary = e[1]
+				if is_same(other, tram) or other.get("tram", false):
+					continue
+				if _in_path(at, h, e[0], 0.95, 0.2) >= 0.0 and not is_same(other.get("yield_to"), tram):
+					return true
+	return false
 
 
 ## Would this car cross the path of a car already in the junction? Two cars

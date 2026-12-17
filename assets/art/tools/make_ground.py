@@ -312,12 +312,68 @@ def from_junction_sheet(art, out):
         print(name, "<- junction sheet")
 
 
+def from_kerb_sheet(art, out):
+    """Kerb sheet (reference/new/kerbs.png, Gemini 2026-12-17): footpaths with a raised
+    kerb. Straight strips come out with x running across the footpath (0 = the kerb's
+    road edge, 1 = its inner edge, C of a tile wide) and y along it; the four corners
+    are C x C squares cut round each rounded kerb, in world (u, v) orientation.
+    Kerb road edges, measured on the sheet: near sides (facing +u/+v, kerb face
+    showing) 0.60 on the straight tiles and ~0.83 on the corner tiles; far sides 0.20."""
+    from scipy import ndimage as ndi
+    rgb = np.asarray(Image.open(os.path.join(art, "reference", "new", "kerbs.png")).convert("RGB")).astype(np.float32)
+    mag = (rgb[..., 0] > 170) & (rgb[..., 2] > 170) & (rgb[..., 1] < 100)
+    lab, _ = ndi.label(ndi.binary_opening(~mag, iterations=2))
+    boxes = []
+    for i, sl in enumerate(ndi.find_objects(lab)):
+        if (lab[sl] == i + 1).sum() >= 2000:
+            boxes.append((sl[1].start, sl[0].start, sl[1].stop, sl[0].stop))
+    boxes.sort(key=lambda b: (round(b[1] / 150), b[0]))
+    C = 0.3
+    n = 600
+    k = int(round(C * n))
+    tile = lambda i: unskew_top(rgb, boxes[i], (0.0, 1.0), (0.0, 1.0), size=n)
+    px = lambda f: int(round(f * n))
+    t0, t3, t11, t12, t14, t15 = tile(0), tile(3), tile(11), tile(12), tile(14), tile(15)
+    strips = {
+        # rows y = v, cols x = u; turn each so x = across (kerb first), y = along
+        "footpath-pv": t0[px(0.60) - k:px(0.60), px(0.02):px(0.98)][::-1].transpose(1, 0, 2),
+        "footpath-pu": t3[px(0.02):px(0.98), px(0.60) - k:px(0.60)][:, ::-1],
+        "footpath-mv": t12[px(0.20):px(0.20) + k, px(0.5):px(0.98)].transpose(1, 0, 2),
+        "footpath-mu": t12[px(0.5):px(0.98), px(0.20):px(0.20) + k],
+    }
+    corners = {
+        "footpath-top": t12[px(0.20):px(0.20) + k, px(0.20):px(0.20) + k],
+        "footpath-right": t15[px(0.205):px(0.205) + k, px(0.84) - k:px(0.84)],
+        "footpath-left": t11[px(0.84) - k:px(0.84), px(0.197):px(0.197) + k],
+        "footpath-bottom": t14[px(0.825) - k:px(0.825), px(0.82) - k:px(0.82)],
+    }
+    for name, a in strips.items():
+        save(a, os.path.join(out, name + ".png"))
+        print(name, a.shape[:2], "<- kerb sheet")
+    # Corners: the sheet's road round the curve is cut away (it is a lighter grey
+    # than our streets), so the junction underneath shows through.
+    road_corner = {"footpath-top": (0, 0), "footpath-right": (0, -1), "footpath-left": (-1, 0), "footpath-bottom": (-1, -1)}
+    for name, a in corners.items():
+        lum = a.mean(axis=2)
+        sat = a.max(axis=2) - a.min(axis=2)
+        roadish = (lum > 88) & (lum < 128) & (sat < 30)
+        lab, _ = ndi.label(roadish)
+        cy, cx = road_corner[name]
+        road = lab == lab[cy, cx]
+        road = ndi.binary_opening(road, iterations=1)
+        alpha = 255.0 * (1.0 - ndi.gaussian_filter(road.astype(np.float32), 0.8))
+        rgba = np.dstack([np.clip(a, 0, 255), alpha]).astype(np.uint8)
+        Image.fromarray(rgba, "RGBA").save(os.path.join(out, name + ".png"))
+        print(name, a.shape[:2], "<- kerb sheet, road cut away")
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "ground")
     os.makedirs(out, exist_ok=True)
     art = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     from_sheets(art, out)
     from_junction_sheet(art, out)
+    from_kerb_sheet(art, out)
     os.makedirs(os.path.join(art, "fx"), exist_ok=True)
     cloud_noise(os.path.join(art, "fx", "cloud-noise.png"))
     print("fx/cloud-noise")
