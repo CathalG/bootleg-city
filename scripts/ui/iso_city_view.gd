@@ -296,6 +296,7 @@ func _ready() -> void:
 	_build_perf()
 	resized.connect(_on_resized)
 	_build_card()
+	add_child(CityAudio.new())   ## zoom-layered city sound (scripts/ui/city_audio.gd)
 
 
 ## A building sprite, its hit-test image, outline silhouette and night lights.
