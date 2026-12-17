@@ -14,45 +14,54 @@ class_name CityMood
 ##   rain          0..1 falling rain
 ##   storm         0..1 occasional lightning flashes
 ##   vignette      0..1 darkening towards the edges of the view
+##   saturation    colour left after the grade (1 = as painted); grade tints what is left
 
 const ORDER := ["Clear day", "Overcast", "Golden dusk", "Night", "Rainy night", "Morning fog"]
 
+## Graded for a grimy 1920s industrial city: coal smoke, soot-stained brick,
+## smog that browns the daylight. Nothing should look like a postcard.
 const PRESETS := {
 	"Clear day": {
-		"ambient": Color(1.0, 0.99, 0.96), "sky": Color(0.10, 0.13, 0.13),
-		"lights": 0.0, "lamps": 0.0, "shadow_len": 0.9, "shadow_alpha": 0.30,
-		"clouds": 0.40, "cloud_dark": 0.30, "fog": 0.0, "fog_color": Color(0.8, 0.82, 0.86),
-		"rain": 0.0, "storm": 0.0, "vignette": 0.22,
+		"ambient": Color(0.90, 0.87, 0.80), "sky": Color(0.06, 0.07, 0.07),
+		"lights": 0.0, "lamps": 0.0, "shadow_len": 0.9, "shadow_alpha": 0.34,
+		"clouds": 0.50, "cloud_dark": 0.32, "fog": 0.08, "fog_color": Color(0.46, 0.42, 0.36),
+		"rain": 0.0, "storm": 0.0, "vignette": 0.40,
+		"saturation": 0.70, "grade": Color(1.0, 0.96, 0.88),
 	},
 	"Overcast": {
-		"ambient": Color(0.80, 0.82, 0.86), "sky": Color(0.09, 0.10, 0.11),
+		"ambient": Color(0.68, 0.70, 0.72), "sky": Color(0.06, 0.07, 0.08),
 		"lights": 0.15, "lamps": 0.0, "shadow_len": 0.5, "shadow_alpha": 0.10,
-		"clouds": 0.85, "cloud_dark": 0.22, "fog": 0.08, "fog_color": Color(0.70, 0.72, 0.76),
-		"rain": 0.0, "storm": 0.0, "vignette": 0.35,
+		"clouds": 0.85, "cloud_dark": 0.26, "fog": 0.14, "fog_color": Color(0.42, 0.43, 0.44),
+		"rain": 0.0, "storm": 0.0, "vignette": 0.48,
+		"saturation": 0.58, "grade": Color(0.96, 0.97, 0.96),
 	},
 	"Golden dusk": {
-		"ambient": Color(1.0, 0.86, 0.72), "sky": Color(0.12, 0.08, 0.09),
-		"lights": 0.65, "lamps": 0.55, "shadow_len": 2.2, "shadow_alpha": 0.34,
-		"clouds": 0.30, "cloud_dark": 0.28, "fog": 0.06, "fog_color": Color(0.95, 0.62, 0.45),
-		"rain": 0.0, "storm": 0.0, "vignette": 0.45,
+		"ambient": Color(0.92, 0.74, 0.58), "sky": Color(0.09, 0.06, 0.06),
+		"lights": 0.65, "lamps": 0.55, "shadow_len": 2.2, "shadow_alpha": 0.38,
+		"clouds": 0.35, "cloud_dark": 0.30, "fog": 0.10, "fog_color": Color(0.62, 0.38, 0.24),
+		"rain": 0.0, "storm": 0.0, "vignette": 0.55,
+		"saturation": 0.78, "grade": Color(1.0, 0.94, 0.84),
 	},
 	"Night": {
-		"ambient": Color(0.30, 0.34, 0.55), "sky": Color(0.03, 0.04, 0.07),
+		"ambient": Color(0.22, 0.25, 0.40), "sky": Color(0.02, 0.02, 0.04),
 		"lights": 1.0, "lamps": 1.0, "shadow_len": 0.6, "shadow_alpha": 0.0,
-		"clouds": 0.30, "cloud_dark": 0.25, "fog": 0.0, "fog_color": Color(0.10, 0.12, 0.20),
-		"rain": 0.0, "storm": 0.0, "vignette": 0.60,
+		"clouds": 0.35, "cloud_dark": 0.28, "fog": 0.04, "fog_color": Color(0.08, 0.09, 0.14),
+		"rain": 0.0, "storm": 0.0, "vignette": 0.70,
+		"saturation": 0.70, "grade": Color(0.96, 0.97, 1.0),
 	},
 	"Rainy night": {
-		"ambient": Color(0.26, 0.30, 0.42), "sky": Color(0.03, 0.04, 0.06),
+		"ambient": Color(0.20, 0.23, 0.32), "sky": Color(0.02, 0.03, 0.04),
 		"lights": 0.9, "lamps": 1.0, "shadow_len": 0.6, "shadow_alpha": 0.0,
-		"clouds": 0.65, "cloud_dark": 0.30, "fog": 0.18, "fog_color": Color(0.14, 0.17, 0.24),
-		"rain": 1.0, "storm": 1.0, "vignette": 0.60,
+		"clouds": 0.70, "cloud_dark": 0.32, "fog": 0.20, "fog_color": Color(0.11, 0.13, 0.18),
+		"rain": 1.0, "storm": 1.0, "vignette": 0.70,
+		"saturation": 0.60, "grade": Color(0.94, 0.97, 1.0),
 	},
 	"Morning fog": {
-		"ambient": Color(0.90, 0.92, 0.96), "sky": Color(0.55, 0.58, 0.62),
+		"ambient": Color(0.78, 0.79, 0.80), "sky": Color(0.36, 0.37, 0.38),
 		"lights": 0.2, "lamps": 0.25, "shadow_len": 0.5, "shadow_alpha": 0.10,
-		"clouds": 0.0, "cloud_dark": 0.2, "fog": 0.38, "fog_color": Color(0.80, 0.82, 0.86),
-		"rain": 0.0, "storm": 0.0, "vignette": 0.30,
+		"clouds": 0.0, "cloud_dark": 0.2, "fog": 0.40, "fog_color": Color(0.58, 0.58, 0.56),
+		"rain": 0.0, "storm": 0.0, "vignette": 0.40,
+		"saturation": 0.55, "grade": Color(0.98, 0.97, 0.94),
 	},
 }
 

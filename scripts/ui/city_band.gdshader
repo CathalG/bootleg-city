@@ -8,6 +8,8 @@ shader_type canvas_item;
 
 uniform vec3 ambient = vec3(1.0);
 uniform float lights = 0.0;
+uniform float saturation = 1.0;   // the mood's colour grade: below 1 drains colour (grit)
+uniform vec3 grade = vec3(1.0);    // and tints what is left (soot, smog)
 
 varying vec4 vcol;
 
@@ -22,6 +24,9 @@ void fragment() {
 	} else if (vcol.r >= 2.0) {
 		COLOR = t * (vcol - vec4(2.0, 0.0, 0.0, 0.0));
 	} else {
-		COLOR = t * vcol * vec4(ambient, 1.0);
+		vec4 c = t * vcol;
+		float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+		c.rgb = mix(vec3(l), c.rgb, saturation) * grade;
+		COLOR = c * vec4(ambient, 1.0);
 	}
 }
