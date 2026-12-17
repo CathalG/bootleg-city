@@ -6,6 +6,13 @@ can arrive one at a time. Drafts can come from ChatGPT now. Do the finals in
 the asset-generation pass with Nano Banana, using the same wording so the
 set stays consistent.
 
+**Style reference:** `assets/art/ui/reference/hud-mockup-chatgpt.png`
+(project files: `ui/reference/hud-mockup-chatgpt.png`). Cathal's ChatGPT
+mockup, approved 2026-12-17 as the target look: green leather and brass
+panels, parchment ledger with a pinned photo, desk props (ashtray, coffee,
+pen) with warm lamp shading. Attach it as an image reference when generating
+UI art, and match its shading and materials.
+
 **Shared style line (paste at the start of every prompt):**
 
 > Art Deco era (1920s Chicago) game UI asset, painted semi-realistic style
