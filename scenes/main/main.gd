@@ -40,7 +40,8 @@ var results: Array = []             ## last turn's results (copied from TurnMana
 var _week_start := {}               ## heat and muscle when this week began (for the trend arrows)
 
 # --- HUD widgets
-var desk: ColorRect
+var desk: TextureRect               ## the baked wood (see _build_desk)
+var _desk_bake: SubViewport
 var map_frame: Panel
 var compass: HudBrass.Compass
 var drawer: TabContainer
@@ -115,13 +116,32 @@ func _open_on_home() -> void:
 
 
 func _build_desk() -> void:
-	desk = ColorRect.new()
-	desk.set_anchors_preset(Control.PRESET_FULL_RECT)
-	desk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	## The wood never changes, so its shader runs once into an off-screen
+	## viewport and the desk shows that picture; it re-bakes only on resize
+	## (a full-screen procedural shader every frame cost as much as the weather).
+	_desk_bake = SubViewport.new()
+	_desk_bake.transparent_bg = false
+	_desk_bake.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var wood := ColorRect.new()
+	wood.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://scripts/ui/desk_wood.gdshader")
-	desk.material = m
-	desk.resized.connect(func(): m.set_shader_parameter("rect_size", desk.size))
+	wood.material = m
+	_desk_bake.add_child(wood)
+	add_child(_desk_bake)
+	desk = TextureRect.new()
+	desk.set_anchors_preset(Control.PRESET_FULL_RECT)
+	desk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desk.stretch_mode = TextureRect.STRETCH_SCALE
+	desk.texture = _desk_bake.get_texture()
+	desk.resized.connect(func():
+		var px := Vector2i(maxi(1, int(desk.size.x)), maxi(1, int(desk.size.y)))
+		if px == _desk_bake.size:
+			return
+		_desk_bake.size = px
+		wood.size = Vector2(px)
+		m.set_shader_parameter("rect_size", Vector2(px))
+		_desk_bake.render_target_update_mode = SubViewport.UPDATE_ONCE)
 	add_child(desk)
 	map_frame = Panel.new()
 	map_frame.add_theme_stylebox_override("panel", HudBrass.frame_box("bezel"))
