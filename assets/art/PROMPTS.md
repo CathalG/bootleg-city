@@ -124,3 +124,30 @@ Exactly the same vehicle, size and scale in every view, wheels on the same groun
 ```
 Same style as the attached reference. A 1920s city streetcar (red and cream, trolley pole on the roof) seen from 4 directions in one row with lots of space between them: heading south-west towards the viewer, heading north-east away from the viewer, heading south-east towards the viewer, heading north-west away. Same size in every view, no ground, no shadow, no text. Flat solid magenta (#FF00FF) background.
 ```
+
+## 10. Terraced row that wraps a whole block (attach reference/sheet-01-reference.png)
+A block is a 3 x 3 grid of lots with an open yard in the middle. These pieces fill the 8 outer lots so the block reads as one continuous terrace, walls touching. Run it twice if needed (row A and row B), keeping the same prompt.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s Chicago palette, light from the upper left), draw a set of TERRACED 1920s brick row buildings that join seamlessly into one continuous terrace around a city block.
+
+Rules for every piece:
+- Each piece stands on exactly one square lot seen as a 2:1 diamond, all pieces the same lot size and scale.
+- Walls go right to the edges of the lot: NO pavement, NO base plate, NO ground, NO shadow, so neighbouring pieces touch wall to wall.
+- Same height for all: 3 storeys, flat roof, the same stone cornice and parapet line at the same height, so the roofline runs on unbroken from piece to piece.
+- Party walls (the sides that touch a neighbour) are plain brick with no windows.
+
+Row 1, left to right (fronts we can see):
+1. Corner piece: shopfront on the ground floor wrapping round the corner facing the viewer (both front faces show windows and a corner door).
+2. Middle piece facing down-left: front door with stoop and two windows per floor on the down-left face; the down-right face is a plain party wall.
+3. Middle piece facing down-left, a variation: ground-floor shop with an awning.
+4. Middle piece facing down-right: front door with stoop on the down-right face; the down-left face is a plain party wall.
+5. Middle piece facing down-right, a variation: ground-floor saloon/shop with an awning.
+
+Row 2, left to right (backs, for the far side of the block):
+6. Back corner piece: we see the rear walls on both faces, with back windows, iron fire escapes and drainpipes.
+7. Back of a middle piece, rear wall facing down-left: fire escape and small windows; down-right face plain party wall.
+8. Back of a middle piece, rear wall facing down-right; down-left face plain party wall.
+9. Left end-of-terrace piece and 10. right end-of-terrace piece: like 2 and 4 but the exposed end wall is a tall plain brick gable with a faded painted advertisement.
+
+Lay them out in a clean grid with generous empty space between pieces, no text or labels. Flat solid magenta (#FF00FF) background.
+```

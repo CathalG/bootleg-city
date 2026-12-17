@@ -22,6 +22,7 @@ def main():
     p.add_argument("--despill", action="store_true", help="remove background colour cast from edges (use for magenta sheets)")
     p.add_argument("--min-area", type=int, default=600)
     p.add_argument("--close", type=int, default=4, help="closing iterations to seal small gaps")
+    p.add_argument("--no-fill", action="store_true", help="keep background showing through enclosed gaps (wheel spokes, trolley poles, bare branches)")
     p.add_argument("--join", type=int, default=6, help="px dilation used to group nearby parts")
     a = p.parse_args()
 
@@ -43,7 +44,9 @@ def main():
 
     fg = dist > a.thresh
     fg = ndi.binary_opening(fg, iterations=1)           # drop grid-line speckle
-    fg = ndi.binary_fill_holes(ndi.binary_closing(fg, iterations=a.close))
+    fg = ndi.binary_closing(fg, iterations=a.close) if a.close else fg
+    if not a.no_fill:
+        fg = ndi.binary_fill_holes(fg)
     groups = ndi.binary_dilation(fg, iterations=a.join)
     labels, n = ndi.label(groups)
 
@@ -59,7 +62,8 @@ def main():
         # keep solid interior opaque, soft edge only at the silhouette
         solid = ndi.binary_erosion(region, iterations=2)
         alpha = np.where(solid, 1.0, alpha_full[sl] * region)
-        alpha = np.maximum(alpha, ndi.binary_fill_holes(region & (alpha_full[sl] > 0.5)))
+        if not a.no_fill:
+            alpha = np.maximum(alpha, ndi.binary_fill_holes(region & (alpha_full[sl] > 0.5)))
         px = rgb[sl]
         if a.despill:
             # strip magenta cast: lower R and B by the amount both exceed G, and fade edge pixels that were mostly background
