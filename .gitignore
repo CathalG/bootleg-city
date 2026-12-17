@@ -8,3 +8,4 @@ export_presets.cfg
 Thumbs.db
 # In-game screenshots (F12 / Claude capture)
 screenshots/
+__pycache__/
