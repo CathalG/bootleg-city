@@ -913,6 +913,11 @@ func _origin(block: Block) -> Vector2:
 	return Vector2(_bs(block.grid_x), _bs(block.grid_y))
 
 
+## Middle of a block, in lots (for pointing the camera at it).
+func block_centre_units(block: Block) -> Vector2:
+	return _origin(block) + Vector2(1.5, 1.5)
+
+
 ## The cell (block index) a u or v position belongs to; each street splits down its middle.
 func _cell_of(t: float, n: int) -> int:
 	var i := 0
@@ -928,6 +933,11 @@ func _lot_units(block: Block, slot: int) -> Vector2:
 
 func _diamond(u: float, v: float, w: float, h: float) -> PackedVector2Array:
 	return PackedVector2Array([world(u, v), world(u + w, v), world(u + w, v + h), world(u, v + h)])
+
+
+## The sprite drawn for a business (the HUD pins it to the ledger as a photo).
+func building_texture(b: Business) -> Texture2D:
+	return _tex.get(_art_for(b))
 
 
 func _art_for(b: Business) -> String:
