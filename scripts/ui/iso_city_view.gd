@@ -53,6 +53,8 @@ const LAMP := "sheet-02/lamp-post"
 const TRACK_OFFSET := 0.24          ## each tram track this far either side of an avenue's middle
 const STREET_TREES := ["sheet-07/tree-bare", "sheet-02/tree-bare-thin", "sheet-07/tree-bare-young", "sheet-07/tree-elm", "sheet-02/tree-sapling"]
 const AVENUE_TREE := "sheet-02/tree-plane"  ## boulevards are planted with London planes, evenly
+const ALLEY_STEPS := 5
+const ALLEY_WALL := 0.6         ## how dark the foot of a wall facing into its block is
 const ALLEY_SHADE := 0.42       ## how dark the ground between a block's buildings is (0 = none)
 const TREE_TINT := Color(0.84, 0.86, 0.76)   ## city foliage: sooty and dusty, not park green
 const PLAZA_BITS := ["sheet-07/bench", "sheet-07/planter-a", "sheet-07/lamp-double", "sheet-07/planter-b", "sheet-07/bench"]
@@ -2361,8 +2363,38 @@ func _draw_building(block: Block, i: int) -> void:
 		for off in [Vector2(-o, 0), Vector2(o, 0), Vector2(0, -o), Vector2(0, o), Vector2(-o, -o), Vector2(o, o), Vector2(-o, o), Vector2(o, -o)]:
 			_blit(_sil[art], Rect2(r.position + off, r.size), flip, _unlit(outline))
 	_blit(_tex[art], r, flip, tint * _amb(Color.WHITE))
+	if _sil.has(art):
+		var cell: Vector2i = RING[i]
+		_alley_wall(_sil[art], r, flip, cell.y < 2, cell.x < 2)
 	if mood["lights"] > 0.01 and _lights.has(art) and _lit(block, i):
 		_blit(_lights[art], r, flip, Color(5, 1, 1, 1))   ## lit windows: _band_mat fades them with the mood
+
+
+## Shade the lower walls that face into the block (onto the yard or a narrow
+## alley between neighbours), darkest at the foot of the wall and fading upward.
+## The building's own silhouette masks it, so it never spills off the walls.
+## left: the down-left face (looks along +v); right: the down-right face (+u).
+func _alley_wall(sil: Texture2D, r: Rect2, flip: bool, left: bool, right: bool) -> void:
+	if not (left or right) or not (sil is AtlasTexture):
+		return
+	var atlas: Texture2D = (sil as AtlasTexture).atlas
+	var reg: Rect2 = (sil as AtlasTexture).region
+	var rise := minf(r.size.y * 0.6, r.size.x * 0.8)
+	# A few horizontal slices of the silhouette, darker towards the foot: plain
+	# rects, so they batch with the buildings (a gradient polygon would not).
+	var x0 := 0.0 if left else 0.5
+	var x1 := 1.0 if right else 0.5
+	for k in ALLEY_STEPS:
+		var t0 := float(k) / ALLEY_STEPS           ## 0 at the foot
+		var t1 := float(k + 1) / ALLEY_STEPS
+		var f0 := Vector2(x0, 1.0 - t1 * rise / r.size.y)
+		var f1 := Vector2(x1, 1.0 - t0 * rise / r.size.y)
+		var dst := Rect2(r.position + f0 * r.size, (f1 - f0) * r.size)
+		var src := Rect2(reg.position + f0 * reg.size, (f1 - f0) * reg.size)
+		if flip:
+			src.position.x = reg.position.x + (1.0 - f0.x) * reg.size.x
+			src.size.x = -src.size.x
+		_c.draw_texture_rect_region(atlas, dst, src, Color(0, 0, 0, ALLEY_WALL * (1.0 - (k + 0.5) / ALLEY_STEPS)))
 
 
 ## A colour that _band_mat draws as it is, without the mood's light.
