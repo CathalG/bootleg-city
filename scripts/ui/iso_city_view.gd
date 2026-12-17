@@ -45,12 +45,15 @@ const RESIDENCE_ART := [
 ]
 const FALLBACK_ART := "sheet-01/tenement-fire-escapes"
 ## Street furniture on paved-over streets.
-const PLAZA_TREES := ["sheet-07/tree-oak", "sheet-07/tree-elm", "sheet-07/tree-lime", "sheet-02/tree-plane"]
+## Period street trees of a northeastern city: London plane and American elm, with
+## scraggly volunteers (bare-branched, standing in for ailanthus) on the poorer streets.
+const PLAZA_TREES := ["sheet-02/tree-plane", "sheet-07/tree-elm", "sheet-02/tree-elm", "sheet-02/tree-bare-wide"]
 const PARKS := ["sheet-07/park-statue", "sheet-07/park-fountain", "sheet-07/park-bandstand"]
 const LAMP := "sheet-02/lamp-post"
 const TRACK_OFFSET := 0.24          ## each tram track this far either side of an avenue's middle
-const STREET_TREES := ["sheet-07/tree-lime", "sheet-07/tree-elm", "sheet-02/tree-plane", "sheet-07/tree-oak", "sheet-02/tree-sapling"]
-const AVENUE_TREE := "sheet-07/tree-lime"   ## boulevards are planted with one kind, evenly
+const STREET_TREES := ["sheet-07/tree-bare", "sheet-02/tree-bare-thin", "sheet-07/tree-bare-young", "sheet-07/tree-elm", "sheet-02/tree-sapling"]
+const AVENUE_TREE := "sheet-02/tree-plane"  ## boulevards are planted with London planes, evenly
+const TREE_TINT := Color(0.70, 0.72, 0.60)   ## city foliage: sooty and dusty, not park green
 const PLAZA_BITS := ["sheet-07/bench", "sheet-07/planter-a", "sheet-07/lamp-double", "sheet-07/planter-b", "sheet-07/bench"]
 const YARD_BITS := ["sheet-07/bench", "sheet-07/hedge", "sheet-07/planter-a"]
 const BASE_DROP := 0.07
@@ -206,6 +209,7 @@ var _band_layers: Array[Node2D] = []   ## static: buildings of one block diagona
 var _gap_layers: Array[Node2D] = []    ## moving: cars and walkers between two diagonals, redrawn per frame
 var _gap_busy := {}                ## gap index -> true if it had movers last frame
 var _band_mat: ShaderMaterial      ## applies the mood's light to the bands (city_band.gdshader)
+var _grade_mat: ShaderMaterial     ## the mood's colour grade on the ground and traffic (city_grade.gdshader)
 var _block_items := {}             ## block_id -> Node2D drawing that block's buildings (child of its band)
 var _block_sig := {}               ## block_id -> hash of what its item was last drawn from
 var _block_data := {}              ## block_id -> hash of its buildings alone (not hover or selection)
@@ -261,7 +265,10 @@ func _ready() -> void:
 	_build_glow()
 	_pack_atlas()
 	_load_ground()
+	_grade_mat = ShaderMaterial.new()
+	_grade_mat.shader = preload("res://scripts/ui/city_grade.gdshader")
 	_ground_layer = _make_layer(_draw_ground_layer)
+	_ground_layer.material = _grade_mat
 	# Ground textures repeat across the streets and are mipmapped, so stones
 	# don't shimmer when zoomed out.
 	_ground_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -596,11 +603,13 @@ func _ensure_bands() -> void:
 		var bands := grid.width + grid.height - 1
 		for i in bands:
 			_gap_layers.append(_make_layer(_draw_gap.bind(i), _bands_holder))
+			_gap_layers[-1].material = _grade_mat
 			_band_layers.append(_make_layer(_draw_band.bind(i), _bands_holder))
 			_band_layers[i].material = _band_mat
 		_tail_layer = _make_layer(_draw_tail, _bands_holder)
 		_tail_layer.material = _band_mat
 		_gap_layers.append(_make_layer(_draw_gap.bind(bands), _bands_holder))
+		_gap_layers[-1].material = _grade_mat
 		_apply_camera()
 	if _bands_for == grid:
 		return
@@ -661,6 +670,10 @@ func _redraw_all() -> void:
 		_drawn_zoom = zoom
 		_band_mat.set_shader_parameter("ambient", mood["ambient"])
 		_band_mat.set_shader_parameter("lights", mood["lights"])
+		for m: ShaderMaterial in [_band_mat, _grade_mat]:
+			m.set_shader_parameter("saturation", mood.get("saturation", 1.0))
+			var g: Color = mood.get("grade", Color.WHITE)
+			m.set_shader_parameter("grade", Vector3(g.r, g.g, g.b))
 		_marks_layer.queue_redraw()
 		_ensure_bands()
 		var lights_on: bool = mood["lights"] > 0.01
@@ -1797,7 +1810,8 @@ func _draw_prop(prop: Dictionary) -> void:
 		var sh := Vector2(w * 0.42, w * 0.2)
 		var c := p + Vector2(w * 0.12, w * 0.02)
 		_c.draw_texture_rect(_glow, Rect2(c - sh, sh * 2.0), false, Color(0.05, 0.07, 0.03, 0.45 * mood.get("shadow", 1.0)))
-	_blit(tex, Rect2(Vector2(p.x - w * 0.5, p.y - h * foot), Vector2(w, h)), prop["flip"], _amb(Color.WHITE))
+	var tint := TREE_TINT if prop.get("shade", false) else Color.WHITE
+	_blit(tex, Rect2(Vector2(p.x - w * 0.5, p.y - h * foot), Vector2(w, h)), prop["flip"], _amb(tint))
 
 
 ## Hoods walking their turf: two on every owned block, and a few strays.

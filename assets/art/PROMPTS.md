@@ -151,3 +151,21 @@ Row 2, left to right (backs, for the far side of the block):
 
 Lay them out in a clean grid with generous empty space between pieces, no text or labels. Flat solid magenta (#FF00FF) background.
 ```
+
+
+## 11. Period street trees (attach reference/sheet-01-reference.png)
+For a grimy 1920s northeastern city. Replaces the green park trees on the streets.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, light from the upper left), draw a set of 1920s American CITY STREET TREES as they really looked in an industrial northeastern city (Chicago, New York): sparse, soot-dulled and hardy, not park trees.
+
+Palette: dusty, smoke-dulled olive and grey-green foliage, grey-brown bark, no bright greens, no blossom. Trees are drawn the same scale as the reference buildings (a mature tree reaches about the third-floor windows).
+
+Each tree stands on a small square of pavement seen as a 2:1 diamond, cut into the sidewalk with a cast-iron tree grate or a bare earth pit, the same diamond size for every tree.
+
+Row 1, London plane tree (the boulevard tree): 1. full summer crown, mottled cream and grey bark, low cast-iron tree guard; 2. autumn, thinning brown leaves; 3. bare winter branches.
+Row 2, American elm (squares and better streets): 4. tall vase-shaped summer crown; 5. autumn yellow-brown; 6. bare winter, the vase shape of the branches showing.
+Row 3, tree of heaven (ailanthus), for slum streets and back lots: 7. spindly leaning trunk growing from a crack beside a wall, long drooping compound leaves; 8. a clump of three thin stems; 9. bare and twiggy.
+Row 4, poor and dying street trees: 10. stunted sapling in a bent, broken iron guard; 11. dead tree, snapped top, bare grey branches; 12. a smaller London plane, young, staked.
+
+Lay them out in a clean grid with generous empty space between trees, no text or labels, no shadows on the ground beyond the tree's own pit. Flat solid magenta (#FF00FF) background.
+```

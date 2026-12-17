@@ -68,6 +68,19 @@ tailor, baker, printer. Buildings that give them a place on the map:
 - Waterfront: river or lake edge, quay wall, bridge pieces (needed for the docks)
 - Elevated railway (the "L") pieces, if wanted for the Chicago feel
 
+### Street trees (period-true, PROMPTS.md #11)
+Cathal (2026-12-17): the current trees read as park trees, too green and pleasant. A 1920s
+northeastern city (Chicago, New York, Boston) planted few street trees, mostly London plane and
+American elm, and the poorer streets had scraggly volunteer "trees of heaven" (ailanthus) in
+cracks and back lots. Conifers weren't street trees there, so the grit should come from soot,
+thin crowns and bare winter branches rather than evergreens.
+- London plane: boulevard tree, mottled bark, in a cast-iron grate and guard. Summer, autumn, bare winter
+- American elm: tall vase shape, for squares and better streets. Summer, autumn, bare winter
+- Ailanthus (tree of heaven): spindly, leaning, from a crack by a wall or in a back lot. Summer, bare
+- Dead or stunted sapling in a broken guard, for the worst streets
+- Each in 2 sizes, soot-dulled olive greens, no bright greens or blossom
+- Optional: a few Norway maples and lindens for the central district's better avenues
+
 ### People
 - Walk cycles in all directions for gangsters, then citizens, police and the rival crews (PROMPTS.md #1, #7)
 - Portraits for citizen profiles (later)
