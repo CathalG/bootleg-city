@@ -182,7 +182,7 @@ const WALK_SPEED := 0.35           ## lots per second
 const WALKER_HEIGHT := 44.0        ## px at zoom 1
 var _walkers: Array[Dictionary] = []
 var _walk_clock := 0.0
-var _movers := []                  ## [gap, depth, thing, is_car], rebuilt each frame
+var _gap_movers := []              ## gap index -> [[depth, thing, is_car], ...], rebuilt each frame
 var _prop_list := []
 var _props_for: CityGrid = null
 
@@ -703,7 +703,22 @@ func _camera_moved() -> void:
 	var settled := absf(zoom - _zoom_target) < 0.0005
 	if settled and _drawn_zoom > 0.0 and absf(log(zoom / _drawn_zoom)) > log(1.35):
 		redraw_all()
-	view_moved.emit()
+	_moved_pending = true              ## view_moved goes out from _process, at most ~8 times a second
+
+
+## Panning or zooming moves the city under a still mouse, so the hover has to
+## be re-checked, but doing that (a pick plus a redraw) every frame of a pan
+## made panning stutter. Tell listeners a few times a second instead.
+var _moved_pending := false
+var _moved_wait := 0.0
+
+
+func _step_moved(delta: float) -> void:
+	_moved_wait -= delta
+	if _moved_pending and _moved_wait <= 0.0:
+		_moved_pending = false
+		_moved_wait = 0.12
+		view_moved.emit()
 
 
 func _build_glow() -> void:
@@ -968,6 +983,9 @@ func _sprite_rect(art_name: String, lot: Vector2) -> Rect2:
 ## What is under a screen position: {"block": Block or null, "slot": int}.
 ## Buildings are hit by their painted pixels, front-most first, so clicking a
 ## tall building's roof picks that building and not the lot behind it.
+const PICK_RISE := 420.0            ## world px a building sprite can stand above its block's top corner
+
+
 func pick(s: Vector2) -> Dictionary:
 	if grid == null:
 		return {"block": null, "slot": -1}
@@ -975,6 +993,15 @@ func pick(s: Vector2) -> Dictionary:
 	var best_depth := -1.0
 	var hit := {"block": null, "slot": -1}
 	for block: Block in grid.blocks.values():
+		# Skip blocks whose buildings can't reach the point: a block's sprites
+		# stay within its diamond's width and rise at most PICK_RISE above it.
+		var o := _origin(block)
+		var left := world(o.x, o.y + 3.0).x
+		var right := world(o.x + 3.0, o.y).x
+		if p.x < left - 8.0 or p.x > right + 8.0:
+			continue
+		if p.y > world(o.x + 3.0, o.y + 3.0).y + UNIT_H or p.y < world(o.x, o.y).y - PICK_RISE:
+			continue
 		for i in range(mini(RING.size(), block.businesses.size())):
 			var b: Business = block.businesses[i]
 			if b.status == Business.Status.DESTROYED:
@@ -1103,12 +1130,14 @@ func _gui_input(event: InputEvent) -> void:
 
 
 var last_process_ms := 0.0          ## how long the last _process took (frame reports)
+var bands_drawn := 0                ## building rows re-recorded since the frame report last looked
 
 
 func _process(delta: float) -> void:
 	var started := Time.get_ticks_usec()
 	_step_perf(delta)
 	_step_zoom(delta)
+	_step_moved(delta)
 	if traffic and grid != null:
 		_ensure_bands()
 		if _cars.is_empty():
@@ -1194,42 +1223,51 @@ func _draw_lamp_layer() -> void:
 		_draw_lamps()
 
 
-## Put every car and walker in its gap and redraw the gaps that changed.
+## Put every car and walker in its gap and redraw the gaps that changed. Each
+## gap keeps its own list, so drawing a gap doesn't walk every mover.
 func _sort_movers() -> void:
-	_movers.clear()
+	var gaps := _gap_layers.size()
+	if _gap_movers.size() != gaps:
+		_gap_movers.resize(gaps)
+	for k in gaps:
+		_gap_movers[k] = []
 	for car in _cars:
 		var at := _car_units(car)
-		_movers.append([_gap_of(at), at.x + at.y, car, true])
+		_gap_movers[_gap_of(at)].append([at.x + at.y, car, true])
 	for w in _walkers:
 		var at := _walker_units(w)
-		_movers.append([_gap_of(at), at.x + at.y, w, false])
-	_movers.sort_custom(func(a, b): return a[1] < b[1])
+		_gap_movers[_gap_of(at)].append([at.x + at.y, w, false])
 	var busy := {}
-	for m in _movers:
-		busy[m[0]] = true
-	for k in busy.keys() + _gap_busy.keys():
-		if k < _gap_layers.size():
-			_gap_layers[k].queue_redraw()
+	for k in gaps:
+		var list: Array = _gap_movers[k]
+		if list.is_empty():
+			continue
+		if list.size() > 1:
+			list.sort_custom(func(a, b): return a[0] < b[0])
+		busy[k] = true
+		_gap_layers[k].queue_redraw()
+	for k in _gap_busy:
+		if not busy.has(k) and k < gaps:
+			_gap_layers[k].queue_redraw()   ## emptied: clear what it drew last frame
 	_gap_busy = busy
 
 
 func _draw_gap(i: int) -> void:
 	_c = _gap_layers[i]
-	if grid == null or not traffic:
+	if grid == null or not traffic or i >= _gap_movers.size():
 		return
-	for m in _movers:
-		if m[0] != i:
-			continue
-		if m[3]:
-			_draw_car(m[2])
+	for m in _gap_movers[i]:
+		if m[2]:
+			_draw_car(m[1])
 		else:
-			_draw_walker(m[2])
+			_draw_walker(m[1])
 
 
 func _draw_band(i: int) -> void:
 	_c = _band_layers[i]
 	if grid == null:
 		return
+	bands_drawn += 1
 	_in_band = true
 	for prop in _props():
 		if prop.get("gap", -1) == i:
