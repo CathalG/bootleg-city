@@ -124,6 +124,7 @@ var inspect_block: Block = null
 var inspect_slot := -1
 var _card: PanelContainer
 var _card_text: RichTextLabel
+var _card_size := Vector2.ZERO
 
 var _tex := {}                     ## art name -> Texture2D
 var _img := {}                     ## art name -> Image (hit testing)
@@ -197,6 +198,10 @@ var _band_mat: ShaderMaterial      ## applies the mood's light to the bands (cit
 var _band_blocks := {}             ## band index -> Array of its blocks
 var _bands_for: CityGrid = null
 var _band_sig := {}                ## band index -> hash of everything it was last drawn from
+var _band_data := {}               ## band index -> hash of its buildings alone (not hover or selection)
+var _wash_layer: Node2D            ## territory wash: redrawn only when territory changes
+var _wash_sig := []
+var _edges_sig := []
 var _in_band := false              ## drawing into a band: colours are flagged for _band_mat
 var _shadow_layer: Node2D         ## building shadows: faded by modulate, re-recorded only when they lengthen
 var _lamp_layer: Node2D           ## pools of lamp light: faded by modulate
@@ -252,6 +257,7 @@ func _ready() -> void:
 	_shadow_layer = _make_layer(_draw_shadow_layer)
 	_lamp_layer = _make_layer(_draw_lamp_layer)
 	_lamp_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_wash_layer = _make_layer(_draw_wash_layer)
 	_marks_layer = _make_layer(_draw_marks_layer)
 	_marks_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_band_mat = ShaderMaterial.new()
@@ -607,7 +613,7 @@ func _gap_of(at: Vector2) -> int:
 
 
 func _world_layers() -> Array[Node2D]:
-	var out: Array[Node2D] = [_ground_layer, _shadow_layer, _lamp_layer, _marks_layer]
+	var out: Array[Node2D] = [_ground_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer]
 	out.append_array(_band_layers)
 	out.append_array(_gap_layers)
 	out.append(_edges_layer)
@@ -627,7 +633,6 @@ func redraw_all() -> void:
 		_drawn_zoom = zoom
 		_band_mat.set_shader_parameter("ambient", mood["ambient"])
 		_band_mat.set_shader_parameter("lights", mood["lights"])
-		_update_shade()
 		_marks_layer.queue_redraw()
 		_ensure_bands()
 		for i in _band_layers.size():
@@ -635,15 +640,31 @@ func redraw_all() -> void:
 			if _band_sig.get(i) != sig:
 				_band_sig[i] = sig
 				_band_layers[i].queue_redraw()
+		_update_shade()
 		for layer in _gap_layers:
 			layer.queue_redraw()
-		_edges_layer.queue_redraw()
+		var owners := _territory_sig()
+		if _wash_sig != [owners]:
+			_wash_sig = [owners]
+			_wash_layer.queue_redraw()
+		var edges := [owners, snappedf(log(zoom), 0.2)]
+		if _edges_sig != edges:
+			_edges_sig = edges
+			_edges_layer.queue_redraw()
 		_apply_camera()
+
+
+func _territory_sig() -> int:
+	var owners := []
+	for block: Block in grid.blocks.values():
+		owners.append(block.territory_owner_id())
+	return hash(owners)
 
 
 ## Everything a band's drawing depends on, hashed.
 func _band_signature(i: int) -> int:
 	var parts := [mood["lights"] > 0.01, target_mode]
+	var band_data := []
 	var outlined := false
 	for block: Block in _band_blocks.get(i, []):
 		var id := block.block_id
@@ -653,9 +674,13 @@ func _band_signature(i: int) -> int:
 		if hl != [false, -9, -9, [], -9]:
 			outlined = true
 		parts.append(hl)
+		var data := []
 		for b: Business in block.businesses:
-			parts.append(b.status)
-			parts.append(_art_for(b))
+			data.append(b.status)
+			data.append(_art_for(b))
+		parts.append(data)
+		band_data.append(data)
+	_band_data[i] = hash(band_data)
 	if outlined:
 		parts.append(snappedf(log(zoom), 0.3))   ## outline thickness is drawn for the zoom
 	return hash(parts)
@@ -670,7 +695,7 @@ func _update_shade() -> void:
 	_shadow_layer.modulate = Color(1, 1, 1, alpha / 0.3)
 	_lamp_layer.visible = lamps > 0.005
 	_lamp_layer.modulate = Color(1, 1, 1, lamps)
-	var sig := [snappedf(mood["shadow_len"], 0.1), grid, _band_sig.hash()]
+	var sig := [snappedf(mood["shadow_len"], 0.1), grid, _band_data.hash()]
 	if sig != _shade_sig:
 		_shade_sig = sig
 		_shadow_layer.queue_redraw()
@@ -824,6 +849,8 @@ func inspect(block: Block, slot: int, bbcode: String) -> void:
 	_card_text.text = bbcode
 	_card.visible = true
 	_card.reset_size()
+	_card_size = _card.get_combined_minimum_size()
+	_card.size = _card_size
 	_place_card()
 	redraw_all()
 
@@ -845,14 +872,13 @@ func _place_card() -> void:
 	if b.status != Business.Status.DESTROYED and _tex.has(art):
 		top = _sprite_rect(art, lot).position + Vector2(UNIT_W * 0.5, 0)
 	var anchor := to_screen(top)
-	var cs := _card.get_combined_minimum_size()
+	var cs := _card_size                ## measured once in inspect(): re-laying out the text every frame of a pan was slow
 	var pos := anchor + Vector2(-cs.x * 0.5, -cs.y - 22)
 	if pos.y < hud_top + 6:
 		pos.y = anchor.y + 40 + (_sprite_rect(art, lot).size.y * zoom if _tex.has(art) else 0.0)
 	pos.x = clampf(pos.x, 6, maxf(6, size.x - hud_right - cs.x - 6))
 	pos.y = clampf(pos.y, hud_top + 6, maxf(hud_top + 6, size.y - hud_bottom - cs.y - 6))
 	_card.position = pos
-	_card.size = cs
 
 # ---------------------------------------------------------------- geometry
 
@@ -1207,8 +1233,13 @@ func _draw_marks_layer() -> void:
 	_c = _marks_layer
 	if grid == null:
 		return
-	_draw_territory_wash()
 	_draw_block_highlights()
+
+
+func _draw_wash_layer() -> void:
+	_c = _wash_layer
+	if grid != null:
+		_draw_territory_wash()
 
 
 func _draw_shadow_layer() -> void:
@@ -1518,7 +1549,9 @@ func _draw_territory_wash() -> void:
 		var c := gang_color(owner_id)
 		var u0 := _street_mid(block.grid_x)
 		var v0 := _street_mid(block.grid_y)
-		_c.draw_colored_polygon(_diamond(u0, v0, _street_mid(block.grid_x + 1) - u0, _street_mid(block.grid_y + 1) - v0), Color(c.r, c.g, c.b, 0.16))
+		_quad_add("wash", null, _diamond(u0, v0, _street_mid(block.grid_x + 1) - u0, _street_mid(block.grid_y + 1) - v0),
+				_cols4(Color(c.r, c.g, c.b, 0.16)), PackedVector2Array())
+	_batch_flush()
 
 
 func _draw_block_highlights() -> void:
