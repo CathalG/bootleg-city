@@ -104,6 +104,11 @@ var marked_slots := {}             ## block_id -> Array[int] with queued orders
 var marked_blocks := {}            ## block_id -> true (block-level order queued)
 
 # --- camera
+## Screen space covered by the HUD (top bar, bottom bar, open drawer):
+## fitting, the toast, the F3 readout and the building card stay clear of it.
+var hud_top := 0.0
+var hud_bottom := 0.0
+var hud_right := 0.0
 var zoom := 0.5
 var pan := Vector2.ZERO            ## screen position of world origin
 var _panning := false
@@ -573,6 +578,7 @@ func _step_perf(delta: float) -> void:
 	_perf_worst = maxf(_perf_worst, delta)
 	if _perf_time < 1.0:
 		return
+	_perf.position = Vector2(12, hud_top + 12)
 	if _perf.visible:
 		_perf.text = "%d fps   avg %.1f ms   worst %.1f ms   cars %d\n%s" % [
 				Engine.get_frames_per_second(), _perf_time * 1000.0 / _perf_frames, _perf_worst * 1000.0,
@@ -636,10 +642,10 @@ func _place_card() -> void:
 	var anchor := to_screen(top)
 	var cs := _card.get_combined_minimum_size()
 	var pos := anchor + Vector2(-cs.x * 0.5, -cs.y - 22)
-	if pos.y < 6:
+	if pos.y < hud_top + 6:
 		pos.y = anchor.y + 40 + (_sprite_rect(art, lot).size.y * zoom if _tex.has(art) else 0.0)
-	pos.x = clampf(pos.x, 6, maxf(6, size.x - cs.x - 6))
-	pos.y = clampf(pos.y, 6, maxf(6, size.y - cs.y - 6))
+	pos.x = clampf(pos.x, 6, maxf(6, size.x - hud_right - cs.x - 6))
+	pos.y = clampf(pos.y, hud_top + 6, maxf(hud_top + 6, size.y - hud_bottom - cs.y - 6))
 	_card.position = pos
 	_card.size = cs
 
@@ -837,8 +843,9 @@ func fit_city() -> void:
 	var n := _span()
 	var map_w := n * UNIT_W
 	var map_h := n * UNIT_H
-	zoom = clampf(minf((size.x - 20.0) / map_w, (size.y - 20.0) / map_h), 0.15, 2.0)
-	pan = Vector2(size.x * 0.5, (size.y - map_h * zoom) * 0.5)
+	var free := Vector2(size.x - hud_right, size.y - hud_top - hud_bottom)
+	zoom = clampf(minf((free.x - 20.0) / map_w, (free.y - 20.0) / map_h), 0.15, 2.0)
+	pan = Vector2(free.x * 0.5, hud_top + (free.y - map_h * zoom) * 0.5)
 	_zoom_target = zoom
 	_fitted = true
 	redraw_all()
@@ -1044,7 +1051,7 @@ func _draw_screen_layer() -> void:
 		var a := clampf(_toast_left, 0.0, 1.0)
 		var text := _toast + "   (M: next mood)"
 		var tw := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-		var at := Vector2((size.x - tw) * 0.5, 44)
+		var at := Vector2((size.x - hud_right - tw) * 0.5, hud_top + 44)
 		_c.draw_rect(Rect2(at + Vector2(-14, -28), Vector2(tw + 28, 40)), Color(0, 0, 0, 0.6 * a))
 		_c.draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.9, 0.7, a))
 	if _add_mode and Rect2(Vector2.ZERO, size).has_point(_last_mouse):
