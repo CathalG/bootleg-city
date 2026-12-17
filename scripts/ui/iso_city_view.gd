@@ -53,6 +53,8 @@ const LAMP := "sheet-02/lamp-post"
 const TRACK_OFFSET := 0.24          ## each tram track this far either side of an avenue's middle
 const STREET_TREES := ["sheet-07/tree-bare", "sheet-02/tree-bare-thin", "sheet-07/tree-bare-young", "sheet-07/tree-elm", "sheet-02/tree-sapling"]
 const AVENUE_TREE := "sheet-02/tree-plane"  ## boulevards are planted with London planes, evenly
+const ALLEY_STEPS := 5
+const ALLEY_WALL := 0.6         ## how dark the foot of a wall facing into its block is
 const ALLEY_SHADE := 0.42       ## how dark the ground between a block's buildings is (0 = none)
 const TREE_TINT := Color(0.84, 0.86, 0.76)   ## city foliage: sooty and dusty, not park green
 const PLAZA_BITS := ["sheet-07/bench", "sheet-07/planter-a", "sheet-07/lamp-double", "sheet-07/planter-b", "sheet-07/bench"]
@@ -61,7 +63,7 @@ const BASE_DROP := 0.07
 const BUILDING_SCALE := 0.86       ## buildings a little narrower than their lot, so pavement and street show            ## sprites' painted pavement sits slightly below the lot's bottom corner
 
 const AVENUE_W := 1.9               ## main avenues: smooth asphalt with a centre line
-const SIDE_W := 1.1                 ## side streets: granite setts
+const SIDE_W := 1.3                 ## side streets: granite setts
 const ASPHALT := Color(0.26, 0.26, 0.27)
 const SETTS := Color(0.47, 0.44, 0.40)
 const KERB := Color(0.55, 0.53, 0.49)
@@ -264,6 +266,7 @@ func _ready() -> void:
 			if ResourceLoader.exists(car_path):
 				_car_tex[kind + "/" + d] = _sprite(car_path)
 	_build_glow()
+	_build_signal_sprites()
 	_pack_atlas()
 	_load_ground()
 	_grade_mat = ShaderMaterial.new()
@@ -799,6 +802,32 @@ func _build_glow() -> void:
 	_glow = _sprite_from(img)
 
 
+## Traffic-light sprites, painted here: a post with a three-lamp head, one per
+## state (0 green, 1 amber, 2 red), packed into the atlas like everything else.
+var _signal_tex: Array[Texture2D] = []
+
+
+func _build_signal_sprites() -> void:
+	const R := 3                           ## painted at 3x, so it stays crisp zoomed in
+	var lamp_cols := [Color(0.95, 0.18, 0.12), Color(1.0, 0.72, 0.15), Color(0.25, 0.95, 0.45)]   ## top to bottom
+	for state in 3:
+		var img := Image.create(12 * R, 64 * R, false, Image.FORMAT_RGBA8)
+		img.fill_rect(Rect2i(5 * R, 20 * R, 2 * R, 43 * R), Color(0.16, 0.17, 0.16))      ## post
+		img.fill_rect(Rect2i(4 * R, 61 * R, 4 * R, 3 * R), Color(0.12, 0.12, 0.12))       ## foot
+		img.fill_rect(Rect2i(2 * R, 0, 8 * R, 23 * R), Color(0.08, 0.11, 0.08))            ## head
+		img.fill_rect(Rect2i(2 * R, 0, 1 * R, 23 * R), Color(0.16, 0.2, 0.15))            ## its lit edge
+		var lit := 2 - state                   ## red is the top lamp (index 0)
+		for k in 3:
+			var c: Color = lamp_cols[k]
+			c = c if k == lit else c.darkened(0.78)
+			var centre := Vector2(6.0, 4.0 + k * 7.0) * R
+			for y in range(int(centre.y - 3 * R), int(centre.y + 3 * R)):
+				for x in range(int(centre.x - 3 * R), int(centre.x + 3 * R)):
+					if Vector2(x + 0.5, y + 0.5).distance_to(centre) <= 2.4 * R:
+						img.set_pixel(x, y, c)
+		_signal_tex.append(_sprite_from(img))
+
+
 func _build_weather() -> void:
 	_weather = ColorRect.new()
 	_weather.mouse_filter = Control.MOUSE_FILTER_IGNORE   ## sized to the map's free area in _update_weather
@@ -1331,6 +1360,12 @@ func _sort_movers() -> void:
 		var at: Vector2 = prop["at"]
 		if tall.has_point(world(at.x, at.y)):
 			_gap_movers[mini(g, gaps - 1)].append([at.x + at.y, prop, 2])
+	# Traffic lights: a post on two corners of each lit junction, one for each direction.
+	for j: Vector2i in _signal_list():
+		for axis in 2:
+			var at := _signal_at(j, axis)
+			if seen.has_point(world(at.x, at.y)):
+				_gap_movers[_gap_of(at)].append([at.x + at.y, [j, axis, at], 3])
 	var moved := seen != _seen_last
 	_seen_last = seen
 	var busy := {}
@@ -1345,13 +1380,52 @@ func _sort_movers() -> void:
 			if m[2] != 2:
 				live = true
 				break
-		busy[k] = true
-		if live or not _gap_busy.has(k):
+		# busy: true while a car or walker is in it, false for props alone. A gap
+		# that had traffic last frame redraws once more, or the car that just
+		# left it would stay frozen there (the "popping" cars).
+		busy[k] = _has_mover(list)
+		if live or not _gap_busy.has(k) or _gap_busy[k]:
 			_gap_layers[k].queue_redraw()
 	for k in _gap_busy:
 		if not busy.has(k) and k < gaps:
 			_gap_layers[k].queue_redraw()   ## emptied: clear what it drew last frame
 	_gap_busy = busy
+
+
+## Where junction j's light for traffic along axis stands: on the near corner
+## to the right of the traffic it faces, in the pavement.
+func _signal_at(j: Vector2i, axis: int) -> Vector2:
+	var e := WALK * 0.55
+	var u0 := _ls[j.x] - e
+	var u1 := _ls[j.x] + _lw[j.x] + e
+	var v0 := _ls[j.y] - e
+	var v1 := _ls[j.y] + _lw[j.y] + e
+	return Vector2(u1, v0) if axis == 0 else Vector2(u0, v1)
+
+
+func _draw_signal(item: Array) -> void:
+	var state := _signal(item[0], item[1])
+	if state < 0 or _signal_tex.size() < 3:
+		return
+	var at: Vector2 = item[2]
+	var p := world(at.x, at.y)
+	var tex := _signal_tex[state]
+	var w := UNIT_W * 0.075
+	var h := tex.get_height() * w / tex.get_width()
+	_blit(tex, Rect2(Vector2(p.x - w * 0.5, p.y - h * 0.97), Vector2(w, h)), false, _amb(Color.WHITE))
+	var lights: float = mood["lights"]
+	if lights > 0.05:
+		var lamp := Vector2(p.x, p.y - h * 0.97 + h * (4.0 + (2 - state) * 7.0) / 64.0)
+		var c: Color = [Color(0.3, 1.0, 0.5), Color(1.0, 0.75, 0.2), Color(1.0, 0.25, 0.15)][state]
+		var g := Vector2(w, w) * 1.4
+		_c.draw_texture_rect(_glow, Rect2(lamp - g, g * 2.0), false, Color(c.r, c.g, c.b, 0.6 * lights))
+
+
+static func _has_mover(list: Array) -> bool:
+	for m in list:
+		if m[2] != 2:
+			return true
+	return false
 
 
 func _draw_gap(i: int) -> void:
@@ -1362,6 +1436,7 @@ func _draw_gap(i: int) -> void:
 		match m[2]:
 			0: _draw_car(m[1])
 			1: _draw_walker(m[1])
+			3: _draw_signal(m[1])
 			_: _draw_prop(m[1])
 
 
@@ -1911,7 +1986,10 @@ func _clear(j: Vector2i, d: Vector2i) -> float:
 ## The right-hand lane's offset from the centre line for heading d, in lots.
 func _lane(d: Vector2i, j: Vector2i) -> Vector2:
 	var w := _lw[j.y] if d.x != 0 else _lw[j.x]
-	return Vector2(-d.y, d.x) * w * (0.23 if w > 1.5 else 0.18)   ## side streets: clear of the footpaths
+	# Avenues: beside the tram tracks. Side streets: in the middle of the half of
+	# the roadway between the centre and the footpath, so cars stay off the kerb.
+	var off := w * 0.23 if w > 1.5 else (w * 0.5 - FOOT_SIDE) * 0.5
+	return Vector2(-d.y, d.x) * off
 
 
 func _spawn_cars() -> void:
@@ -1944,6 +2022,58 @@ func _spawn_cars() -> void:
 								break
 						if not clash:
 							_cars.append(car)
+
+
+## Traffic lights where an avenue crosses another street: the two directions
+## take turns (amber, then a moment of red both ways), so cars bunch up at the
+## line and go together. Avenues get the longer green.
+const SIGNAL_GREEN_AVENUE := 9.0
+const SIGNAL_GREEN_SIDE := 5.5
+const SIGNAL_AMBER := 1.6
+const SIGNAL_ALL_RED := 1.0
+var _sig_clock := 0.0
+var _signals := {}                  ## Vector2i junction -> phase offset, seconds
+var _signals_for: CityGrid = null
+
+
+func _signal_list() -> Dictionary:
+	if _signals_for == grid:
+		return _signals
+	_signals_for = grid
+	_signals.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1923
+	var count := maxi(grid.width, grid.height)
+	for jx in range(count + 1):
+		for jy in range(count + 1):
+			var j := Vector2i(jx, jy)
+			var arms := _exits(j)
+			var along_u := arms.has(Vector2i(1, 0)) or arms.has(Vector2i(-1, 0))
+			var along_v := arms.has(Vector2i(0, 1)) or arms.has(Vector2i(0, -1))
+			if arms.size() >= 3 and along_u and along_v and (is_avenue(jx) or is_avenue(jy)):
+				_signals[j] = rng.randf() * 30.0
+	return _signals
+
+
+## The light facing traffic along axis (0: along u, 1: along v) at junction j:
+## 0 green, 1 amber, 2 red; -1 where there is no light.
+func _signal(j: Vector2i, axis: int) -> int:
+	var lights := _signal_list()
+	if not lights.has(j):
+		return -1
+	var gu := SIGNAL_GREEN_AVENUE if is_avenue(j.y) else SIGNAL_GREEN_SIDE   ## along u runs on v-line j.y
+	var gv := SIGNAL_GREEN_AVENUE if is_avenue(j.x) else SIGNAL_GREEN_SIDE
+	var half_u := gu + SIGNAL_AMBER + SIGNAL_ALL_RED
+	var cycle := half_u + gv + SIGNAL_AMBER + SIGNAL_ALL_RED
+	var t := fposmod(_sig_clock + lights[j], cycle)
+	if axis == 1:
+		t = fposmod(t - half_u, cycle)       ## v's turn starts where u's ends
+		gu = gv
+	if t < gu:
+		return 0
+	if t < gu + SIGNAL_AMBER:
+		return 1
+	return 2
 
 
 ## Lay out a car's current stretch: piece 0 runs straight down the street from
@@ -2012,6 +2142,7 @@ func _bez(car: Dictionary, t: float) -> Vector2:
 ## Move every car: ease towards its cruising speed (slower through turns),
 ## hang back behind the car ahead in its lane, hand over to the next street.
 func _drive(delta: float) -> void:
+	_sig_clock += delta
 	_build_obstacles()
 	var lanes := {}
 	for car in _cars:
@@ -2054,9 +2185,17 @@ func _drive(delta: float) -> void:
 			var left: float = car["len0"] - car["s"]
 			var junction: Vector2i = car["from"] + car["dir"]
 			var limit := INF                  ## the most it may move this frame
+			# Traffic light: stop at the line on red, and on amber unless too close to stop.
+			if car["piece"] == 0 and left > 0.02:
+				var light := _signal(junction, 0 if car["dir"].x != 0 else 1)
+				if light == 2 or (light == 1 and left > car["v"] * 0.8 + 0.15):
+					var stop := maxf(left - 0.05, 0.0)
+					target = minf(target, stop * 2.0)
+					if left < 0.6:
+						limit = minf(limit, stop)
 			if car["piece"] == 0 and left < 0.4 and _blocked(car, busy.get(junction, [])):
 				target = minf(target, maxf(left - 0.05, 0.0) * 3.0)   ## wait at the line
-				limit = maxf(left - 0.05, 0.0)
+				limit = minf(limit, maxf(left - 0.05, 0.0))
 			# anything at all in the way just ahead (a car merging into this
 			# street, one still turning out of the junction, a tram): hang back
 			var room := _room_ahead(car, delta)
@@ -2361,8 +2500,38 @@ func _draw_building(block: Block, i: int) -> void:
 		for off in [Vector2(-o, 0), Vector2(o, 0), Vector2(0, -o), Vector2(0, o), Vector2(-o, -o), Vector2(o, o), Vector2(-o, o), Vector2(o, -o)]:
 			_blit(_sil[art], Rect2(r.position + off, r.size), flip, _unlit(outline))
 	_blit(_tex[art], r, flip, tint * _amb(Color.WHITE))
+	if _sil.has(art):
+		var cell: Vector2i = RING[i]
+		_alley_wall(_sil[art], r, flip, cell.y < 2, cell.x < 2)
 	if mood["lights"] > 0.01 and _lights.has(art) and _lit(block, i):
 		_blit(_lights[art], r, flip, Color(5, 1, 1, 1))   ## lit windows: _band_mat fades them with the mood
+
+
+## Shade the lower walls that face into the block (onto the yard or a narrow
+## alley between neighbours), darkest at the foot of the wall and fading upward.
+## The building's own silhouette masks it, so it never spills off the walls.
+## left: the down-left face (looks along +v); right: the down-right face (+u).
+func _alley_wall(sil: Texture2D, r: Rect2, flip: bool, left: bool, right: bool) -> void:
+	if not (left or right) or not (sil is AtlasTexture):
+		return
+	var atlas: Texture2D = (sil as AtlasTexture).atlas
+	var reg: Rect2 = (sil as AtlasTexture).region
+	var rise := minf(r.size.y * 0.6, r.size.x * 0.8)
+	# A few horizontal slices of the silhouette, darker towards the foot: plain
+	# rects, so they batch with the buildings (a gradient polygon would not).
+	var x0 := 0.0 if left else 0.5
+	var x1 := 1.0 if right else 0.5
+	for k in ALLEY_STEPS:
+		var t0 := float(k) / ALLEY_STEPS           ## 0 at the foot
+		var t1 := float(k + 1) / ALLEY_STEPS
+		var f0 := Vector2(x0, 1.0 - t1 * rise / r.size.y)
+		var f1 := Vector2(x1, 1.0 - t0 * rise / r.size.y)
+		var dst := Rect2(r.position + f0 * r.size, (f1 - f0) * r.size)
+		var src := Rect2(reg.position + f0 * reg.size, (f1 - f0) * reg.size)
+		if flip:
+			src.position.x = reg.position.x + (1.0 - f0.x) * reg.size.x
+			src.size.x = -src.size.x
+		_c.draw_texture_rect_region(atlas, dst, src, Color(0, 0, 0, ALLEY_WALL * (1.0 - (k + 0.5) / ALLEY_STEPS)))
 
 
 ## A colour that _band_mat draws as it is, without the mood's light.

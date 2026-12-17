@@ -367,6 +367,31 @@ def from_kerb_sheet(art, out):
         print(name, a.shape[:2], "<- kerb sheet, road cut away")
 
 
+def match_asphalt(out, names=("setts", "setts-corner", "setts-cross"), light=1.2, keep=0.35):
+    """Cathal (2026-12-17): the setts looked like a different palette from the asphalt.
+    Re-grade the setts pieces to the road's grey: same hue and saturation as road.png,
+    a little lighter so the stones still read, and all three pieces at one brightness."""
+    road = np.asarray(Image.open(os.path.join(out, "road.png")).convert("RGB"), dtype=np.float32)
+    lum = lambda a: a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114
+    road_mean = road.reshape(-1, 3).mean(0)
+    tint = road_mean / max(lum(road_mean[None])[0], 1.0)          # the asphalt's colour per unit of brightness
+    target = lum(road_mean[None])[0] * light
+    for name in names:
+        path = os.path.join(out, name + ".png")
+        img = Image.open(path)
+        has_alpha = img.mode == "RGBA"
+        rgba = np.asarray(img.convert("RGBA"), dtype=np.float32)
+        a = rgba[..., :3]
+        g = lum(a)
+        scale = target / max(g.mean(), 1.0)
+        chroma = a - g[..., None]
+        new = (g * scale)[..., None] * tint + chroma * keep
+        rgba[..., :3] = np.clip(new, 0, 255)
+        res = rgba.astype(np.uint8)
+        Image.fromarray(res if has_alpha else res[..., :3], "RGBA" if has_alpha else "RGB").save(path)
+        print(name, "<- re-graded to the asphalt's palette")
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "ground")
     os.makedirs(out, exist_ok=True)
@@ -374,6 +399,7 @@ def main():
     from_sheets(art, out)
     from_junction_sheet(art, out)
     from_kerb_sheet(art, out)
+    match_asphalt(out)
     os.makedirs(os.path.join(art, "fx"), exist_ok=True)
     cloud_noise(os.path.join(art, "fx", "cloud-noise.png"))
     print("fx/cloud-noise")
