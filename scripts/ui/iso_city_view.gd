@@ -180,7 +180,7 @@ var _car_tex := {}
 var _cars: Array[Dictionary] = []  ## {axis: 0 = along u / 1 = along v, line, dir, t, speed, kind}
 var traffic := true
 const WALK_SPEED := 0.35           ## lots per second
-const WALKER_HEIGHT := 44.0        ## px at zoom 1
+const WALKER_HEIGHT := 24.0        ## px at zoom 1: about the roof of a 1920s sedan
 var _walkers: Array[Dictionary] = []
 var _walk_clock := 0.0
 var _gap_movers := []              ## gap index -> [[depth, thing, is_car], ...], rebuilt each frame
