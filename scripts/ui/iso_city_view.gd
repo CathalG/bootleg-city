@@ -53,7 +53,8 @@ const LAMP := "sheet-02/lamp-post"
 const TRACK_OFFSET := 0.24          ## each tram track this far either side of an avenue's middle
 const STREET_TREES := ["sheet-07/tree-bare", "sheet-02/tree-bare-thin", "sheet-07/tree-bare-young", "sheet-07/tree-elm", "sheet-02/tree-sapling"]
 const AVENUE_TREE := "sheet-02/tree-plane"  ## boulevards are planted with London planes, evenly
-const TREE_TINT := Color(0.70, 0.72, 0.60)   ## city foliage: sooty and dusty, not park green
+const ALLEY_SHADE := 0.42       ## how dark the ground between a block's buildings is (0 = none)
+const TREE_TINT := Color(0.84, 0.86, 0.76)   ## city foliage: sooty and dusty, not park green
 const PLAZA_BITS := ["sheet-07/bench", "sheet-07/planter-a", "sheet-07/lamp-double", "sheet-07/planter-b", "sheet-07/bench"]
 const YARD_BITS := ["sheet-07/bench", "sheet-07/hedge", "sheet-07/planter-a"]
 const BASE_DROP := 0.07
@@ -674,6 +675,7 @@ func _redraw_all() -> void:
 			m.set_shader_parameter("saturation", mood.get("saturation", 1.0))
 			var g: Color = mood.get("grade", Color.WHITE)
 			m.set_shader_parameter("grade", Vector3(g.r, g.g, g.b))
+		_band_mat.set_shader_parameter("contrast", mood.get("contrast", 1.0))
 		_marks_layer.queue_redraw()
 		_ensure_bands()
 		var lights_on: bool = mood["lights"] > 0.01
@@ -1446,6 +1448,13 @@ func _draw_ground() -> void:
 		_pass = 2
 		var yard_mat := "grass" if _green_yard(block) else ("yard" if (block.grid_x + block.grid_y) % 2 == 0 else "cinder")
 		_quad(o.x + 1, o.y + 1, 1, 1, yard_mat, (block.grid_x * 3 + block.grid_y) % 4)
+		# Alleys: the ground between a block's buildings and round its yard sits in
+		# deep shade, so the walls stand out and the backs of blocks read as dark lanes.
+		_pass = 3
+		var dim := Color(0.0, 0.0, 0.03, ALLEY_SHADE)
+		_quad_add("alley", null, _diamond(o.x + 0.06, o.y + 0.06, 2.88, 2.88), _cols4(dim), PackedVector2Array())
+		var deep := Color(0.0, 0.0, 0.03, ALLEY_SHADE * 0.6)
+		_quad_add("alley", null, _diamond(o.x + 0.9, o.y + 0.9, 1.2, 1.2), _cols4(deep), PackedVector2Array())
 	# Streets between junctions: the road piece (kerbs, centre line) fitted to the
 	# street's width; side streets get granite setts laid between their kerbs.
 	for k in range(count + 1):
