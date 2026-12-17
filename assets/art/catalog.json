@@ -283,6 +283,457 @@
    "source": {
     "sheet": "reference/gangster-01.png"
    }
+  },
+  {
+   "id": "tree-oak",
+   "file": "sprites/sheet-02/tree-oak.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-plane",
+   "file": "sprites/sheet-02/tree-plane.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-elm",
+   "file": "sprites/sheet-02/tree-elm.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-sapling",
+   "file": "sprites/sheet-02/tree-sapling.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-bare-wide",
+   "file": "sprites/sheet-02/tree-bare-wide.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-bare-thin",
+   "file": "sprites/sheet-02/tree-bare-thin.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "park-statue",
+   "file": "sprites/sheet-02/park-statue.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "park-fountain",
+   "file": "sprites/sheet-02/park-fountain.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "park-bandstand",
+   "file": "sprites/sheet-02/park-bandstand.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "hedge-straight",
+   "file": "sprites/sheet-02/hedge-straight.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "hedge-corner",
+   "file": "sprites/sheet-02/hedge-corner.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "bench",
+   "file": "sprites/sheet-02/bench.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "planter-urn",
+   "file": "sprites/sheet-02/planter-urn.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "planter-small",
+   "file": "sprites/sheet-02/planter-small.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "lamp-post",
+   "file": "sprites/sheet-02/lamp-post.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "bar",
+   "file": "sprites/sheet-03/bar.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "pool-hall",
+   "file": "sprites/sheet-03/pool-hall.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "deli",
+   "file": "sprites/sheet-03/deli.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "cafe",
+   "file": "sprites/sheet-03/cafe.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "grocery",
+   "file": "sprites/sheet-03/grocery.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "restaurant",
+   "file": "sprites/sheet-03/restaurant.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "nightclub",
+   "file": "sprites/sheet-03/nightclub.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "barbershop",
+   "file": "sprites/sheet-04/barbershop.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "beauty-salon",
+   "file": "sprites/sheet-04/beauty-salon.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "tattoo-parlour",
+   "file": "sprites/sheet-04/tattoo-parlour.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "boxing-gym",
+   "file": "sprites/sheet-04/boxing-gym.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "auto-repair",
+   "file": "sprites/sheet-04/auto-repair.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "car-wash",
+   "file": "sprites/sheet-04/car-wash.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "builders-yard",
+   "file": "sprites/sheet-05/builders-yard.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "waste-depot",
+   "file": "sprites/sheet-05/waste-depot.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "real-estate-office",
+   "file": "sprites/sheet-05/real-estate-office.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "wholesale-warehouse",
+   "file": "sprites/sheet-05/wholesale-warehouse.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "vending-supplier",
+   "file": "sprites/sheet-05/vending-supplier.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "holding-tower",
+   "file": "sprites/sheet-05/holding-tower.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "financial-services",
+   "file": "sprites/sheet-05/financial-services.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "property-investments",
+   "file": "sprites/sheet-05/property-investments.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "tenement-washing-lines",
+   "file": "sprites/sheet-06/tenement-washing-lines.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "brownstone-pair",
+   "file": "sprites/sheet-06/brownstone-pair.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "rooming-house",
+   "file": "sprites/sheet-06/rooming-house.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "apartment-water-tower",
+   "file": "sprites/sheet-06/apartment-water-tower.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "corner-flats-boarded",
+   "file": "sprites/sheet-06/corner-flats-boarded.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "small-house",
+   "file": "sprites/sheet-06/small-house.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "gang-hq-social-club",
+   "file": "sprites/sheet-06/gang-hq-social-club.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "gangster-a_walk_dl_0",
+   "file": "sprites/people/gangster-a_walk_dl_0.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_dl_1",
+   "file": "sprites/people/gangster-a_walk_dl_1.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_dl_2",
+   "file": "sprites/people/gangster-a_walk_dl_2.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_dl_3",
+   "file": "sprites/people/gangster-a_walk_dl_3.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_ul_0",
+   "file": "sprites/people/gangster-a_walk_ul_0.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_ul_1",
+   "file": "sprites/people/gangster-a_walk_ul_1.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_ul_2",
+   "file": "sprites/people/gangster-a_walk_ul_2.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_ul_3",
+   "file": "sprites/people/gangster-a_walk_ul_3.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
   }
  ],
  "scale_note": "Sprites keep sheet scale: one grid tile = ~145 px of sheet width; draw everything at 128/145."

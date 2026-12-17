@@ -4,7 +4,8 @@
 For each sprite PNG, finds the window panes (small dark, cool-toned patches on
 the facade), switches on a random-but-stable share of them, and writes
 <out>/<name>.png: warm window glow plus a soft halo, transparent elsewhere.
-The game draws this over the building at dusk and night.
+The game draws this over the building at dusk and night. Also writes
+<src>/outline/<name>.png, a white silhouette used for highlight outlines.
 
     python3 make_lights.py sprites/sheet-01 sprites/sheet-01/lights --lit 0.55
 """
@@ -57,9 +58,16 @@ def main() -> None:
     args = ap.parse_args()
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    sil_dir = pathlib.Path(args.src) / "outline"
+    sil_dir.mkdir(exist_ok=True)
     for p in sorted(pathlib.Path(args.src).glob("*.png")):
-        m = lights_for(Image.open(p), args.lit, zlib.crc32(p.stem.encode()))
+        img = Image.open(p).convert("RGBA")
+        m = lights_for(img, args.lit, zlib.crc32(p.stem.encode()))
         m.save(out / p.name)
+        # White silhouette for hover/selection outlines (saves building it in-game).
+        sil = Image.new("RGBA", img.size, (255, 255, 255, 0))
+        sil.putalpha(img.getchannel("A"))
+        sil.save(sil_dir / p.name)
         print(p.name, int((np.asarray(m)[..., 3] > 200).sum()), "lit px")
 
 

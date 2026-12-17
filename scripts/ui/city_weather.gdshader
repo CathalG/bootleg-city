@@ -15,7 +15,12 @@ uniform float rain = 0.0;
 uniform float storm = 0.0;
 uniform float vignette = 0.0;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Sin-free hash (stable on every GPU; the sin() kind goes blocky on some).
+float hash(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
 
 float noise(vec2 p) {
 	vec2 i = floor(p);
@@ -25,12 +30,14 @@ float noise(vec2 p) {
 			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+// Each octave is rotated, so the noise lattice never lines up into visible squares.
 float fbm(vec2 p) {
 	float v = 0.0;
 	float a = 0.5;
+	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 	for (int k = 0; k < 5; k++) {
 		v += a * noise(p);
-		p = p * 2.03 + vec2(17.0, 9.0);
+		p = rot * p * 2.02 + vec2(17.0, 9.0);
 		a *= 0.5;
 	}
 	return v;
@@ -62,9 +69,11 @@ void fragment() {
 	vec4 col = vec4(0.0);
 
 	if (clouds > 0.0) {
-		float n = fbm((g - wind * TIME) / 1100.0);
-		float th = mix(0.78, 0.38, clamp(clouds, 0.0, 1.0));
-		float c = smoothstep(th, th + 0.14, n) * cloud_dark;
+		vec2 q = (g - wind * TIME) / 1300.0;
+		q += 0.6 * vec2(fbm(q * 0.7 + vec2(3.1, 1.7)), fbm(q * 0.7 + vec2(8.3, 2.8)));   // domain warp: billowy, not blocky
+		float n = fbm(q);
+		float th = mix(0.72, 0.36, clamp(clouds, 0.0, 1.0));
+		float c = smoothstep(th - 0.08, th + 0.22, n) * cloud_dark;
 		col = over(vec4(0.02, 0.03, 0.07, c), col);
 	}
 	if (fog > 0.0) {

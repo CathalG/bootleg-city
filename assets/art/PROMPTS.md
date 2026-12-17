@@ -105,3 +105,22 @@ Crew: [IRISH: working-class Irish-American bootleggers from the docks: flat caps
 
 Each man distinct in build, face and clothing so they read apart at small size. Same scale as the reference, feet on one baseline. Light from the upper left. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text or labels.
 ```
+
+## 8. Vehicle in 8 directions, for smooth turning (attach reference/sheet-01-reference.png)
+Run once per vehicle, swapping the vehicle line.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw ONE vehicle from 8 directions as a sprite sheet: a grid of 4 columns and 2 rows, generous empty space between them.
+
+Vehicle: a black 1920s four-door sedan with white-wall tyres, like the black sedan in the reference.
+(Other runs: a dark green 1920s sedan / a green Model-T style pickup with a wooden bed / a 1920s box delivery truck with a canvas back / a black police patrol car with a roof bell / a yellow 1920s taxi.)
+
+Row 1, left to right, the car facing: towards the viewer (south), south-west, west (side view pointing left), north-west.
+Row 2, left to right: away from the viewer (north, rear view), north-east, east (side view pointing right), south-east.
+
+Exactly the same vehicle, size and scale in every view, wheels on the same ground line, no driver visible, no ground, no shadow, no text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 9. Tram (attach reference/sheet-01-reference.png)
+```
+Same style as the attached reference. A 1920s city streetcar (red and cream, trolley pole on the roof) seen from 4 directions in one row with lots of space between them: heading south-west towards the viewer, heading north-east away from the viewer, heading south-east towards the viewer, heading north-west away. Same size in every view, no ground, no shadow, no text. Flat solid magenta (#FF00FF) background.
+```
