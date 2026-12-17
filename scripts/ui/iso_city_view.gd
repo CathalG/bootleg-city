@@ -124,6 +124,7 @@ var inspect_block: Block = null
 var inspect_slot := -1
 var _card: PanelContainer
 var _card_text: RichTextLabel
+var _card_size := Vector2.ZERO
 
 var _tex := {}                     ## art name -> Texture2D
 var _img := {}                     ## art name -> Image (hit testing)
@@ -182,7 +183,7 @@ const WALK_SPEED := 0.35           ## lots per second
 const WALKER_HEIGHT := 44.0        ## px at zoom 1
 var _walkers: Array[Dictionary] = []
 var _walk_clock := 0.0
-var _movers := []                  ## [gap, depth, thing, is_car], rebuilt each frame
+var _gap_movers := []              ## gap index -> [[depth, thing, is_car], ...], rebuilt each frame
 var _prop_list := []
 var _props_for: CityGrid = null
 
@@ -194,9 +195,14 @@ var _band_layers: Array[Node2D] = []   ## static: buildings of one block diagona
 var _gap_layers: Array[Node2D] = []    ## moving: cars and walkers between two diagonals, redrawn per frame
 var _gap_busy := {}                ## gap index -> true if it had movers last frame
 var _band_mat: ShaderMaterial      ## applies the mood's light to the bands (city_band.gdshader)
-var _band_blocks := {}             ## band index -> Array of its blocks
+var _block_items := {}             ## block_id -> Node2D drawing that block's buildings (child of its band)
+var _block_sig := {}               ## block_id -> hash of what its item was last drawn from
+var _block_data := {}              ## block_id -> hash of its buildings alone (not hover or selection)
+var _tail_layer: Node2D            ## props in front of the last diagonal
 var _bands_for: CityGrid = null
-var _band_sig := {}                ## band index -> hash of everything it was last drawn from
+var _wash_layer: Node2D            ## territory wash: redrawn only when territory changes
+var _wash_sig := []
+var _edges_sig := []
 var _in_band := false              ## drawing into a band: colours are flagged for _band_mat
 var _shadow_layer: Node2D         ## building shadows: faded by modulate, re-recorded only when they lengthen
 var _lamp_layer: Node2D           ## pools of lamp light: faded by modulate
@@ -252,6 +258,7 @@ func _ready() -> void:
 	_shadow_layer = _make_layer(_draw_shadow_layer)
 	_lamp_layer = _make_layer(_draw_lamp_layer)
 	_lamp_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_wash_layer = _make_layer(_draw_wash_layer)
 	_marks_layer = _make_layer(_draw_marks_layer)
 	_marks_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_band_mat = ShaderMaterial.new()
@@ -572,28 +579,38 @@ func _make_screen_layer(painter: Callable) -> Control:
 ## in front of it and over the ones behind it, while only the small moving
 ## layers redraw each frame. Gap i sits just before band i.
 func _ensure_bands() -> void:
-	if grid != null and _bands_for != grid and not _band_layers.is_empty():
-		_band_blocks.clear()           ## a new city on the same layers: re-sort its blocks
-		for i in _band_layers.size():
-			_band_blocks[i] = []
-		for block: Block in grid.blocks.values():
-			if _band_blocks.has(block.grid_x + block.grid_y):
-				_band_blocks[block.grid_x + block.grid_y].append(block)
-		_band_sig.clear()
-		_bands_for = grid
-	if grid == null or not _band_layers.is_empty():
+	if grid == null:
 		return
+	if _band_layers.is_empty():
+		var bands := grid.width + grid.height - 1
+		for i in bands:
+			_gap_layers.append(_make_layer(_draw_gap.bind(i), _bands_holder))
+			_band_layers.append(_make_layer(_draw_band.bind(i), _bands_holder))
+			_band_layers[i].material = _band_mat
+		_tail_layer = _make_layer(_draw_tail, _bands_holder)
+		_tail_layer.material = _band_mat
+		_gap_layers.append(_make_layer(_draw_gap.bind(bands), _bands_holder))
+		_apply_camera()
+	if _bands_for == grid:
+		return
+	# One child per block under its diagonal's layer: off-screen blocks are
+	# then skipped by the renderer, and a hover re-records only its block.
 	_bands_for = grid
-	var bands := grid.width + grid.height - 1
-	for i in bands:
-		_gap_layers.append(_make_layer(_draw_gap.bind(i), _bands_holder))
-		_band_layers.append(_make_layer(_draw_band.bind(i), _bands_holder))
-		_band_layers[i].material = _band_mat
-		_band_blocks[i] = []
+	for item: Node in _block_items.values():
+		item.queue_free()
+	_block_items.clear()
+	_block_sig.clear()
+	_block_data.clear()
 	for block: Block in grid.blocks.values():
-		_band_blocks[block.grid_x + block.grid_y].append(block)
-	_gap_layers.append(_make_layer(_draw_gap.bind(bands), _bands_holder))
-	_apply_camera()
+		var i := block.grid_x + block.grid_y
+		if i >= _band_layers.size():
+			continue
+		var item := _make_layer(_draw_block_item.bind(block), _band_layers[i])
+		item.use_parent_material = true
+		_block_items[block.block_id] = item
+	for layer in _band_layers:
+		layer.queue_redraw()
+	_tail_layer.queue_redraw()
 
 
 ## Which gap something standing at (u, v) is drawn in: after every block
@@ -607,7 +624,7 @@ func _gap_of(at: Vector2) -> int:
 
 
 func _world_layers() -> Array[Node2D]:
-	var out: Array[Node2D] = [_ground_layer, _shadow_layer, _lamp_layer, _marks_layer]
+	var out: Array[Node2D] = [_ground_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer]
 	out.append_array(_band_layers)
 	out.append_array(_gap_layers)
 	out.append(_edges_layer)
@@ -619,6 +636,12 @@ func _world_layers() -> Array[Node2D]:
 ## re-records the one or two diagonals of buildings whose outlines changed,
 ## and a mood fade re-records nothing (the light is applied on the GPU).
 func redraw_all() -> void:
+	var started := Time.get_ticks_usec()
+	_redraw_all()
+	hover_ms += (Time.get_ticks_usec() - started) / 1000.0
+
+
+func _redraw_all() -> void:
 	queue_redraw()
 	if _ground_layer != null:
 		if _ground_dirty:
@@ -627,36 +650,52 @@ func redraw_all() -> void:
 		_drawn_zoom = zoom
 		_band_mat.set_shader_parameter("ambient", mood["ambient"])
 		_band_mat.set_shader_parameter("lights", mood["lights"])
-		_update_shade()
 		_marks_layer.queue_redraw()
 		_ensure_bands()
-		for i in _band_layers.size():
-			var sig := _band_signature(i)
-			if _band_sig.get(i) != sig:
-				_band_sig[i] = sig
-				_band_layers[i].queue_redraw()
+		var lights_on: bool = mood["lights"] > 0.01
+		for block: Block in grid.blocks.values():
+			var item: Node2D = _block_items.get(block.block_id)
+			if item == null:
+				continue
+			var sig := _block_signature(block, lights_on)
+			if _block_sig.get(block.block_id) != sig:
+				_block_sig[block.block_id] = sig
+				item.queue_redraw()
+		_update_shade()
 		for layer in _gap_layers:
 			layer.queue_redraw()
-		_edges_layer.queue_redraw()
+		var owners := _territory_sig()
+		if _wash_sig != [owners]:
+			_wash_sig = [owners]
+			_wash_layer.queue_redraw()
+		var edges := [owners, snappedf(log(zoom), 0.2)]
+		if _edges_sig != edges:
+			_edges_sig = edges
+			_edges_layer.queue_redraw()
 		_apply_camera()
 
 
-## Everything a band's drawing depends on, hashed.
-func _band_signature(i: int) -> int:
-	var parts := [mood["lights"] > 0.01, target_mode]
-	var outlined := false
-	for block: Block in _band_blocks.get(i, []):
-		var id := block.block_id
-		var hl := [selected_ids.has(id), hot_slot if id == hot_block_id else -9,
-				focus_slot if id == focus_block_id else -9, valid_slots.get(id, []),
-				inspect_slot if inspect_block == block else -9]
-		if hl != [false, -9, -9, [], -9]:
-			outlined = true
-		parts.append(hl)
-		for b: Business in block.businesses:
-			parts.append(b.status)
-			parts.append(_art_for(b))
-	if outlined:
+func _territory_sig() -> int:
+	var owners := []
+	for block: Block in grid.blocks.values():
+		owners.append(block.territory_owner_id())
+	return hash(owners)
+
+
+## Everything a block's buildings are drawn from, hashed.
+func _block_signature(block: Block, lights_on: bool) -> int:
+	var id := block.block_id
+	var hl := [selected_ids.has(id), hot_slot if id == hot_block_id else -9,
+			focus_slot if id == focus_block_id else -9, valid_slots.get(id, []),
+			inspect_slot if inspect_block == block else -9]
+	var data := []
+	for b: Business in block.businesses:
+		data.append(b.status)
+		data.append(_art_for(b))
+	var d := hash(data)
+	_block_data[id] = d
+	var parts := [d, hl, lights_on, target_mode]
+	if hl != [false, -9, -9, [], -9]:
 		parts.append(snappedf(log(zoom), 0.3))   ## outline thickness is drawn for the zoom
 	return hash(parts)
 
@@ -670,7 +709,7 @@ func _update_shade() -> void:
 	_shadow_layer.modulate = Color(1, 1, 1, alpha / 0.3)
 	_lamp_layer.visible = lamps > 0.005
 	_lamp_layer.modulate = Color(1, 1, 1, lamps)
-	var sig := [snappedf(mood["shadow_len"], 0.1), grid, _band_sig.hash()]
+	var sig := [snappedf(mood["shadow_len"], 0.1), grid, _block_data.hash()]
 	if sig != _shade_sig:
 		_shade_sig = sig
 		_shadow_layer.queue_redraw()
@@ -703,7 +742,22 @@ func _camera_moved() -> void:
 	var settled := absf(zoom - _zoom_target) < 0.0005
 	if settled and _drawn_zoom > 0.0 and absf(log(zoom / _drawn_zoom)) > log(1.35):
 		redraw_all()
-	view_moved.emit()
+	_moved_pending = true              ## view_moved goes out from _process, at most ~8 times a second
+
+
+## Panning or zooming moves the city under a still mouse, so the hover has to
+## be re-checked, but doing that (a pick plus a redraw) every frame of a pan
+## made panning stutter. Tell listeners a few times a second instead.
+var _moved_pending := false
+var _moved_wait := 0.0
+
+
+func _step_moved(delta: float) -> void:
+	_moved_wait -= delta
+	if _moved_pending and _moved_wait <= 0.0:
+		_moved_pending = false
+		_moved_wait = 0.12
+		view_moved.emit()
 
 
 func _build_glow() -> void:
@@ -809,6 +863,8 @@ func inspect(block: Block, slot: int, bbcode: String) -> void:
 	_card_text.text = bbcode
 	_card.visible = true
 	_card.reset_size()
+	_card_size = _card.get_combined_minimum_size()
+	_card.size = _card_size
 	_place_card()
 	redraw_all()
 
@@ -830,14 +886,13 @@ func _place_card() -> void:
 	if b.status != Business.Status.DESTROYED and _tex.has(art):
 		top = _sprite_rect(art, lot).position + Vector2(UNIT_W * 0.5, 0)
 	var anchor := to_screen(top)
-	var cs := _card.get_combined_minimum_size()
+	var cs := _card_size                ## measured once in inspect(): re-laying out the text every frame of a pan was slow
 	var pos := anchor + Vector2(-cs.x * 0.5, -cs.y - 22)
 	if pos.y < hud_top + 6:
 		pos.y = anchor.y + 40 + (_sprite_rect(art, lot).size.y * zoom if _tex.has(art) else 0.0)
 	pos.x = clampf(pos.x, 6, maxf(6, size.x - hud_right - cs.x - 6))
 	pos.y = clampf(pos.y, hud_top + 6, maxf(hud_top + 6, size.y - hud_bottom - cs.y - 6))
 	_card.position = pos
-	_card.size = cs
 
 # ---------------------------------------------------------------- geometry
 
@@ -968,13 +1023,32 @@ func _sprite_rect(art_name: String, lot: Vector2) -> Rect2:
 ## What is under a screen position: {"block": Block or null, "slot": int}.
 ## Buildings are hit by their painted pixels, front-most first, so clicking a
 ## tall building's roof picks that building and not the lot behind it.
+const PICK_RISE := 420.0            ## world px a building sprite can stand above its block's top corner
+
+
 func pick(s: Vector2) -> Dictionary:
+	var started := Time.get_ticks_usec()
+	var hit := _pick(s)
+	hover_ms += (Time.get_ticks_usec() - started) / 1000.0
+	return hit
+
+
+func _pick(s: Vector2) -> Dictionary:
 	if grid == null:
 		return {"block": null, "slot": -1}
 	var p := to_world(s)
 	var best_depth := -1.0
 	var hit := {"block": null, "slot": -1}
 	for block: Block in grid.blocks.values():
+		# Skip blocks whose buildings can't reach the point: a block's sprites
+		# stay within its diamond's width and rise at most PICK_RISE above it.
+		var o := _origin(block)
+		var left := world(o.x, o.y + 3.0).x
+		var right := world(o.x + 3.0, o.y).x
+		if p.x < left - 8.0 or p.x > right + 8.0:
+			continue
+		if p.y > world(o.x + 3.0, o.y + 3.0).y + UNIT_H or p.y < world(o.x, o.y).y - PICK_RISE:
+			continue
 		for i in range(mini(RING.size(), block.businesses.size())):
 			var b: Business = block.businesses[i]
 			if b.status == Business.Status.DESTROYED:
@@ -1103,12 +1177,15 @@ func _gui_input(event: InputEvent) -> void:
 
 
 var last_process_ms := 0.0          ## how long the last _process took (frame reports)
+var hover_ms := 0.0                 ## time in pick() and redraw_all() since the frame report last looked
+var bands_drawn := 0                ## building rows re-recorded since the frame report last looked
 
 
 func _process(delta: float) -> void:
 	var started := Time.get_ticks_usec()
 	_step_perf(delta)
 	_step_zoom(delta)
+	_step_moved(delta)
 	if traffic and grid != null:
 		_ensure_bands()
 		if _cars.is_empty():
@@ -1178,8 +1255,13 @@ func _draw_marks_layer() -> void:
 	_c = _marks_layer
 	if grid == null:
 		return
-	_draw_territory_wash()
 	_draw_block_highlights()
+
+
+func _draw_wash_layer() -> void:
+	_c = _wash_layer
+	if grid != null:
+		_draw_territory_wash()
 
 
 func _draw_shadow_layer() -> void:
@@ -1194,38 +1276,53 @@ func _draw_lamp_layer() -> void:
 		_draw_lamps()
 
 
-## Put every car and walker in its gap and redraw the gaps that changed.
+## Put every car and walker in its gap and redraw the gaps that changed. Each
+## gap keeps its own list, so drawing a gap doesn't walk every mover.
 func _sort_movers() -> void:
-	_movers.clear()
+	var gaps := _gap_layers.size()
+	if _gap_movers.size() != gaps:
+		_gap_movers.resize(gaps)
+	for k in gaps:
+		_gap_movers[k] = []
+	# Only what's on screen is drawn: zoomed in, most of the traffic is off it.
+	var margin := 120.0 / zoom
+	var seen := Rect2(to_world(Vector2.ZERO), size / zoom).grow(margin)
 	for car in _cars:
 		var at := _car_units(car)
-		_movers.append([_gap_of(at), at.x + at.y, car, true])
+		if seen.has_point(world(at.x, at.y)):
+			_gap_movers[_gap_of(at)].append([at.x + at.y, car, true])
 	for w in _walkers:
 		var at := _walker_units(w)
-		_movers.append([_gap_of(at), at.x + at.y, w, false])
-	_movers.sort_custom(func(a, b): return a[1] < b[1])
+		if seen.has_point(world(at.x, at.y)):
+			_gap_movers[_gap_of(at)].append([at.x + at.y, w, false])
 	var busy := {}
-	for m in _movers:
-		busy[m[0]] = true
-	for k in busy.keys() + _gap_busy.keys():
-		if k < _gap_layers.size():
-			_gap_layers[k].queue_redraw()
+	for k in gaps:
+		var list: Array = _gap_movers[k]
+		if list.is_empty():
+			continue
+		if list.size() > 1:
+			list.sort_custom(func(a, b): return a[0] < b[0])
+		busy[k] = true
+		_gap_layers[k].queue_redraw()
+	for k in _gap_busy:
+		if not busy.has(k) and k < gaps:
+			_gap_layers[k].queue_redraw()   ## emptied: clear what it drew last frame
 	_gap_busy = busy
 
 
 func _draw_gap(i: int) -> void:
 	_c = _gap_layers[i]
-	if grid == null or not traffic:
+	if grid == null or not traffic or i >= _gap_movers.size():
 		return
-	for m in _movers:
-		if m[0] != i:
-			continue
-		if m[3]:
-			_draw_car(m[2])
+	for m in _gap_movers[i]:
+		if m[2]:
+			_draw_car(m[1])
 		else:
-			_draw_walker(m[2])
+			_draw_walker(m[1])
 
 
+## A diagonal's own layer: the street props in the gap behind it. Its blocks
+## are child items, drawn after (over) these.
 func _draw_band(i: int) -> void:
 	_c = _band_layers[i]
 	if grid == null:
@@ -1234,26 +1331,40 @@ func _draw_band(i: int) -> void:
 	for prop in _props():
 		if prop.get("gap", -1) == i:
 			_draw_prop(prop)
+	_in_band = false
+
+
+func _draw_tail() -> void:
+	_c = _tail_layer
+	if grid == null:
+		return
+	_in_band = true
+	for prop in _props():
+		if prop.get("gap", -1) >= _band_layers.size():
+			_draw_prop(prop)
+	_in_band = false
+
+
+## One block's buildings and courtyard, back to front.
+func _draw_block_item(block: Block) -> void:
+	_c = _block_items.get(block.block_id)
+	if grid == null or _c == null:
+		return
+	bands_drawn += 1
+	_in_band = true
 	var lots := []
 	for prop in _props():
-		if prop.get("band", -1) == i:
+		if prop.get("block") == block:
 			lots.append([prop["depth"] - 2.0, null, prop])   ## courtyard: before the front lots
-	for block: Block in grid.blocks.values():
-		if block.grid_x + block.grid_y != i:
-			continue
-		for k in range(mini(RING.size(), block.businesses.size())):
-			var lot := _lot_units(block, k)
-			lots.append([lot.x + lot.y, block, k])
+	for k in range(mini(RING.size(), block.businesses.size())):
+		var lot := _lot_units(block, k)
+		lots.append([lot.x + lot.y, block, k])
 	lots.sort_custom(func(a, b): return a[0] < b[0])
 	for e in lots:
 		if e[1] == null:
 			_draw_prop(e[2])
 		else:
 			_draw_building(e[1], e[2])
-	if i == _band_layers.size() - 1:
-		for prop in _props():
-			if prop.get("gap", -1) > i:
-				_draw_prop(prop)
 	_in_band = false
 
 
@@ -1480,7 +1591,9 @@ func _draw_territory_wash() -> void:
 		var c := gang_color(owner_id)
 		var u0 := _street_mid(block.grid_x)
 		var v0 := _street_mid(block.grid_y)
-		_c.draw_colored_polygon(_diamond(u0, v0, _street_mid(block.grid_x + 1) - u0, _street_mid(block.grid_y + 1) - v0), Color(c.r, c.g, c.b, 0.16))
+		_quad_add("wash", null, _diamond(u0, v0, _street_mid(block.grid_x + 1) - u0, _street_mid(block.grid_y + 1) - v0),
+				_cols4(Color(c.r, c.g, c.b, 0.16)), PackedVector2Array())
+	_batch_flush()
 
 
 func _draw_block_highlights() -> void:
@@ -1586,11 +1699,11 @@ func _props() -> Array:
 				var tree: String = PLAZA_TREES[rng.randi() % PLAZA_TREES.size()]
 				var spot: Vector2 = spots[i] + Vector2(rng.randf_range(-0.06, 0.06), rng.randf_range(-0.06, 0.06))
 				if _tex.has(tree):
-					_prop_list.append({"art": tree, "at": o + spot, "band": gx + gy, "depth": o.x + o.y + 3.0,
+					_prop_list.append({"art": tree, "at": o + spot, "band": gx + gy, "block": block, "depth": o.x + o.y + 3.0,
 							"flip": rng.randf() < 0.5, "width": 0.4 * rng.randf_range(0.85, 1.15), "foot": 0.9, "shade": true})
 			var bit: String = YARD_BITS[rng.randi() % YARD_BITS.size()]
 			if _tex.has(bit):
-				_prop_list.append({"art": bit, "at": o + Vector2(1.5, 1.5), "band": gx + gy, "depth": o.x + o.y + 3.0,
+				_prop_list.append({"art": bit, "at": o + Vector2(1.5, 1.5), "band": gx + gy, "block": block, "depth": o.x + o.y + 3.0,
 						"flip": rng.randf() < 0.5, "width": 0.2, "foot": 0.8})
 	_prop_list.sort_custom(func(p, q): return p["at"].x + p["at"].y < q["at"].x + q["at"].y)
 	return _prop_list
