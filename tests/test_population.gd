@@ -76,6 +76,17 @@ func _check_rules(pop: Population) -> void:
 		if p.job_business_id != "":
 			_expect(not jobs_seen.has(p.id), "person %d holds one job" % p.id)
 			jobs_seen[p.id] = true
+	var high := 0
+	for p in pop.people:
+		for a in PopulationDefs.ATTRIBUTES:
+			_expect(p.attr(a) >= 1 and p.attr(a) <= 10, "attribute %s of %d is 1-10" % [a, p.id])
+			if p.attr(a) >= 9:
+				high += 1
+	_expect(high > 0 and high < pop.people.size() * 0.3, "9+ attributes exist but are rare (%d)" % high)
+	for business_id in pop.owner_by_business:
+		var b: Business = pop._business_by_id[business_id]
+		if not b.is_residence():
+			_expect(b.resistance >= 0.1 and b.resistance <= 0.6, "resistance of %s stays in 0.1-0.6" % business_id)
 	var owned := 0
 	for business_id in pop.owner_by_business:
 		var o := pop.owner_of(business_id)
@@ -105,6 +116,29 @@ func _report(pop: Population, ms: int) -> void:
 	print("\nTop occupations:")
 	for i in range(mini(25, occ.size())):
 		print("  %-22s %d" % [occ[i], st["occupations"][occ[i]]])
+
+	print("\nAttributes (adults 18-60): average, and how many score 8+")
+	for a in PopulationDefs.ATTRIBUTES:
+		var total := 0
+		var n := 0
+		var top := 0
+		for p in pop.people:
+			if p.age >= 18 and p.age <= 60:
+				total += p.attr(a)
+				n += 1
+				if p.attr(a) >= 8:
+					top += 1
+		print("  %-11s avg %.1f   8+: %d" % [a, float(total) / n, top])
+	print("\nBest recruits in the city:")
+	var adults: Array = []
+	for p in pop.people:
+		if p.age >= 18 and p.age <= 55:
+			adults.append(p.id)
+	for role in PopulationDefs.ROLES:
+		var names: Array = []
+		for id in pop.best_for_role(adults, role, 3):
+			names.append("%s (%s, %s, %.1f)" % [pop.people[id].full_name(), PopulationDefs.label(pop.people[id].ethnicity), pop.people[id].occupation, pop.people[id].role_score(role)])
+		print("  %-10s %s" % [role, "; ".join(names)])
 
 	print("\nNeighbourhood map:")
 	var letters := {"irish": "I", "italian": "T", "jewish": "J", "german": "G", "polish": "P", "russian": "R", "black": "B", "chinese": "C", "american": "A"}

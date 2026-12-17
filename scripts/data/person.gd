@@ -18,6 +18,7 @@ var ethnicity: String = ""          ## a PopulationDefs.GROUPS key
 var born_abroad: bool = false
 var surname_first: bool = false     ## written "Wong Sing" rather than "Sing Wong"
 var traits: Array[String] = []
+var attributes: Dictionary = {}     ## PopulationDefs.ATTRIBUTES name -> 1..10
 
 ## Family
 var household_id: int = -1
@@ -56,6 +57,32 @@ func is_working() -> bool:
 	return not occupation in ["", "Child", "School", "Homemaker", "Retired", "Out of work"]
 
 
+func attr(name: String) -> int:
+	return attributes.get(name, 0)
+
+
+## How well they'd fill each gangster role (1-10), from PopulationDefs.ROLES.
+func role_score(role: String) -> float:
+	var parts: Array = PopulationDefs.ROLES[role]
+	var total := 0.0
+	for a in parts:
+		total += attr(a)
+	return total / parts.size()
+
+
+func best_role() -> String:
+	var best := ""
+	for role in PopulationDefs.ROLES:
+		if best == "" or role_score(role) > role_score(best):
+			best = role
+	return best
+
+
+## 0-1: how well they hold out against violence (fight back, don't fold).
+func toughness() -> float:
+	return (attr("fists") + attr("nerve")) / 20.0
+
+
 func summary() -> String:
 	return "%s, %d, %s, %s" % [full_name(), age, PopulationDefs.label(ethnicity), occupation.to_lower()]
 
@@ -64,7 +91,7 @@ func to_dict() -> Dictionary:
 	return {
 		"id": id, "first_name": first_name, "last_name": last_name, "nickname": nickname,
 		"gender": gender, "age": age, "birth_year": birth_year, "ethnicity": ethnicity,
-		"born_abroad": born_abroad, "traits": traits, "household_id": household_id,
+		"born_abroad": born_abroad, "traits": traits, "attributes": attributes, "household_id": household_id,
 		"spouse_id": spouse_id, "widowed": widowed, "parent_ids": parent_ids, "child_ids": child_ids,
 		"sibling_ids": sibling_ids, "home_business_id": home_business_id, "home_block_id": home_block_id,
 		"job_business_id": job_business_id, "occupation": occupation, "is_business_owner": is_business_owner,

@@ -286,3 +286,80 @@ static func is_job_for(title: String, gender: String, age: int) -> bool:
 	if title in ANY_GENDER_JOBS:
 		return true
 	return gender == "M"
+
+
+# ---------------------------------------------------------------- attributes
+
+## Every citizen's abilities, 1-10. Most people land 2-5; 8+ is rare, so
+## good recruits have to be found. Ethnicity never affects them: age,
+## traits and job do.
+const ATTRIBUTES := [
+	"brains", "business", "charm",                               # head
+	"fists", "firearms", "blades", "driving", "explosives",     # hands
+	"menace", "nerve", "loyalty",                                 # spirit
+]
+const PHYSICAL_ATTRIBUTES := ["fists", "firearms", "blades", "driving", "explosives"]
+const ATTRIBUTE_MEAN := 3.4
+const ATTRIBUTE_SPREAD := 1.3
+
+## What a gangster is good for, from their attributes (averaged).
+const ROLES := {
+	"muscle":     ["fists", "menace"],
+	"gunman":     ["firearms", "nerve"],
+	"wheelman":   ["driving"],
+	"bookkeeper": ["brains", "business"],
+	"fixer":      ["charm", "brains"],
+}
+
+const TRAIT_EFFECTS := {
+	"Hot-headed":    {"menace": 1, "nerve": 1, "brains": -1},
+	"Loyal":         {"loyalty": 3},
+	"Greedy":        {"business": 1, "loyalty": -2},
+	"Devout":        {"loyalty": 1, "menace": -1},
+	"Drinker":       {"brains": -1, "driving": -1, "charm": 1},
+	"Gambler":       {"business": -1, "nerve": 1},
+	"Ambitious":     {"business": 1, "nerve": 1, "loyalty": -1},
+	"Cautious":      {"brains": 1, "nerve": -1},
+	"Tight-lipped":  {"loyalty": 2},
+	"Gossip":        {"charm": 1, "loyalty": -2},
+	"Tough":         {"fists": 2, "nerve": 2, "menace": 1},
+	"Charming":      {"charm": 3},
+	"Crooked":       {"business": 1, "loyalty": -1},
+	"Honest":        {"loyalty": 1, "menace": -1},
+	"Bookish":       {"brains": 3, "fists": -1},
+	"Lazy":          {"business": -1, "nerve": -1},
+	"Hard-working":  {"business": 1},
+	"Superstitious": {"brains": -1},
+	"Proud":         {"nerve": 2},
+	"Thrifty":       {"business": 2},
+	"Sharp-eyed":    {"firearms": 2, "brains": 1},
+	"Brawler":       {"fists": 3, "menace": 1},
+	"Sweet-talker":  {"charm": 2, "loyalty": -1},
+	"Bitter":        {"menace": 1, "loyalty": -2},
+}
+
+const JOB_EFFECTS := {
+	"Dockworker": {"fists": 2, "menace": 1}, "Longshoreman": {"fists": 2, "menace": 1},
+	"Laborer": {"fists": 1}, "Steel mill hand": {"fists": 1, "explosives": 1}, "Meatpacker": {"fists": 1, "blades": 2},
+	"Teamster": {"driving": 3, "fists": 1}, "Chauffeur": {"driving": 4}, "Driver": {"driving": 3},
+	"Route man": {"driving": 2}, "Hauler": {"driving": 2, "fists": 1}, "Delivery boy": {"driving": 1},
+	"Hauling boss": {"driving": 1, "menace": 1, "business": 2},
+	"Policeman": {"firearms": 3, "fists": 1, "menace": 1, "nerve": 1}, "Fireman": {"nerve": 3, "fists": 1},
+	"Bouncer": {"fists": 2, "menace": 2}, "Doorman": {"fists": 1, "menace": 2},
+	"Boxer": {"fists": 4, "nerve": 1}, "Trainer": {"fists": 2}, "Gym owner": {"fists": 2, "business": 1},
+	"Bookkeeper": {"brains": 2, "business": 1}, "Clerk": {"brains": 1}, "Teller": {"brains": 1, "business": 1},
+	"Banker": {"business": 3, "brains": 1}, "Director": {"business": 3, "brains": 1}, "Investor": {"business": 3},
+	"Realtor": {"business": 2, "charm": 1}, "Agent": {"charm": 1, "business": 1}, "Rent collector": {"menace": 2},
+	"Landlord": {"business": 2}, "Proprietor": {"business": 2}, "Proprietress": {"business": 2}, "Grocer": {"business": 2},
+	"Restaurateur": {"business": 2}, "Club owner": {"business": 2, "charm": 1}, "Master barber": {"business": 1, "blades": 2},
+	"Saloonkeeper": {"business": 2, "charm": 1}, "Bartender": {"charm": 1}, "Wholesaler": {"business": 3},
+	"Contractor": {"business": 2, "explosives": 2}, "Bricklayer": {"explosives": 1}, "Carpenter": {"explosives": 1},
+	"Garage owner": {"business": 1, "driving": 2}, "Mechanic": {"driving": 2, "explosives": 1}, "Machinist": {"brains": 1, "explosives": 1},
+	"Barber": {"blades": 2}, "Tailor": {"blades": 1}, "Cook": {"blades": 1}, "Tattooist": {"blades": 1},
+	"Ward heeler": {"charm": 3, "menace": 1}, "Salesman": {"charm": 2}, "Peddler": {"charm": 1, "business": 1},
+	"Newspaper man": {"brains": 1, "charm": 1}, "Printer": {"brains": 1}, "Pullman porter": {"charm": 1},
+	"Musician": {"charm": 1}, "Dancer": {"charm": 1}, "Hatcheck girl": {"charm": 1}, "Waitress": {"charm": 1},
+	"Schoolteacher": {"brains": 2}, "Nurse": {"brains": 1, "nerve": 1}, "Typist": {"brains": 1},
+	"Telephone operator": {"brains": 1}, "Newsboy": {"charm": 1}, "Bootblack": {"charm": 1}, "Shoeshine boy": {"charm": 1},
+	"Out of work": {"loyalty": -1},
+}

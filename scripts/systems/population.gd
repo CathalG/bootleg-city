@@ -15,6 +15,8 @@ class_name Population
 ##   5. Jobs: working people fill the owner and staff posts of the businesses
 ##      (closest home first, own community preferred); the rest get era jobs
 ##      off the map (docks, factories, the police force, domestic service).
+##   6. Attributes (brains, fists, nerve...) from age, traits and job; a
+##      business's resistance to extortion then comes from its owner.
 
 var seed_value: int = 0
 var people: Array[Person] = []
@@ -49,6 +51,8 @@ func generate(grid: CityGrid, new_seed: int, target: int = PopulationDefs.DEFAUL
 	_fill_homes(target)
 	_link_grown_children()
 	_assign_jobs()
+	_roll_attributes()
+	_apply_owner_resistance()
 
 
 func _clear() -> void:
@@ -144,7 +148,7 @@ func export_csv(path: String) -> Error:
 	if not f:
 		return FileAccess.get_open_error()
 	f.store_csv_line(PackedStringArray(["id", "name", "gender", "age", "born", "group", "born_abroad", "traits",
-		"household", "home", "home_kind", "neighbourhood", "occupation", "workplace", "spouse", "parents", "children"]))
+		"household", "home", "home_kind", "neighbourhood", "occupation", "workplace", "spouse", "parents", "children"] + PopulationDefs.ATTRIBUTES + ["best_role", "role_score", "toughness"]))
 	for p in people:
 		f.store_csv_line(PackedStringArray([str(p.id), p.full_name(), p.gender, str(p.age), str(p.birth_year),
 			PopulationDefs.label(p.ethnicity), "yes" if p.born_abroad else "no", ", ".join(p.traits), str(p.household_id),
@@ -152,7 +156,9 @@ func export_csv(path: String) -> Error:
 			PopulationDefs.district_name(district_of(p.home_block_id)), p.occupation,
 			_workplace_label(p), get_person(p.spouse_id).full_name() if p.spouse_id >= 0 else "",
 			" & ".join(p.parent_ids.map(func(i): return people[i].full_name())),
-			" & ".join(p.child_ids.map(func(i): return people[i].full_name()))]))
+			" & ".join(p.child_ids.map(func(i): return people[i].full_name()))]
+			+ PopulationDefs.ATTRIBUTES.map(func(a): return str(p.attr(a)))
+			+ [p.best_role(), "%.1f" % p.role_score(p.best_role()), "%.2f" % p.toughness()]))
 	return OK
 
 
@@ -192,9 +198,12 @@ func describe_business(business_id: String, max_names: int = 6) -> String:
 				break
 			t += "%s\n" % _household_line(households[hh_id])
 			shown += 1
+		t += _standouts_line(res)
 		return t
 	if owner:
 		t += "Owner: %s\n" % _name_line(owner, true)
+		t += "  %s\n" % _attr_line(owner)
+		t += "  Would resist a shakedown: [b]%d%%[/b]\n" % int(round(extortion_resistance(owner.id) * 100.0))
 	var staff := staff_of(business_id)
 	if staff.size() > 0:
 		t += "Staff (%d):\n" % staff.size()
@@ -202,7 +211,40 @@ func describe_business(business_id: String, max_names: int = 6) -> String:
 			t += "  %s\n" % _name_line(people[staff[i]], true)
 		if staff.size() > max_names:
 			t += "[color=#9aa]  ...and %d more[/color]\n" % (staff.size() - max_names)
+	var everyone: Array = staff.duplicate()
+	if owner:
+		everyone.append(owner.id)
+	t += _standouts_line(everyone)
 	return t
+
+
+## Short attribute line: the three strongest, e.g. "Fists 8 · Nerve 7 · Menace 6".
+func _attr_line(p: Person) -> String:
+	var names: Array = PopulationDefs.ATTRIBUTES.duplicate()
+	names.sort_custom(func(a, b): return p.attr(a) > p.attr(b))
+	var parts: Array = []
+	for i in range(3):
+		parts.append("%s %d" % [names[i].capitalize(), p.attr(names[i])])
+	return " · ".join(parts)
+
+
+## "Worth recruiting" line: adults here who'd score 7+ in some gangster role.
+func _standouts_line(ids: Array) -> String:
+	var picks: Array = []
+	for id in ids:
+		var p := people[id]
+		if p.age < 16 or p.age > 60:
+			continue
+		var role := p.best_role()
+		if p.role_score(role) >= 7.0:
+			picks.append([p.role_score(role), "%s (%s %d)" % [p.full_name(), role, int(round(p.role_score(role)))]])
+	if picks.is_empty():
+		return ""
+	picks.sort_custom(func(a, b): return a[0] > b[0])
+	var names: Array = []
+	for i in range(mini(3, picks.size())):
+		names.append(picks[i][1])
+	return "[color=#e8c060]Worth recruiting:[/color] %s\n" % ", ".join(names)
 
 
 func _hood_title(group: String) -> String:
@@ -601,6 +643,82 @@ func _link_grown_children() -> void:
 			if spouse and spouse.age - c.age >= 18:
 				_parent(spouse, c)
 			wanted -= 1
+
+
+# ---------------------------------------------------------------- attributes
+
+func _roll_attributes() -> void:
+	for p in people:
+		for a in PopulationDefs.ATTRIBUTES:
+			var v := _rng.randfn(PopulationDefs.ATTRIBUTE_MEAN, PopulationDefs.ATTRIBUTE_SPREAD)
+			if a in PopulationDefs.PHYSICAL_ATTRIBUTES or a == "menace":
+				if p.age < 16: v -= 2.0
+				elif p.age < 26: v += 0.5
+				elif p.age >= 65: v -= 2.0
+				elif p.age >= 50: v -= 1.0
+			if a == "business" and p.age >= 40:
+				v += 0.5
+			if p.age < 14 and (a == "brains" or a == "business"):
+				v -= 1.5
+			if p.gender == "F" and (a == "fists" or a == "menace"):
+				v -= 1.0
+			for t in p.traits:
+				v += PopulationDefs.TRAIT_EFFECTS.get(t, {}).get(a, 0)
+			v += PopulationDefs.JOB_EFFECTS.get(p.occupation, {}).get(a, 0)
+			p.attributes[a] = clampi(int(round(v)), 1, 10)
+
+
+## 0-1 chance-like score of a person holding out against a gang's squeeze:
+## their nerve and business sense, backed by neighbours of their own
+## community, weakened by family living close by (leverage).
+func extortion_resistance(id: int) -> float:
+	var p := get_person(id)
+	if not p:
+		return 0.3
+	var r := (p.attr("nerve") + p.attr("business")) / 20.0
+	var neighbours := residents_of(p.home_business_id)
+	if not neighbours.is_empty():
+		var same := 0
+		for n in neighbours:
+			if people[n].ethnicity == p.ethnicity:
+				same += 1
+		r += 0.15 * same / neighbours.size()
+	if _has_family_nearby(p):
+		r -= 0.1
+	return clampf(r, 0.05, 0.95)
+
+
+func _has_family_nearby(p: Person) -> bool:
+	var block: Block = _grid.blocks.get(_block_of_business.get(p.job_business_id, p.home_block_id))
+	if not block:
+		return false
+	var near := {}
+	for d in range(2):
+		for b in _ring(block, d):
+			near[b.block_id] = true
+	var rel := relatives_of(p.id)
+	var ids: Array = rel["parents"] + rel["children"] + rel["siblings"]
+	if rel["spouse"] >= 0:
+		ids.append(rel["spouse"])
+	for i in ids:
+		if near.has(people[i].home_block_id):
+			return true
+	return false
+
+
+## Business.resistance (0.1-0.6 at the start) now reflects who owns the place.
+func _apply_owner_resistance() -> void:
+	for business_id in owner_by_business:
+		var b: Business = _business_by_id.get(business_id)
+		if b and not b.is_residence():
+			b.resistance = 0.1 + 0.5 * extortion_resistance(owner_by_business[business_id])
+
+
+## The best candidates for a role among some people, best first.
+func best_for_role(ids: Array, role: String, count: int = 3) -> Array:
+	var sorted := ids.duplicate()
+	sorted.sort_custom(func(a, b): return people[a].role_score(role) > people[b].role_score(role))
+	return sorted.slice(0, count)
 
 
 # ---------------------------------------------------------------------- jobs
