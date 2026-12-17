@@ -31,6 +31,13 @@ like a real city rather than a prototype.
 ## Made, not yet used
 - Raised kerb pieces round a block (reference/new/kerbs.png): needs a tile-by-tile kerb pass
 
+## UI (HUD)
+
+Target look: `assets/art/ui/reference/hud-mockup-chatgpt.png` (Cathal's
+ChatGPT mockup, 2026-12-17; keep the ashtray, lamp shading and materials).
+The in-game HUD is a code-drawn stand-in until the bulk asset pass.
+Prompts and file names: `assets/art/ui/PROMPTS.md`.
+
 ## To make
 ### Workplaces for people who work off the map (from the population system, PR #2)
 About 1,500 of ~3,850 working citizens have a real job but no building to go to. The biggest
