@@ -125,8 +125,37 @@ static func frame_texture(kind: String) -> Texture2D:
 	return tex
 
 
+## 9-slice margins of the sprite frames (tools/make_ui_sprites.py).
+const SPRITE_MARGIN := {"leather": 12.0, "parchment": 26.0, "bezel": 40.0}
+## Button states share the leather sprite, lit or dimmed.
+const LEATHER_TINT := {"leather_hi": Color(1.18, 1.14, 1.05), "leather_lit": Color(1.35, 1.22, 0.95), "leather_dim": Color(0.5, 0.5, 0.5)}
+
+
+static func has_sprite(kind: String) -> bool:
+	var base := "leather" if LEATHER_TINT.has(kind) else kind
+	return SPRITE_MARGIN.has(base) and art("frame-%s.png" % base) != null
+
+
+## How far inside the map frame the city starts.
+static func bezel_inset() -> float:
+	return 30.0 if has_sprite("bezel") else 17.0
+
+
 static func frame_box(kind: String, pad := 10.0) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()
+	if has_sprite(kind):
+		var base := "leather" if LEATHER_TINT.has(kind) else kind
+		s.texture = art("frame-%s.png" % base)
+		s.modulate_color = LEATHER_TINT.get(kind, Color.WHITE)
+		s.set_texture_margin_all(SPRITE_MARGIN[base])
+		## Paper tiles (stretching smears its grain); leather and wood stretch.
+		var mode := StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT if base == "parchment" else StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		s.axis_stretch_horizontal = mode
+		s.axis_stretch_vertical = mode
+		s.set_content_margin_all(pad)
+		if base != "parchment":
+			s.set_content_margin_all(maxf(pad, 14.0))
+		return s
 	s.texture = frame_texture(kind)
 	var m := 24.0 if kind == "parchment" else (18.0 if kind == "bezel" else 14.0)
 	s.texture_margin_left = m

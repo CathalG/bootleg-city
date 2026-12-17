@@ -270,10 +270,22 @@ func _build_top_bar() -> void:
 	row.add_child(_stat("rivals", "Rivals", rivals_box))
 
 	var week_card := PanelContainer.new()
+	week_card.custom_minimum_size.x = WEEK_W + 30
 	var parch := HudBrass.frame_box("parchment", 8)
 	week_card.add_theme_stylebox_override("panel", parch)
-	week_card.custom_minimum_size.x = WEEK_W
+	var card_row := HBoxContainer.new()
+	card_row.add_theme_constant_override("separation", 6)
+	var clock_tex := HudBrass.art("clock.png")
+	if clock_tex != null:
+		var clock := TextureRect.new()
+		clock.texture = clock_tex
+		clock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		clock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		clock.custom_minimum_size = Vector2(40, 40)
+		clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		card_row.add_child(clock)
 	var when := VBoxContainer.new()
+	when.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	when.alignment = BoxContainer.ALIGNMENT_CENTER
 	when.add_theme_constant_override("separation", -2)
 	week_label = HudBrass.value(22)
@@ -285,7 +297,8 @@ func _build_top_bar() -> void:
 	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	when.add_child(week_label)
 	when.add_child(date_label)
-	week_card.add_child(when)
+	card_row.add_child(when)
+	week_card.add_child(card_row)
 	bar.add_child(week_card)
 
 	btn_details = _hud_button("Ledger", "Open or close the ledger: block, last week, rivals (Tab)")
@@ -561,7 +574,7 @@ func _set_drawer_open(open: bool) -> void:
 	map_frame.offset_top = GAP + TOP_H + GAP
 	map_frame.offset_right = -GAP - (DRAWER_W + GAP if open else 0.0)
 	map_frame.offset_bottom = -GAP - BOTTOM_H - GAP
-	var b := 17.0
+	var b := HudBrass.bezel_inset()
 	city_view.offset_left = map_frame.offset_left + b
 	city_view.offset_top = map_frame.offset_top + b
 	city_view.offset_right = map_frame.offset_right - b
