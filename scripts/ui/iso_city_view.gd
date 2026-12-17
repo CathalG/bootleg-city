@@ -150,6 +150,7 @@ var _toast_left := 0.0
 var _lights := {}                  ## art name -> lit-window Texture2D (optional)
 var _walk := {}                    ## "dl" / "ul" -> Array[Texture2D] walk frames
 var _glow: Texture2D               ## soft round light for street lamps
+var _atlas_pages := 0
 var _ground_tex := {}              ## material name -> Texture2D (mipmapped, repeats)
 var _weather: ColorRect
 var _perf: Label
@@ -189,6 +190,14 @@ var _bands_holder: Control        ## holds the depth bands below, created once t
 var _band_layers: Array[Node2D] = []   ## static: buildings of one block diagonal (gx + gy) each
 var _gap_layers: Array[Node2D] = []    ## moving: cars and walkers between two diagonals, redrawn per frame
 var _gap_busy := {}                ## gap index -> true if it had movers last frame
+var _band_mat: ShaderMaterial      ## applies the mood's light to the bands (city_band.gdshader)
+var _band_blocks := {}             ## band index -> Array of its blocks
+var _bands_for: CityGrid = null
+var _band_sig := {}                ## band index -> hash of everything it was last drawn from
+var _in_band := false              ## drawing into a band: colours are flagged for _band_mat
+var _shadow_layer: Node2D         ## building shadows: faded by modulate, re-recorded only when they lengthen
+var _lamp_layer: Node2D           ## pools of lamp light: faded by modulate
+var _shade_sig := []               ## what the shadow and lamp layers were last drawn from
 var _edges_layer: Node2D          ## neon territory borders, over everything
 var _ground_dirty := true          ## streets only change with mood, zoom or a new grid
 var _screen_layer: Control         ## markers, toast, cursor badge: screen space, cheap
@@ -216,28 +225,34 @@ func _ready() -> void:
 	for art_name in PLAZA_TREES + PLAZA_BITS + PARKS + STREET_TREES + YARD_BITS:
 		var prop_path: String = ART + art_name + ".png"
 		if ResourceLoader.exists(prop_path):
-			_tex[art_name] = _mip(prop_path)
+			_tex[art_name] = _sprite(prop_path)
 	for dir in ["dl", "ul"]:
 		var frames: Array[Texture2D] = []
 		for k in 4:
 			var walk_path := "%speople/gangster-a_walk_%s_%d.png" % [ART, dir, k]
 			if ResourceLoader.exists(walk_path):
-				frames.append(_mip(walk_path))
+				frames.append(_sprite(walk_path))
 		_walk[dir] = frames
 	for kind: String in VEHICLE_KINDS + ["tram"]:
 		for d: String in DIRS + ["along-u", "along-v"]:
 			var car_path := "%svehicles/%s/%s.png" % [ART, kind, d]
 			if ResourceLoader.exists(car_path):
-				_car_tex[kind + "/" + d] = _mip(car_path)
+				_car_tex[kind + "/" + d] = _sprite(car_path)
 	_build_glow()
+	_pack_atlas()
 	_load_ground()
 	_ground_layer = _make_layer(_draw_ground_layer)
 	# Ground textures repeat across the streets and are mipmapped, so stones
 	# don't shimmer when zoomed out.
 	_ground_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_ground_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_shadow_layer = _make_layer(_draw_shadow_layer)
+	_lamp_layer = _make_layer(_draw_lamp_layer)
+	_lamp_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_marks_layer = _make_layer(_draw_marks_layer)
 	_marks_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_band_mat = ShaderMaterial.new()
+	_band_mat.shader = preload("res://scripts/ui/city_band.gdshader")
 	_bands_holder = Control.new()
 	_bands_holder.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_bands_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -264,16 +279,16 @@ func _load_art(art_name: String) -> void:
 	if img.is_compressed():
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
-	_tex[art_name] = _mip(path)
+	_tex[art_name] = _sprite(path)
 	_img[art_name] = img
 	var dir := art_name.get_base_dir()
 	var file := art_name.get_file()
 	var sil_path := "%s%s/outline/%s.png" % [ART, dir, file]
 	if ResourceLoader.exists(sil_path):
-		_sil[art_name] = _mip(sil_path)
+		_sil[art_name] = _sprite(sil_path)
 	var lit_path := "%s%s/lights/%s.png" % [ART, dir, file]
 	if ResourceLoader.exists(lit_path):
-		_lights[art_name] = _mip(lit_path)
+		_lights[art_name] = _sprite(lit_path)
 
 
 ## A sprite with mipmaps: the art is painted large and mostly shown small, and
@@ -284,6 +299,76 @@ func _mip(path: String) -> Texture2D:
 		img.decompress()
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
+
+
+## Every sprite (buildings, outlines, lit windows, props, cars, walkers) is
+## packed into a few big atlas pages. The GPU can then draw a whole layer of
+## the city in a handful of batches: with one texture per sprite it was
+## thousands of draw calls a frame, which is what chokes integrated graphics.
+## _sprite() hands out an AtlasTexture now and _pack_atlas() fills it in.
+const ATLAS_SIZE := 8192              ## every GPU that runs OpenGL 3.3 takes 8192 textures
+const ATLAS_PAD := 16              ## clear pixels round each sprite, so mipmaps don't bleed into neighbours
+var _atlas_pending := []           ## [AtlasTexture, Image]
+
+
+func _sprite(path: String) -> Texture2D:
+	var img: Image = (load(path) as Texture2D).get_image()
+	if img.is_compressed():
+		img.decompress()
+	return _sprite_from(img)
+
+
+func _sprite_from(img: Image) -> Texture2D:
+	img.clear_mipmaps()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	var t := AtlasTexture.new()
+	t.region = Rect2(0, 0, img.get_width(), img.get_height())
+	_atlas_pending.append([t, img])
+	return t
+
+
+## Shelf-pack the pending sprites, tallest first, onto ATLAS_SIZE-wide pages.
+func _pack_atlas() -> void:
+	var todo := _atlas_pending.duplicate()
+	_atlas_pending.clear()
+	todo.sort_custom(func(a, b): return a[1].get_height() > b[1].get_height())
+	while not todo.is_empty():
+		var placed := []
+		var x := ATLAS_PAD
+		var y := ATLAS_PAD
+		var shelf := 0
+		var rest := []
+		for e in todo:
+			var img: Image = e[1]
+			var w := img.get_width()
+			var h := img.get_height()
+			if x + w + ATLAS_PAD > ATLAS_SIZE:
+				x = ATLAS_PAD
+				y += shelf + ATLAS_PAD
+				shelf = 0
+			if y + h + ATLAS_PAD > ATLAS_SIZE or w + ATLAS_PAD * 2 > ATLAS_SIZE:
+				rest.append(e)
+				continue
+			placed.append([e, Vector2i(x, y)])
+			x += w + ATLAS_PAD
+			shelf = maxi(shelf, h)
+		if placed.is_empty():
+			push_warning("Sprite too big for the atlas")
+			break
+		var used := mini(ATLAS_SIZE, (y + shelf + ATLAS_PAD + 63) / 64 * 64)
+		var page := Image.create(ATLAS_SIZE, used, false, Image.FORMAT_RGBA8)
+		for p in placed:
+			var img: Image = p[0][1]
+			page.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), p[1])
+		page.generate_mipmaps()
+		var tex := ImageTexture.create_from_image(page)
+		for p in placed:
+			var t: AtlasTexture = p[0][0]
+			t.atlas = tex
+			t.region = Rect2(Vector2(p[1]), t.region.size)
+		_atlas_pages += 1
+		todo = rest
 
 
 ## Street, pavement and yard textures, rebuilt with mipmaps so they repeat cleanly.
@@ -299,19 +384,68 @@ func _load_ground() -> void:
 		_ground_tex[mat] = ImageTexture.create_from_image(img)
 
 
+## Ground and shadows are thousands of small quads. Drawn one by one each is
+## its own GPU draw call, so they are collected here per (pass, texture) and
+## sent as one triangle list each: a dozen draw calls instead of a thousand.
+## _pass orders the lists (later passes paint over earlier ones).
+var _pass := 0
+var _batch := {}                   ## "pass|material" -> [points, colours, uvs, texture]
+
+
+func _quad_add(mat: String, tex: Texture2D, pts: PackedVector2Array, cols: PackedColorArray, uvs: PackedVector2Array) -> void:
+	var key := "%03d|%s" % [_pass, mat]
+	if not _batch.has(key):
+		_batch[key] = [PackedVector2Array(), PackedColorArray(), PackedVector2Array(), tex]
+	var b: Array = _batch[key]
+	b[0].append_array(pts)
+	b[1].append_array(cols)
+	if uvs.is_empty():
+		uvs = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	b[2].append_array(uvs)
+
+
+func _batch_flush() -> void:
+	var keys := _batch.keys()
+	keys.sort()
+	var item := _c.get_canvas_item()
+	for key in keys:
+		var b: Array = _batch[key]
+		var pts: PackedVector2Array = b[0]
+		var idx := PackedInt32Array()
+		idx.resize(pts.size() / 4 * 6)
+		var j := 0
+		for q in range(0, pts.size(), 4):
+			idx[j] = q
+			idx[j + 1] = q + 1
+			idx[j + 2] = q + 2
+			idx[j + 3] = q
+			idx[j + 4] = q + 2
+			idx[j + 5] = q + 3
+			j += 6
+		var tex: Texture2D = b[3]
+		RenderingServer.canvas_item_add_triangle_array(item, idx, pts, b[1], b[2], PackedInt32Array(), PackedFloat32Array(),
+				tex.get_rid() if tex != null else RID())
+	_batch.clear()
+	_pass = 0
+
+
+func _cols4(c: Color) -> PackedColorArray:
+	return PackedColorArray([c, c, c, c])
+
+
 ## A (u, v) rectangle painted with a ground material. across = true lays the
 ## texture turned a quarter, for streets running along u. Falls back to a flat colour.
 func _paint(u: float, v: float, w: float, h: float, mat: String, fallback: Color, across := false, tint := Color.WHITE) -> void:
 	var pts := _diamond(u, v, w, h)
 	var tex: Texture2D = _ground_tex.get(mat)
 	if tex == null:
-		_c.draw_colored_polygon(pts, fallback)
+		_quad_add("flat", null, pts, _cols4(fallback), PackedVector2Array())
 		return
 	var t: float = GROUND_TILE[mat]
 	var uvs := PackedVector2Array()
 	for c: Vector2 in [Vector2(u, v), Vector2(u + w, v), Vector2(u + w, v + h), Vector2(u, v + h)]:
 		uvs.append((Vector2(c.y, c.x) if across else c) / t)
-	_c.draw_colored_polygon(pts, tint, uvs, tex)
+	_quad_add(mat, tex, pts, _cols4(tint), uvs)
 
 
 ## One stretch of street painted with a road piece. The street runs along v
@@ -339,7 +473,7 @@ func _strip(along_v: bool, a: float, b: float, t0: float, t1: float, mat: String
 			pts.append(world(across, along) if along_v else world(along, across))
 			uvs.append(Vector2(corner[2], along / period))
 			cols.append(Color(1, 1, 1, corner[3]))
-		_c.draw_polygon(pts, cols, uvs, tex)
+		_quad_add(mat, tex, pts, cols, uvs)
 
 
 ## A whole texture laid once over a (u, v) rectangle, turned rot quarter turns.
@@ -353,7 +487,7 @@ func _quad(u: float, v: float, w: float, h: float, mat: String, rot := 0) -> voi
 		for k in rot:
 			p = Vector2(p.y, -p.x)     ## world turned back to the piece's own frame
 		uvs.append(p + Vector2(0.5, 0.5))
-	_c.draw_colored_polygon(_diamond(u, v, w, h), Color.WHITE, uvs, tex)
+	_quad_add(mat, tex, _diamond(u, v, w, h), _cols4(Color.WHITE), uvs)
 
 
 ## The streets leaving junction (ju, jv), as unit steps.
@@ -408,7 +542,7 @@ func _junction(ju: int, jv: int, mat: String) -> void:
 	var u0 := _ls[ju] - ROAD_KERB.x * wu
 	var v0 := _ls[jv] - ROAD_KERB.x * wv
 	var pts := _diamond(u0, v0, wu, wv)
-	_c.draw_colored_polygon(pts, Color.WHITE, PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), tex)
+	_quad_add(mat, tex, pts, _cols4(Color.WHITE), PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]))
 
 
 ## World layers are Node2Ds: a Control layer is culled by its own rectangle,
@@ -435,12 +569,26 @@ func _make_screen_layer(painter: Callable) -> Control:
 ## in front of it and over the ones behind it, while only the small moving
 ## layers redraw each frame. Gap i sits just before band i.
 func _ensure_bands() -> void:
+	if grid != null and _bands_for != grid and not _band_layers.is_empty():
+		_band_blocks.clear()           ## a new city on the same layers: re-sort its blocks
+		for i in _band_layers.size():
+			_band_blocks[i] = []
+		for block: Block in grid.blocks.values():
+			if _band_blocks.has(block.grid_x + block.grid_y):
+				_band_blocks[block.grid_x + block.grid_y].append(block)
+		_band_sig.clear()
+		_bands_for = grid
 	if grid == null or not _band_layers.is_empty():
 		return
+	_bands_for = grid
 	var bands := grid.width + grid.height - 1
 	for i in bands:
 		_gap_layers.append(_make_layer(_draw_gap.bind(i), _bands_holder))
 		_band_layers.append(_make_layer(_draw_band.bind(i), _bands_holder))
+		_band_layers[i].material = _band_mat
+		_band_blocks[i] = []
+	for block: Block in grid.blocks.values():
+		_band_blocks[block.grid_x + block.grid_y].append(block)
 	_gap_layers.append(_make_layer(_draw_gap.bind(bands), _bands_holder))
 	_apply_camera()
 
@@ -456,29 +604,74 @@ func _gap_of(at: Vector2) -> int:
 
 
 func _world_layers() -> Array[Node2D]:
-	var out: Array[Node2D] = [_ground_layer, _marks_layer]
+	var out: Array[Node2D] = [_ground_layer, _shadow_layer, _lamp_layer, _marks_layer]
 	out.append_array(_band_layers)
 	out.append_array(_gap_layers)
 	out.append(_edges_layer)
 	return out
 
 
-## Redraw every layer (camera, selection, mood or data changed).
+## Something changed (camera, selection, hover, mood or data): redraw what it
+## touched. Each layer remembers what it was drawn from, so a hover only
+## re-records the one or two diagonals of buildings whose outlines changed,
+## and a mood fade re-records nothing (the light is applied on the GPU).
 func redraw_all() -> void:
 	queue_redraw()
 	if _ground_layer != null:
-		if _ground_dirty or absf(zoom - _drawn_zoom) > 0.0001:
+		if _ground_dirty:
 			_ground_dirty = false
 			_ground_layer.queue_redraw()
 		_drawn_zoom = zoom
+		_band_mat.set_shader_parameter("ambient", mood["ambient"])
+		_band_mat.set_shader_parameter("lights", mood["lights"])
+		_update_shade()
 		_marks_layer.queue_redraw()
 		_ensure_bands()
-		for layer in _band_layers:
-			layer.queue_redraw()
+		for i in _band_layers.size():
+			var sig := _band_signature(i)
+			if _band_sig.get(i) != sig:
+				_band_sig[i] = sig
+				_band_layers[i].queue_redraw()
 		for layer in _gap_layers:
 			layer.queue_redraw()
 		_edges_layer.queue_redraw()
 		_apply_camera()
+
+
+## Everything a band's drawing depends on, hashed.
+func _band_signature(i: int) -> int:
+	var parts := [mood["lights"] > 0.01, target_mode]
+	var outlined := false
+	for block: Block in _band_blocks.get(i, []):
+		var id := block.block_id
+		var hl := [selected_ids.has(id), hot_slot if id == hot_block_id else -9,
+				focus_slot if id == focus_block_id else -9, valid_slots.get(id, []),
+				inspect_slot if inspect_block == block else -9]
+		if hl != [false, -9, -9, [], -9]:
+			outlined = true
+		parts.append(hl)
+		for b: Business in block.businesses:
+			parts.append(b.status)
+			parts.append(_art_for(b))
+	if outlined:
+		parts.append(snappedf(log(zoom), 0.3))   ## outline thickness is drawn for the zoom
+	return hash(parts)
+
+
+## Shadows and lamp pools fade with the mood through their layers' modulate;
+## the shadows are only re-recorded when they lengthen or shorten noticeably.
+func _update_shade() -> void:
+	var alpha: float = mood["shadow_alpha"]
+	var lamps: float = mood["lamps"]
+	_shadow_layer.visible = alpha > 0.005
+	_shadow_layer.modulate = Color(1, 1, 1, alpha / 0.3)
+	_lamp_layer.visible = lamps > 0.005
+	_lamp_layer.modulate = Color(1, 1, 1, lamps)
+	var sig := [snappedf(mood["shadow_len"], 0.1), grid, _band_sig.hash()]
+	if sig != _shade_sig:
+		_shade_sig = sig
+		_shadow_layer.queue_redraw()
+		_lamp_layer.queue_redraw()
 
 
 ## Only the screen-space bits changed (cursor badge, toast).
@@ -515,20 +708,17 @@ func _build_glow() -> void:
 	g.set_color(0, Color(1, 1, 1, 1))
 	g.set_color(1, Color(1, 1, 1, 0))
 	g.add_point(0.35, Color(1, 1, 1, 0.45))
-	var t := GradientTexture2D.new()
-	t.gradient = g
-	t.fill = GradientTexture2D.FILL_RADIAL
-	t.fill_from = Vector2(0.5, 0.5)
-	t.fill_to = Vector2(1.0, 0.5)
-	t.width = 128
-	t.height = 128
-	_glow = t
+	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var d := Vector2(x + 0.5 - 64.0, y + 0.5 - 64.0).length() / 64.0
+			img.set_pixel(x, y, g.sample(minf(d, 1.0)))
+	_glow = _sprite_from(img)
 
 
 func _build_weather() -> void:
 	_weather = ColorRect.new()
-	_weather.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_weather.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_weather.mouse_filter = Control.MOUSE_FILTER_IGNORE   ## sized to the map's free area in _update_weather
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://scripts/ui/city_weather.gdshader")
 	if ResourceLoader.exists("res://assets/art/fx/cloud-noise.png"):
@@ -902,7 +1092,11 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
+var last_process_ms := 0.0          ## how long the last _process took (frame reports)
+
+
 func _process(delta: float) -> void:
+	var started := Time.get_ticks_usec()
 	_step_perf(delta)
 	_step_zoom(delta)
 	if traffic and grid != null:
@@ -942,6 +1136,7 @@ func _process(delta: float) -> void:
 	if d != Vector2.ZERO:
 		pan += d * 900.0 * delta
 		_camera_moved()
+	last_process_ms = (Time.get_ticks_usec() - started) / 1000.0
 
 
 # ---------------------------------------------------------------- drawing
@@ -952,7 +1147,9 @@ func _process(delta: float) -> void:
 ## _upper_layer the buildings and everything over them. Cars only ever sit on
 ## streets, so the buildings that overlap them are always the ones in front.
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), mood["sky"])
+	# The sky is the window's clear colour: free, where a full-screen rectangle
+	# under the city cost a screen's worth of fill every frame.
+	RenderingServer.set_default_clear_color(mood["sky"])
 
 
 func _draw_ground_layer() -> void:
@@ -968,10 +1165,20 @@ func _draw_marks_layer() -> void:
 	_c = _marks_layer
 	if grid == null:
 		return
-	_draw_shadows()
-	_draw_lamps()
 	_draw_territory_wash()
 	_draw_block_highlights()
+
+
+func _draw_shadow_layer() -> void:
+	_c = _shadow_layer
+	if grid != null:
+		_draw_shadows()
+
+
+func _draw_lamp_layer() -> void:
+	_c = _lamp_layer
+	if grid != null:
+		_draw_lamps()
 
 
 ## Put every car and walker in its gap and redraw the gaps that changed.
@@ -1010,6 +1217,7 @@ func _draw_band(i: int) -> void:
 	_c = _band_layers[i]
 	if grid == null:
 		return
+	_in_band = true
 	for prop in _props():
 		if prop.get("gap", -1) == i:
 			_draw_prop(prop)
@@ -1033,6 +1241,7 @@ func _draw_band(i: int) -> void:
 		for prop in _props():
 			if prop.get("gap", -1) > i:
 				_draw_prop(prop)
+	_in_band = false
 
 
 func _draw_edges_layer() -> void:
@@ -1070,11 +1279,19 @@ func _draw_ground() -> void:
 	var n := _span()
 	var count := maxi(grid.width, grid.height)
 	var span := ROAD_KERB.y - ROAD_KERB.x
-	_paint(0, 0, n, n, "flags", COBBLE)
+	# Flags under the junctions only, where a piece's rounded corners leave gaps;
+	# everything else is covered by pavements and streets, and painting the
+	# whole map underneath as well cost a full screen of extra fill.
+	_pass = 0
+	for ju in range(count + 1):
+		for jv in range(count + 1):
+			_paint(_ls[ju] - 0.1, _ls[jv] - 0.1, _lw[ju] + 0.2, _lw[jv] + 0.2, "flags", COBBLE)
 	# Pavements round every block, then the yard in the middle.
 	for block: Block in grid.blocks.values():
 		var o := _origin(block)
+		_pass = 1
 		_paint(o.x - WALK - 0.06, o.y - WALK - 0.06, 3 + (WALK + 0.06) * 2, 3 + (WALK + 0.06) * 2, "slabs", KERB)
+		_pass = 2
 		var yard_mat := "grass" if _green_yard(block) else ("yard" if (block.grid_x + block.grid_y) % 2 == 0 else "cinder")
 		_quad(o.x + 1, o.y + 1, 1, 1, yard_mat, (block.grid_x * 3 + block.grid_y) % 4)
 	# Streets between junctions: the road piece (kerbs, centre line) fitted to the
@@ -1091,19 +1308,26 @@ func _draw_ground() -> void:
 				var axis := 1 if along_v else 0
 				if not street_open(axis, k, seg):
 					# paved over: a brick square edged with flags
+					_pass = 3
 					_strip(along_v, a - 0.04, a + w + 0.04, t0 - WALK, t1 + WALK, "flags", 0.0, (w + 0.08) / 0.8, 0.8)
+					_pass = 4
 					_strip(along_v, a + 0.1, a + w - 0.1, t0 - WALK + 0.1, t1 + WALK - 0.1, "plaza", 0.0, (w - 0.2) / 0.7, 0.7)
 					continue
+				_pass = 5
 				_strip(along_v, x0, x0 + piece, t0, t1, "road", 0.0, 1.0, piece)
 				if not is_avenue(k):
+					_pass = 6
 					_strip(along_v, a + 0.03, a + w - 0.03, t0, t1, "setts", 0.0, 1.0, w, 0.03)
 	# Junctions: zebra crossings where an avenue meets a busy junction, plain ones elsewhere.
 	for ju in range(count + 1):
 		for jv in range(count + 1):
 			var arms := _arms(ju, jv)
+			_pass = 7
 			if arms == 0:
 				_paint(_ls[ju] - 0.04, _ls[jv] - 0.04, _lw[ju] + 0.08, _lw[jv] + 0.08, "flags", COBBLE)
+				_pass = 8
 				_paint(_ls[ju] + 0.1, _ls[jv] + 0.1, _lw[ju] - 0.2, _lw[jv] - 0.2, "plaza", COBBLE)
+				_pass = 9
 				var g := minf(_lw[ju], _lw[jv]) * 0.78
 				_quad(_street_mid(ju) - g * 0.5, _street_mid(jv) - g * 0.5, g, g, "grass", (ju + jv) % 4)
 				continue
@@ -1118,6 +1342,7 @@ func _draw_ground() -> void:
 				var x0 := _ls[line] - ROAD_KERB.x * piece
 				_strip(along_v, x0, x0 + piece, _ls[cross], _ls[cross] + _lw[cross], "road", 0.0, 1.0, piece)
 				if not is_avenue(line):
+					_pass = 8
 					_strip(along_v, _ls[line] + 0.03, _ls[line] + _lw[line] - 0.03, _ls[cross], _ls[cross] + _lw[cross], "setts", 0.0, 1.0, _lw[line], 0.03)
 			elif avenue and arms == 4:
 				_junction(ju, jv, "junction")
@@ -1132,6 +1357,7 @@ func _draw_ground() -> void:
 			else:
 				_junction(ju, jv, "junction-plain")
 	# Tram tracks down the middle of the avenues, through their junctions.
+	_pass = 10
 	var gauge := TRAM_TRACKS.y - TRAM_TRACKS.x
 	var tw := TRACK_OFFSET * 2.0 / gauge
 	for k in range(count + 1):
@@ -1151,6 +1377,7 @@ func _draw_ground() -> void:
 				var t0 := 0.0 if first == 0 else _street_mid(first)
 				var t1 := n if seg == count else _street_mid(seg)
 				_strip(along_v, tx0, tx0 + tw, t0, t1, "tram", 0.0, 1.0, tw, 0.08)
+	_batch_flush()
 
 
 ## About a third of the inner yards are planted; the rest are bare (racket sites).
@@ -1781,10 +2008,15 @@ func _draw_building(block: Block, i: int) -> void:
 	if outline.a > 0.0:
 		var o := 2.5 / zoom
 		for off in [Vector2(-o, 0), Vector2(o, 0), Vector2(0, -o), Vector2(0, o), Vector2(-o, -o), Vector2(o, o), Vector2(-o, o), Vector2(o, -o)]:
-			_blit(_sil[art], Rect2(r.position + off, r.size), flip, outline)
+			_blit(_sil[art], Rect2(r.position + off, r.size), flip, _unlit(outline))
 	_blit(_tex[art], r, flip, tint * _amb(Color.WHITE))
 	if mood["lights"] > 0.01 and _lights.has(art) and _lit(block, i):
-		_blit(_lights[art], r, flip, Color(1, 1, 1, mood["lights"]))
+		_blit(_lights[art], r, flip, Color(5, 1, 1, 1))   ## lit windows: _band_mat fades them with the mood
+
+
+## A colour that _band_mat draws as it is, without the mood's light.
+func _unlit(c: Color) -> Color:
+	return Color(c.r + 2.0, c.g, c.b, c.a) if _in_band else c
 
 
 ## Some buildings stay dark at night, so the lit city doesn't look uniform.
@@ -1794,6 +2026,8 @@ func _lit(block: Block, slot: int) -> bool:
 
 ## Colour c as seen in the current mood's light.
 func _amb(c: Color) -> Color:
+	if _in_band:
+		return c                       ## _band_mat applies the light
 	var a: Color = mood["ambient"]
 	return Color(c.r * a.r, c.g * a.g, c.b * a.b, c.a)
 
@@ -1801,10 +2035,8 @@ func _amb(c: Color) -> Color:
 ## Each building casts a soft shadow away from the light (upper left of the
 ## screen), so down the +u street axis. Longer at dusk, none at night.
 func _draw_shadows() -> void:
-	var alpha: float = mood["shadow_alpha"]
-	if alpha < 0.01:
-		return
-	var reach: float = mood["shadow_len"]
+	var alpha := 0.3                       ## the layer's modulate scales this to the mood's darkness
+	var reach := snappedf(mood["shadow_len"], 0.1)
 	var inset := (1.0 - BUILDING_SCALE) * 0.5
 	for block: Block in grid.blocks.values():
 		for i in range(mini(RING.size(), block.businesses.size())):
@@ -1818,16 +2050,17 @@ func _draw_shadows() -> void:
 			var lot := _lot_units(block, i)
 			var l := reach * tall
 			var w := 1.0 - inset * 2.0
-			_c.draw_colored_polygon(_diamond(lot.x + inset, lot.y + inset, w + l * 1.15, w + 0.06), Color(0, 0, 0.04, alpha * 0.45))
-			_c.draw_colored_polygon(_diamond(lot.x + inset, lot.y + inset, w + l, w), Color(0, 0, 0.04, alpha * 0.55))
+			# one quad, fading towards its far end (cheaper than two stacked ones)
+			var near := Color(0, 0, 0.04, alpha * 0.95)
+			var far := Color(0, 0, 0.04, alpha * 0.4)
+			_quad_add("shadow", null, _diamond(lot.x + inset, lot.y + inset, w + l * 1.1, w + 0.03),
+					PackedColorArray([near, far, far, near]), PackedVector2Array())
+	_batch_flush()
 
 
 ## Warm pools of street-lamp light at the corners of every block.
 func _draw_lamps() -> void:
-	var k: float = mood["lamps"]
-	if k < 0.01:
-		return
-	var col := Color(1.0, 0.8, 0.5, 0.34 * k)
+	var col := Color(1.0, 0.8, 0.5, 0.34)   ## the layer's modulate fades it with the mood
 	var r := Vector2(UNIT_W * 0.75, UNIT_H * 0.75)
 	for block: Block in grid.blocks.values():
 		var o := _origin(block)
@@ -1839,8 +2072,14 @@ func _draw_lamps() -> void:
 func _update_weather() -> void:
 	if _weather == null:
 		return
+	# Only over the part of the map the HUD leaves visible: the shader runs for
+	# every pixel it covers, so there is no point running it under the panels.
+	var free := Rect2(0, hud_top, maxf(1.0, size.x - hud_right), maxf(1.0, size.y - hud_top - hud_bottom))
+	_weather.position = free.position
+	_weather.size = free.size
 	var m := _weather.material as ShaderMaterial
-	m.set_shader_parameter("view_size", size)
+	m.set_shader_parameter("origin", free.position)
+	m.set_shader_parameter("view_size", free.size)
 	m.set_shader_parameter("pan", pan)
 	m.set_shader_parameter("zoom", zoom)
 	for key in ["clouds", "cloud_dark", "fog", "rain", "storm", "vignette"]:
@@ -1849,6 +2088,14 @@ func _update_weather() -> void:
 
 
 func _blit(tex: Texture2D, r: Rect2, flip: bool, modulate_color: Color) -> void:
+	if tex is AtlasTexture:
+		# Drawn straight from the atlas page; a mirrored sprite just reads its
+		# region backwards, so no draw transform breaks the GPU's batch.
+		var src: Rect2 = tex.region
+		if flip:
+			src.size.x = -src.size.x       ## Godot reads a negative-width region mirrored, from the same start
+		_c.draw_texture_rect_region(tex.atlas, r, src, modulate_color)
+		return
 	if not flip:
 		_c.draw_texture_rect(tex, r, false, modulate_color)
 		return
@@ -1867,7 +2114,7 @@ func _draw_rubble(lot: Vector2) -> void:
 	for k in 6:
 		var off := Vector2(((k * 37) % 50) - 25, ((k * 23) % 24) - 12)
 		_c.draw_rect(Rect2(c + off, Vector2(10 + (k % 3) * 4, 5)), _amb(Color(0.33, 0.24, 0.20)))
-	_c.draw_circle(c + Vector2(4, -6), 7.0, Color(0.9, 0.35, 0.1, 0.55))
+	_c.draw_circle(c + Vector2(4, -6), 7.0, _unlit(Color(0.9, 0.35, 0.1, 0.55)))
 
 
 ## The neon border: a glowing line on each side of a block where its owner's

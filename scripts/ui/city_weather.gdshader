@@ -3,6 +3,7 @@ shader_type canvas_item;
 // the map, haze/fog, rain, lightning and a vignette. Ground grading and window
 // lights are drawn by IsoCityView itself; this only adds what floats above.
 
+uniform vec2 origin = vec2(0.0);    // screen position of this rectangle's top left
 uniform vec2 view_size = vec2(1280.0, 720.0);
 uniform vec2 pan = vec2(0.0);       // screen position of the world origin
 uniform float zoom = 1.0;
@@ -66,7 +67,7 @@ float rain_layer(vec2 s, float scale, float speed, float t) {
 }
 
 void fragment() {
-	vec2 s = UV * view_size;
+	vec2 s = origin + UV * view_size;
 	vec2 w = (s - pan) / zoom;              // world pixels
 	vec2 g = vec2(w.x, w.y * 2.0);          // flattened to the ground plane, so clouds are round on the ground
 	vec4 col = vec4(0.0);
