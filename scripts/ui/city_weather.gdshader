@@ -15,6 +15,9 @@ uniform vec4 fog_color : source_color = vec4(0.8, 0.82, 0.86, 1.0);
 uniform float rain = 0.0;
 uniform float storm = 0.0;
 uniform float vignette = 0.0;
+// When the city lies on a planner page (> 0): its size in lots. Clouds, fog
+// and rain then stay over the city and leave the paper round it clean.
+uniform float city_span = 0.0;
 
 // Sin-free hash (stable on every GPU; the sin() kind goes blocky on some).
 float hash(vec2 p) {
@@ -71,6 +74,14 @@ void fragment() {
 	vec2 w = (s - pan) / zoom;              // world pixels
 	vec2 g = vec2(w.x, w.y * 2.0);          // flattened to the ground plane, so clouds are round on the ground
 	vec4 col = vec4(0.0);
+	float inside = 1.0;
+	if (city_span > 0.0) {
+		float a = w.y / 32.0;           // u + v (lot diamonds are 128 x 64 px)
+		float b = w.x / 64.0;           // u - v
+		vec2 uv = vec2(a + b, a - b) * 0.5;
+		vec2 edge = min(uv, vec2(city_span) - uv);
+		inside = smoothstep(-0.2, 0.6, min(edge.x, edge.y));
+	}
 
 	if (clouds > 0.0) {
 		vec2 q = (g - wind * TIME) / 1300.0;
@@ -79,16 +90,16 @@ void fragment() {
 		float n = fbm(q);
 		float th = mix(0.72, 0.36, clamp(clouds, 0.0, 1.0));
 		float c = smoothstep(th - 0.08, th + 0.22, n) * cloud_dark;
-		col = over(vec4(0.02, 0.03, 0.07, c), col);
+		col = over(vec4(0.02, 0.03, 0.07, c * inside), col);
 	}
 	if (fog > 0.0) {
 		float drift = fbm(g / 1600.0 + vec2(TIME * 0.015, TIME * 0.006));
-		float f = clamp(fog * (0.55 + 0.6 * drift), 0.0, 0.92);
+		float f = clamp(fog * (0.55 + 0.6 * drift), 0.0, 0.92) * inside;
 		col = over(vec4(fog_color.rgb, f), col);
 	}
 	if (rain > 0.0) {
 		float r = rain_layer(s, 1.0, 900.0, TIME) * 0.32 + rain_layer(s + 37.0, 1.7, 650.0, TIME) * 0.22;
-		col = over(vec4(0.72, 0.78, 0.9, r * rain), col);
+		col = over(vec4(0.72, 0.78, 0.9, r * rain * inside), col);
 	}
 	if (storm > 0.0) {
 		float beat = floor(TIME * 6.0);

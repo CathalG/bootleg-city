@@ -1,14 +1,17 @@
 extends Control
-## V1 UI. The city fills the window; the HUD sits over it:
-##   top bar     - your outfit's cash, weekly income, heat, actions, territory, rivals, date
-##   bottom bar  - the action buttons (1-6), this week's orders as chips, End Week (Enter)
-##   drawer      - Block / Last week / Rivals tabs, toggled with Tab or the Details button
+## V1 UI, laid out as a 1920s office desk (all drawn in code, see HudStyle):
+##   ledger strip - your outfit's cash, weekly income, heat, actions (tallies), territory, rivals, date
+##   planner      - the city map, lying in a leather planner on the desk
+##   index cards  - the action buttons (1-6), this week's orders as slips, the End Week stamp (Enter)
+##   ledger book  - Block / Last week / Rivals tabs, toggled with Tab or the Ledger button
 ## Plan the week: drag across blocks to select them, then queue orders.
 ## Nothing resolves until End Week.
 
-const TOP_H := 56.0
-const BOTTOM_H := 64.0
+const DESK := 12.0          ## wood showing between things on the desk
+const TOP_H := 58.0         ## ledger strip
+const BOTTOM_H := 70.0      ## the row of cards along the front of the desk
 const DRAWER_W := 360.0
+const RINGS := 14.0         ## room above the planner for its binder rings
 
 var selected_block: Block = null              ## primary block (info panel, single-target orders)
 var selected_blocks: Array[Block] = []        ## everything inside the drag square
@@ -34,6 +37,8 @@ var heat_entries: Array = []        ## heat/raid news gathered while a turn reso
 var results: Array = []             ## last turn's results (copied from TurnManager + heat news)
 
 # --- HUD widgets
+var desk: ColorRect
+var planner: HudStyle.PlannerFrame
 var top_bar: PanelContainer
 var bottom_bar: PanelContainer
 var drawer: TabContainer
@@ -68,7 +73,7 @@ var summary_label: RichTextLabel
 var _summary_tween: Tween
 
 var info_label: RichTextLabel       ## drawer: Block tab
-var results_list: ItemList          ## drawer: Last week tab
+var results_list: RichTextLabel     ## drawer: Last week tab, one ruled line per entry
 var gang_status_label: RichTextLabel ## drawer: Rivals tab
 
 
@@ -78,6 +83,7 @@ func _ready() -> void:
 	EventBus.heat_event.connect(_on_heat_event)
 	theme = HudStyle.make_theme()
 
+	_build_desk()
 	_build_city()
 	_build_top_bar()
 	_build_bottom_bar()
@@ -90,13 +96,26 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- build
 
+func _build_desk() -> void:
+	desk = ColorRect.new()
+	desk.set_anchors_preset(Control.PRESET_FULL_RECT)
+	desk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/ui/desk_wood.gdshader")
+	desk.material = m
+	desk.resized.connect(func(): m.set_shader_parameter("rect_size", desk.size))
+	add_child(desk)
+	planner = HudStyle.PlannerFrame.new()
+	planner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(planner)
+
+
 func _build_city() -> void:
 	city_view = IsoCityView.new()
 	city_view.grid = GameState.grid
 	city_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	city_view.mouse_filter = Control.MOUSE_FILTER_STOP
-	city_view.hud_top = TOP_H
-	city_view.hud_bottom = BOTTOM_H
+	city_view.planner_page = true
 	city_view.gui_input.connect(_on_grid_input)
 	city_view.mouse_exited.connect(_clear_mouse_hover)
 	city_view.view_moved.connect(func():
@@ -121,7 +140,7 @@ func _stat(caption: String, value: Control, extra: Control = null) -> VBoxContai
 func _sep() -> VSeparator:
 	var s := VSeparator.new()
 	var line := StyleBoxLine.new()
-	line.color = Color(HudStyle.BRASS_DIM, 0.5)
+	line.color = Color(HudStyle.MARGIN, 0.45)
 	line.vertical = true
 	line.thickness = 1
 	s.add_theme_stylebox_override("separator", line)
@@ -131,8 +150,12 @@ func _sep() -> VSeparator:
 
 func _build_top_bar() -> void:
 	top_bar = PanelContainer.new()
-	top_bar.add_theme_stylebox_override("panel", HudStyle.panel(HudStyle.INK, 2))
+	var strip := HudStyle.paper_box(HudStyle.PAPER, true, true, 6)
+	top_bar.add_theme_stylebox_override("panel", strip)
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_left = DESK
+	top_bar.offset_right = -DESK
+	top_bar.offset_top = DESK
 	top_bar.custom_minimum_size.y = TOP_H
 	top_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(top_bar)
@@ -142,16 +165,15 @@ func _build_top_bar() -> void:
 
 	var name_label := Label.new()
 	name_label.text = GameState.get_player().display_name.to_upper()
-	name_label.add_theme_font_size_override("font_size", 18)
-	name_label.add_theme_color_override("font_color", HudStyle.BRASS)
+	name_label.add_theme_font_override("font", HudStyle.heading())
+	name_label.add_theme_font_size_override("font_size", 20)
+	name_label.add_theme_color_override("font_color", HudStyle.INK_BLUE)
 	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(name_label)
 	row.add_child(_sep())
 
-	cash_label = Label.new()
-	cash_label.add_theme_font_size_override("font_size", 20)
-	net_label = Label.new()
-	net_label.add_theme_font_size_override("font_size", 14)
+	cash_label = HudStyle.figure(20)
+	net_label = HudStyle.figure(14)
 	net_label.size_flags_vertical = Control.SIZE_SHRINK_END
 	var cash := _stat("Cash  ·  per week", cash_label, net_label)
 	cash.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -159,26 +181,26 @@ func _build_top_bar() -> void:
 	row.add_child(_sep())
 
 	heat_meter = HudStyle.HeatMeter.new()
-	heat_label = Label.new()
+	heat_label = HudStyle.figure(15)
 	var heat := _stat("Police heat", heat_meter, heat_label)
 	heat.tooltip_text = "Above %d: arrests thin your hoods. Above %d: raids. At %d: indictment, game over.\nHeat cools a little every week; bribes cool it fast." % [ActionDefs.HEAT_LOW_THRESHOLD, ActionDefs.HEAT_MID_THRESHOLD, ActionDefs.HEAT_HIGH_THRESHOLD]
 	row.add_child(heat)
 	row.add_child(_sep())
 
 	pips = HudStyle.ActionPips.new()
-	actions_label = Label.new()
+	actions_label = HudStyle.figure(15)
 	var acts := _stat("Actions this week", pips, actions_label)
 	acts.tooltip_text = "Every order costs one action. Unspent actions are lost at End Week."
 	row.add_child(acts)
 	row.add_child(_sep())
 
-	territory_label = Label.new()
+	territory_label = HudStyle.figure(15)
 	var terr := _stat("Territory", territory_label)
 	terr.tooltip_text = "Blocks you fully control, and businesses paying you or fronting for you.\nYou can only move into blocks next to ones you fully control."
 	row.add_child(terr)
 	row.add_child(_sep())
 
-	muscle_label = Label.new()
+	muscle_label = HudStyle.figure(15)
 	row.add_child(_stat("Muscle", muscle_label))
 	row.add_child(_sep())
 
@@ -194,11 +216,11 @@ func _build_top_bar() -> void:
 	var when := VBoxContainer.new()
 	when.add_theme_constant_override("separation", 0)
 	week_label = Label.new()
-	week_label.add_theme_font_size_override("font_size", 18)
-	week_label.add_theme_color_override("font_color", HudStyle.BRASS)
+	week_label.add_theme_font_override("font", HudStyle.heading())
+	week_label.add_theme_font_size_override("font_size", 19)
+	week_label.add_theme_color_override("font_color", HudStyle.INK)
 	week_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	date_label = Label.new()
-	date_label.add_theme_font_size_override("font_size", 12)
+	date_label = HudStyle.figure(12, false)
 	date_label.add_theme_color_override("font_color", HudStyle.MUTED)
 	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	when.add_child(week_label)
@@ -206,7 +228,7 @@ func _build_top_bar() -> void:
 	row.add_child(when)
 	row.add_child(_sep())
 
-	btn_details = _hud_button("Details  ▸", "Show or hide the details drawer (Tab)")
+	btn_details = _hud_button("Ledger", "Open or close the ledger: block, last week, rivals (Tab)")
 	btn_details.toggle_mode = true
 	btn_details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn_details.toggled.connect(_set_drawer_open)
@@ -223,7 +245,12 @@ func _hud_button(text: String, tip: String) -> Button:
 
 func _build_bottom_bar() -> void:
 	bottom_bar = PanelContainer.new()
-	bottom_bar.add_theme_stylebox_override("panel", HudStyle.panel(HudStyle.INK, 0, 2))
+	var front := StyleBoxEmpty.new()     ## the cards lie straight on the desk
+	front.content_margin_left = DESK + 2
+	front.content_margin_right = DESK + 2
+	front.content_margin_top = 8
+	front.content_margin_bottom = DESK
+	bottom_bar.add_theme_stylebox_override("panel", front)
 	bottom_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom_bar.custom_minimum_size.y = BOTTOM_H
 	bottom_bar.offset_top = -BOTTOM_H
@@ -256,7 +283,7 @@ func _build_bottom_bar() -> void:
 	var orders := VBoxContainer.new()
 	orders.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	orders.add_theme_constant_override("separation", 2)
-	orders.add_child(HudStyle.caption("This week's orders  ·  click one to cancel"))
+	orders.add_child(HudStyle.caption("This week's orders  ·  click a slip to tear it up", true))
 	var scroll := ScrollContainer.new()
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -265,22 +292,22 @@ func _build_bottom_bar() -> void:
 	orders_box.add_theme_constant_override("separation", 4)
 	scroll.add_child(orders_box)
 	orders.add_child(scroll)
-	orders_hint = Label.new()
-	orders_hint.add_theme_color_override("font_color", HudStyle.MUTED)
-	orders_hint.add_theme_font_size_override("font_size", 13)
+	orders_hint = HudStyle.figure(13, false)
+	orders_hint.add_theme_color_override("font_color", HudStyle.ON_WOOD)
 	row.add_child(orders)
 	row.add_child(_sep())
 
-	btn_end_turn = _hud_button("END WEEK  ▶", "Resolve every order, collect protection, face the police (Enter)")
-	btn_end_turn.custom_minimum_size = Vector2(170, 46)
+	btn_end_turn = _hud_button("END OF WEEK", "Stamp the week: resolve every order, collect protection, face the police (Enter)")
+	btn_end_turn.custom_minimum_size = Vector2(180, 46)
 	btn_end_turn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	btn_end_turn.add_theme_font_size_override("font_size", 18)
-	var gold := HudStyle._button_box(Color(0.55, 0.40, 0.16), HudStyle.BRASS, 2)
-	var gold_hover := HudStyle._button_box(Color(0.68, 0.50, 0.20), Color(1, 0.85, 0.5), 2)
-	btn_end_turn.add_theme_stylebox_override("normal", gold)
-	btn_end_turn.add_theme_stylebox_override("hover", gold_hover)
-	btn_end_turn.add_theme_stylebox_override("pressed", gold)
-	btn_end_turn.add_theme_color_override("font_color", Color(1, 0.96, 0.85))
+	btn_end_turn.add_theme_font_override("font", HudStyle.heading())
+	btn_end_turn.add_theme_font_size_override("font_size", 19)
+	btn_end_turn.add_theme_stylebox_override("normal", HudStyle.stamp_box(HudStyle.INK_RED))
+	btn_end_turn.add_theme_stylebox_override("hover", HudStyle.stamp_box(HudStyle.INK_RED.lightened(0.1), true))
+	btn_end_turn.add_theme_stylebox_override("pressed", HudStyle.stamp_box(HudStyle.INK_RED.darkened(0.3), true))
+	btn_end_turn.add_theme_color_override("font_color", HudStyle.INK_RED)
+	btn_end_turn.add_theme_color_override("font_hover_color", HudStyle.INK_RED.darkened(0.2))
+	btn_end_turn.add_theme_color_override("font_pressed_color", HudStyle.INK_RED.darkened(0.4))
 	btn_end_turn.pressed.connect(_on_end_turn_pressed)
 	row.add_child(btn_end_turn)
 
@@ -290,8 +317,9 @@ func _build_drawer() -> void:
 	drawer.anchor_left = 1.0
 	drawer.anchor_right = 1.0
 	drawer.anchor_bottom = 1.0
-	drawer.offset_left = -DRAWER_W
-	drawer.offset_top = TOP_H
+	drawer.offset_left = -DRAWER_W - DESK
+	drawer.offset_right = -DESK
+	drawer.offset_top = DESK + TOP_H + DESK
 	drawer.offset_bottom = -BOTTOM_H
 	drawer.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(drawer)
@@ -299,15 +327,23 @@ func _build_drawer() -> void:
 	info_label = _drawer_text("Block")
 	var results_page := VBoxContainer.new()
 	results_page.name = "Last week"
-	results_list = ItemList.new()
+	results_list = RichTextLabel.new()
+	results_list.bbcode_enabled = true
 	results_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	results_list.auto_height = false
-	results_list.gui_input.connect(func(e): _on_list_hover(results_list, e))
-	results_list.mouse_exited.connect(_clear_hover)
+	results_list.add_theme_font_override("normal_font", HudStyle.typewriter())
+	results_list.add_theme_font_size_override("normal_font_size", 14)
+	results_list.add_theme_constant_override("line_separation", 6)
+	results_list.meta_underlined = false
+	results_list.meta_hover_started.connect(func(meta):
+		hover_block_id = str(meta)
+		hover_slot_idx = -1
+		_refresh_grid_colors())
+	results_list.meta_hover_ended.connect(func(_meta): _clear_hover())
 	var results_tip := Label.new()
 	results_tip.text = "Hover an entry to see where it happened."
 	results_tip.add_theme_color_override("font_color", HudStyle.MUTED)
-	results_tip.add_theme_font_size_override("font_size", 12)
+	results_tip.add_theme_font_size_override("font_size", 13)
+	results_tip.custom_minimum_size.y = HudStyle.RULE_GAP
 	results_page.add_child(results_tip)
 	results_page.add_child(results_list)
 	drawer.add_child(results_page)
@@ -335,19 +371,14 @@ func _build_overlays() -> void:
 	status_label = Label.new()
 	status_label.anchor_top = 1.0
 	status_label.anchor_bottom = 1.0
-	status_label.offset_left = 12
-	status_label.offset_top = -BOTTOM_H - 30
-	status_label.offset_bottom = -BOTTOM_H - 6
+	status_label.offset_left = DESK + 24
+	status_label.offset_top = -BOTTOM_H - 40
+	status_label.offset_bottom = -BOTTOM_H - 16
+	status_label.add_theme_font_override("font", HudStyle.typewriter())
 	status_label.add_theme_font_size_override("font_size", 14)
-	status_label.add_theme_color_override("font_shadow_color", Color.BLACK)
-	status_label.add_theme_constant_override("shadow_offset_x", 1)
-	status_label.add_theme_constant_override("shadow_offset_y", 1)
-	var bg := HudStyle.panel(Color(0, 0, 0, 0.55))
+	var bg := HudStyle.card_box(HudStyle.PAPER_LIGHT, HudStyle.MUTED, 1, 3)
 	bg.content_margin_top = 3
 	bg.content_margin_bottom = 3
-	bg.content_margin_left = 8
-	bg.content_margin_right = 8
-	bg.set_corner_radius_all(3)
 	status_label.add_theme_stylebox_override("normal", bg)
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(status_label)
@@ -355,29 +386,29 @@ func _build_overlays() -> void:
 	notice_label = Label.new()
 	notice_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	notice_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	notice_label.offset_top = -BOTTOM_H - 70
-	notice_label.offset_bottom = -BOTTOM_H - 40
+	notice_label.offset_top = -BOTTOM_H - 84
+	notice_label.offset_bottom = -BOTTOM_H - 50
 	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	notice_label.add_theme_font_size_override("font_size", 16)
-	notice_label.add_theme_color_override("font_color", Color(1, 0.9, 0.7))
-	var nbg := HudStyle.panel(Color(0, 0, 0, 0.75))
-	nbg.set_corner_radius_all(4)
-	nbg.content_margin_top = 4
-	nbg.content_margin_bottom = 4
+	notice_label.add_theme_font_override("font", HudStyle.typewriter(true))
+	notice_label.add_theme_font_size_override("font_size", 15)
+	var nbg := HudStyle.card_box(Color(0.99, 0.93, 0.55), HudStyle.MANILA_DARK, 1, 5)
+	nbg.content_margin_top = 6
+	nbg.content_margin_bottom = 6
 	notice_label.add_theme_stylebox_override("normal", nbg)
 	notice_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	notice_label.modulate.a = 0.0
 	add_child(notice_label)
 
 	summary_panel = PanelContainer.new()
-	var sbg := HudStyle._button_box(Color(0.07, 0.065, 0.06, 0.95), HudStyle.BRASS, 2)
-	sbg.set_content_margin_all(14)
-	sbg.shadow_color = Color(0, 0, 0, 0.5)
-	sbg.shadow_size = 8
+	## A telegram from the bookkeeper.
+	var sbg := HudStyle.card_box(Color(0.96, 0.92, 0.78), HudStyle.MANILA_DARK, 1, 10)
+	sbg.border_width_top = 6
+	sbg.border_color = HudStyle.INK_BLUE
+	sbg.set_content_margin_all(16)
 	summary_panel.add_theme_stylebox_override("panel", sbg)
 	summary_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	summary_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	summary_panel.offset_top = TOP_H + 16
+	summary_panel.offset_top = DESK + TOP_H + RINGS + 30
 	summary_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	summary_panel.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed:
@@ -387,6 +418,8 @@ func _build_overlays() -> void:
 	summary_label.fit_content = true
 	summary_label.scroll_active = false
 	summary_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	summary_label.add_theme_font_override("normal_font", HudStyle.typewriter())
+	summary_label.add_theme_font_override("bold_font", HudStyle.typewriter(true))
 	summary_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	summary_panel.add_child(summary_label)
 	summary_panel.visible = false
@@ -396,8 +429,19 @@ func _build_overlays() -> void:
 func _set_drawer_open(open: bool) -> void:
 	drawer.visible = open
 	btn_details.set_pressed_no_signal(open)
-	btn_details.text = "Details  ◂" if open else "Details  ▸"
-	city_view.hud_right = DRAWER_W if open else 0.0
+	## The planner takes the desk between the ledger strip, the cards and
+	## (when open) the ledger book; the city sits inside its leather border.
+	var right := DESK + (DRAWER_W + DESK if open else 0.0)
+	planner.offset_left = DESK
+	planner.offset_top = DESK + TOP_H + DESK + RINGS
+	planner.offset_right = -right
+	planner.offset_bottom = -BOTTOM_H
+	var b := HudStyle.PlannerFrame.BORDER
+	city_view.offset_left = planner.offset_left + b
+	city_view.offset_top = planner.offset_top + b
+	city_view.offset_right = planner.offset_right - b
+	city_view.offset_bottom = planner.offset_bottom - b
+	planner.queue_redraw()
 	city_view.redraw_all()
 
 
@@ -458,7 +502,7 @@ func _refresh_top_bar() -> void:
 		dot.custom_minimum_size = Vector2(10, 10)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var l := Label.new()
+		var l := HudStyle.figure(15)
 		var their := _held_counts(gang_id)
 		l.text = "%d" % their["businesses"]
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -517,7 +561,7 @@ func _refresh_grid_colors() -> void:
 
 func _refresh_info_panel() -> void:
 	if selected_block == null:
-		info_label.text = "[b]No block selected.[/b]\n\n[color=#9e968a]Click a block, or drag across several. Ctrl adds to the selection, right-drag removes.\n\nWheel zooms, middle-drag or WASD pans, Home fits the city, M changes the mood, Tab hides this drawer.[/color]"
+		info_label.text = "[b]No block selected.[/b]\n\n[color=#6b5a44]Click a block, or drag across several. Ctrl adds to the selection, right-drag removes.\n\nWheel zooms, middle-drag or WASD pans, Home fits the city, M changes the mood, Tab hides this drawer.[/color]"
 		return
 
 	var me := GameState.player_gang_id
@@ -526,9 +570,9 @@ func _refresh_info_panel() -> void:
 	if population != null and population.has_method("district_of"):
 		var hood: String = population.district_of(selected_block.block_id)
 		if hood != "":
-			text += "[color=#9e968a]%s[/color]\n" % PopulationDefs.district_name(hood)
+			text += "[color=#6b5a44]%s[/color]\n" % PopulationDefs.district_name(hood)
 	if selected_blocks.size() > 1:
-		text += "[color=#9e968a]+%d more blocks selected[/color]\n" % (selected_blocks.size() - 1)
+		text += "[color=#6b5a44]+%d more blocks selected[/color]\n" % (selected_blocks.size() - 1)
 	text += "\n"
 	var held := 0
 	for b in selected_block.businesses:
@@ -536,24 +580,24 @@ func _refresh_info_panel() -> void:
 			held += 1
 	text += "You hold [b]%d of %d[/b]" % [held, selected_block.businesses.size()]
 	if TerritorySystem.is_fully_controlled(selected_block, me):
-		text += "  ·  [color=#80d980]fully controlled[/color]\n"
+		text += "  ·  [color=#21692a]fully controlled[/color]\n"
 	elif TerritorySystem.can_operate_in(selected_block, GameState.get_player(), GameState.grid):
-		text += "  ·  [color=#80d980]open to you[/color]\n"
+		text += "  ·  [color=#21692a]open to you[/color]\n"
 	else:
-		text += "  ·  [color=#f07366]locked[/color]\n[color=#9e968a]Take a neighbouring block completely to move in here.[/color]\n"
+		text += "  ·  [color=#ad2a1f]locked[/color]\n[color=#6b5a44]Take a neighbouring block completely to move in here.[/color]\n"
 	text += "Hostility to you: %d%%\n" % int(round(TerritorySystem.hostility_for(selected_block, GameState.get_player(), GameState.grid) * 100.0))
 	for i in range(selected_block.businesses.size()):
 		var b: Business = selected_block.businesses[i]
-		var col := "#%s" % IsoCityView.gang_color(b.owner_gang_id).to_html(false)
+		var col := "#%s" % IsoCityView.gang_color(b.owner_gang_id).darkened(0.4).to_html(false)
 		var state := ""
 		match b.status:
-			Business.Status.NEUTRAL: state = "[color=#9e968a]independent[/color]"
+			Business.Status.NEUTRAL: state = "[color=#6b5a44]independent[/color]"
 			Business.Status.PAYING: state = "[color=%s]pays %s[/color]" % [col, _gang_short(b.owner_gang_id)]
 			Business.Status.FRONT: state = "[color=%s]front, %s[/color] · garrison %d" % [col, _gang_short(b.owner_gang_id), b.garrison_strength]
-			Business.Status.RESISTING: state = "[color=#f90]holding out[/color] · resist %d%%" % int(round(b.resistance * 100.0))
-			Business.Status.DESTROYED: state = "[color=#e55]destroyed[/color]"
-		text += "\n[b]%s[/b]  %s\n[color=#9e968a]   earns %s, pays %s[/color]" % [BusinessDefs.display_name(b.econ_type), state, HudStyle.money(b.gross_income), HudStyle.money(b.base_protection_revenue)]
-	text += "\n\n[color=#9e968a]Centre: empty (racket site)[/color]"
+			Business.Status.RESISTING: state = "[color=#b8601a]holding out[/color] · resist %d%%" % int(round(b.resistance * 100.0))
+			Business.Status.DESTROYED: state = "[color=#ad2a1f]destroyed[/color]"
+		text += "\n[b]%s[/b]  %s\n[color=#6b5a44]   earns %s, pays %s[/color]" % [BusinessDefs.display_name(b.econ_type), state, HudStyle.money(b.gross_income), HudStyle.money(b.base_protection_revenue)]
+	text += "\n\n[color=#6b5a44]Centre: empty (racket site)[/color]"
 	info_label.text = text
 
 
@@ -570,11 +614,11 @@ func _refresh_gang_status() -> void:
 		var g: GangData = GameState.get_gang(gang_id)
 		var flow := TurnManager.income_breakdown(gang_id)
 		var held := _held_counts(gang_id)
-		var col := "#%s" % IsoCityView.gang_color(gang_id).to_html(false)
+		var col := "#%s" % IsoCityView.gang_color(gang_id).darkened(0.4).to_html(false)
 		var dead: bool = g.is_eliminated and not g.is_player
-		text += "[color=%s][b]%s[/b][/color]%s\n" % [col, g.display_name, "  [color=#9e968a](wiped out)[/color]" if dead else ""]
+		text += "[color=%s][b]%s[/b][/color]%s\n" % [col, g.display_name, "  [color=#6b5a44](wiped out)[/color]" if dead else ""]
 		text += "Cash %s  (%s a week)\n" % [HudStyle.money(g.cash), HudStyle.signed_money(flow["net"])]
-		text += "[color=#9e968a]%d businesses  ·  %d blocks  ·  muscle %d  ·  heat %d[/color]\n\n" % [held["businesses"], held["blocks"], g.total_strength, int(round(g.heat))]
+		text += "[color=#6b5a44]%d businesses  ·  %d blocks  ·  muscle %d  ·  heat %d[/color]\n\n" % [held["businesses"], held["blocks"], g.total_strength, int(round(g.heat))]
 	gang_status_label.text = text
 
 
@@ -622,19 +666,19 @@ func _refresh_orders_list() -> void:
 
 
 func _refresh_results_list() -> void:
-	results_list.clear()
 	if results.is_empty():
-		results_list.add_item("Nothing yet: end your first week.")
-		results_list.set_item_metadata(0, {"block": "", "slot": -1})
-		results_list.set_item_custom_fg_color(0, HudStyle.MUTED)
+		results_list.text = "[color=#6b5a44]Nothing yet: end your first week.[/color]"
 		return
+	var t := ""
 	for r in results:
-		var i := results_list.add_item(r["text"])
-		results_list.set_item_metadata(i, {"block": r["block_id"], "slot": -1})
-		var color := Color(0.65, 0.65, 0.65)
+		var color := HudStyle.MUTED
 		if r["gang_id"] == GameState.player_gang_id:
 			color = HudStyle.GOOD if r["ok"] else HudStyle.BAD
-		results_list.set_item_custom_fg_color(i, color)
+		var line := "[color=#%s]%s[/color]" % [color.to_html(false), r["text"]]
+		if r["block_id"] != "":
+			line = "[url=%s]%s[/url]" % [r["block_id"], line]
+		t += line + "\n"
+	results_list.text = t
 
 
 func _set_status(text: String) -> void:
@@ -752,7 +796,7 @@ func _card_text(block: Block, slot: int) -> String:
 	if b.owner_gang_id != "":
 		var g: GangData = GameState.get_gang(b.owner_gang_id)
 		owner_name = g.display_name if g else b.owner_gang_id
-	var col := "#%s" % IsoCityView.gang_color(b.owner_gang_id).to_html(false)
+	var col := "#%s" % IsoCityView.gang_color(b.owner_gang_id).darkened(0.4).to_html(false)
 	match b.status:
 		Business.Status.NEUTRAL:
 			t += "[b]Independent[/b]: pays nobody\n"
@@ -761,9 +805,9 @@ func _card_text(block: Block, slot: int) -> String:
 		Business.Status.FRONT:
 			t += "[b]Front[/b] for [color=%s]%s[/color]  ·  garrison %d\n" % [col, "you" if b.owner_gang_id == me else owner_name, b.garrison_strength]
 		Business.Status.RESISTING:
-			t += "[color=#f90][b]Holding out[/b][/color]  ·  resistance %d%%\n" % int(round(b.resistance * 100.0))
+			t += "[color=#b8601a][b]Holding out[/b][/color]  ·  resistance %d%%\n" % int(round(b.resistance * 100.0))
 		Business.Status.DESTROYED:
-			t += "[color=#e55][b]Destroyed[/b][/color]: empty lot, rebuilding\n"
+			t += "[color=#ad2a1f][b]Destroyed[/b][/color]: empty lot, rebuilding\n"
 	t += "\nEarns [b]$%d[/b] a turn\nProtection [b]$%d[/b] a turn\n" % [b.gross_income, b.base_protection_revenue]
 	# Citizens come from the population system (its own branch until merged), so look it up loosely.
 	var population = GameState.get("population")
@@ -1016,13 +1060,13 @@ func _show_summary(week: int, before: Dictionary) -> void:
 	var dh: float = me.heat - before["heat"]
 	var db: int = after["businesses"] - before["businesses"]
 	var dk: int = after["blocks"] - before["blocks"]
-	var t := "[center][font_size=13][color=#9e968a]WEEK %d IN REVIEW[/color][/font_size]\n" % week
-	t += "[font_size=18]Cash [b][color=%s]%s[/color][/b]     " % ["#80d980" if dc >= 0 else "#f07366", HudStyle.signed_money(dc)]
+	var t := "[center][font_size=13][color=#6b5a44]WEEK %d IN REVIEW[/color][/font_size]\n" % week
+	t += "[font_size=18]Cash [b][color=%s]%s[/color][/b]     " % ["#21692a" if dc >= 0 else "#ad2a1f", HudStyle.signed_money(dc)]
 	t += "Businesses [b]%s%d[/b]     " % ["+" if db >= 0 else "", db]
 	if dk != 0:
-		t += "Blocks [b][color=#e6bf73]%s%d[/color][/b]     " % ["+" if dk > 0 else "", dk]
-	t += "Heat [b][color=%s]%s%d[/color][/b][/font_size]\n" % ["#f07366" if dh > 0.5 else "#80d980", "+" if dh >= 0 else "", int(round(dh))]
-	t += "[font_size=13][color=#9e968a]%d orders went well, %d went badly.  Details: Last week tab.[/color][/font_size][/center]" % [wins, losses]
+		t += "Blocks [b][color=#8a6414]%s%d[/color][/b]     " % ["+" if dk > 0 else "", dk]
+	t += "Heat [b][color=%s]%s%d[/color][/b][/font_size]\n" % ["#ad2a1f" if dh > 0.5 else "#21692a", "+" if dh >= 0 else "", int(round(dh))]
+	t += "[font_size=13][color=#6b5a44]%d orders went well, %d went badly.  Details: Last week tab.[/color][/font_size][/center]" % [wins, losses]
 	summary_label.text = t
 	summary_panel.visible = true
 	summary_panel.modulate.a = 1.0

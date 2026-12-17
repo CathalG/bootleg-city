@@ -109,6 +109,9 @@ var marked_blocks := {}            ## block_id -> true (block-level order queued
 var hud_top := 0.0
 var hud_bottom := 0.0
 var hud_right := 0.0
+## Draw a fixed planner page (paper and pencilled grid) behind the city
+## instead of the mood's sky colour: the map reads as drawn in a planner.
+var planner_page := false
 var zoom := 0.5
 var pan := Vector2.ZERO            ## screen position of world origin
 var _panning := false
@@ -780,14 +783,11 @@ func _step_perf(delta: float) -> void:
 
 func _build_card() -> void:
 	_card = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.09, 0.09, 0.94)
-	style.border_color = Color(0.85, 0.7, 0.4)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(6)
+	## An index card from the file on this business.
+	var style := HudStyle.card_box(HudStyle.PAPER_LIGHT, HudStyle.MUTED, 1, 6)
+	style.border_width_top = 4
+	style.border_color = HudStyle.INK_RED
 	style.set_content_margin_all(12)
-	style.shadow_color = Color(0, 0, 0, 0.5)
-	style.shadow_size = 6
 	_card.add_theme_stylebox_override("panel", style)
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card_text = RichTextLabel.new()
@@ -1147,9 +1147,12 @@ func _process(delta: float) -> void:
 ## _upper_layer the buildings and everything over them. Cars only ever sit on
 ## streets, so the buildings that overlap them are always the ones in front.
 func _draw() -> void:
-	# The sky is the window's clear colour: free, where a full-screen rectangle
-	# under the city cost a screen's worth of fill every frame.
-	RenderingServer.set_default_clear_color(mood["sky"])
+	if planner_page:
+		HudStyle.draw_planner_page(self, Rect2(Vector2.ZERO, size))
+	else:
+		# The sky is the window's clear colour: free, where a full-screen
+		# rectangle under the city cost a screen's worth of fill every frame.
+		RenderingServer.set_default_clear_color(mood["sky"])
 
 
 func _draw_ground_layer() -> void:
@@ -2082,6 +2085,7 @@ func _update_weather() -> void:
 	m.set_shader_parameter("view_size", free.size)
 	m.set_shader_parameter("pan", pan)
 	m.set_shader_parameter("zoom", zoom)
+	m.set_shader_parameter("city_span", _span() if planner_page and grid != null else 0.0)
 	for key in ["clouds", "cloud_dark", "fog", "rain", "storm", "vignette"]:
 		m.set_shader_parameter(key, mood[key])
 	m.set_shader_parameter("fog_color", mood["fog_color"])
