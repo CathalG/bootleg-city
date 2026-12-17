@@ -15,17 +15,28 @@ Nothing here is generated until Cathal has reviewed the list.
 - Raised kerb pieces round a block (reference/new/kerbs.png): needs a tile-by-tile kerb pass
 
 ## To make
-### Workplaces for people who work off the map (from the population system)
-About 1,500 of ~3,850 working citizens have a real job but no building to go to. Each of
-these gives them a place on the map:
-- **Police station** (precinct house): policemen, desk sergeants; also the base for patrols and heat
-- **Factory / plant**: factory hands, machinists, foremen (e.g. meat-packing, steel, garment works)
-- **Docks / wharf and warehouses**: dockworkers, stevedores, teamsters; needs a waterfront edge to the map
-- **Rail depot / yard** (Pullman and freight): Pullman porters, railroad men
-- **Grand houses / mansion row**: domestic servants (maids, cooks, chauffeurs) work for wealthy households
-- Likely also: **fire station**, **hospital**, **school**, **church**, **post office**, **city hall / courthouse**
-  (lawyers, judges, clerks), **newspaper office** and **radio station** (places of interest that give influence)
-- Bigger footprints: factories, docks, rail yard and city hall may need 2x2 lots or a whole block
+### Workplaces for people who work off the map (from the population system, PR #2)
+About 1,500 of ~3,850 working citizens have a real job but no building to go to. The biggest
+groups: factory hand, laborer, garment worker, domestic servant, dockworker/longshoreman,
+teamster, policeman, fireman, Pullman porter, meatpacker, steel mill hand, laundryman,
+tailor, baker, printer. Buildings that give them a place on the map:
+- **Police precinct station**: policemen; also the base for patrols and heat
+- **Firehouse**: firemen
+- **Factory / garment loft**: factory hands, garment workers, tailors
+- **Docks: pier, warehouse, wharf**: dockworkers, longshoremen; needs a waterfront edge to the map
+- **Rail yard / depot**: Pullman porters, railroad men
+- **Meatpacking plant / stockyard**: meatpackers
+- **Steel mill / foundry**: steel mill hands
+- **Stable / teamster's yard**: teamsters, laborers
+- **Chinese laundry**: laundrymen
+- **Bakery**: bakers
+- **Print shop / newspaper office**: printers; the newspaper is also a place of interest (influence)
+- **Grand houses / mansion row**: domestic servants (maids, cooks, chauffeurs)
+- Possibly later: hospital, school, church, post office, city hall / courthouse, radio station
+- Big industry (docks, rail yard, stockyard, steel mill, factories) suits the city's edge, along a
+  waterfront or rail corridor, on 2x2 lots or whole blocks. In code the jobs are listed in
+  OUTSIDE_JOBS_MALE / OUTSIDE_JOBS_FEMALE (scripts/data/population_defs.gd); once these
+  buildings exist as business or landmark types, the jobs can point at them.
 
 ### City fabric
 - Terraced rows that wrap a whole block (PROMPTS.md #10): corner, middle, back and end pieces
