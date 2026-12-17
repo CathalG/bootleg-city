@@ -70,7 +70,14 @@ const GRASS := Color(0.30, 0.38, 0.22)
 ## Ground materials (assets/art/ground, made by tools/make_ground.py) and how many
 ## lots one copy of each texture covers. Textures live in (u, v) lot space.
 const GROUND := "res://assets/art/ground/"
-const GROUND_TILE := {"asphalt": 1.6, "setts": 0.55, "cobbles": 0.9, "slabs": 0.64, "kerb": 0.9, "grass": 1.5, "yard": 1.2}
+## Square materials repeat every this many lots; the road pieces (road, tram,
+## setts, junction) are fitted to each street's width instead.
+const GROUND_TILE := {"slabs": 0.6, "flags": 0.8, "plaza": 0.7, "grass": 1.2, "yard": 1.2,
+		"road": 0.0, "tram": 0.0, "setts": 0.0, "junction": 0.0, "junction-plain": 0.0}
+## Where the kerbs sit across the road and junction pieces (0..1 of the piece).
+const ROAD_KERB := Vector2(0.069, 0.931)
+## The two tram tracks' centres across the tram piece.
+const TRAM_TRACKS := Vector2(0.203, 0.784)
 
 signal view_moved   ## zoom or pan changed: what is under the mouse may have changed
 
@@ -131,6 +138,10 @@ var _walk := {}                    ## "dl" / "ul" -> Array[Texture2D] walk frame
 var _glow: Texture2D               ## soft round light for street lamps
 var _ground_tex := {}              ## material name -> Texture2D (mipmapped, repeats)
 var _weather: ColorRect
+var _perf: Label
+var _perf_frames := 0
+var _perf_time := 0.0
+var _perf_worst := 0.0
 
 # --- traffic: cars cruising the streets, purely for show (no game logic)
 ## Two sedan sprites cover all four directions: "front" faces down-left (+v),
@@ -191,19 +202,19 @@ func _ready() -> void:
 	for art_name in PLAZA_TREES + PLAZA_BITS + PARKS + STREET_TREES + YARD_BITS:
 		var prop_path: String = ART + art_name + ".png"
 		if ResourceLoader.exists(prop_path):
-			_tex[art_name] = load(prop_path)
+			_tex[art_name] = _mip(prop_path)
 	for dir in ["dl", "ul"]:
 		var frames: Array[Texture2D] = []
 		for k in 4:
 			var walk_path := "%speople/gangster-a_walk_%s_%d.png" % [ART, dir, k]
 			if ResourceLoader.exists(walk_path):
-				frames.append(load(walk_path))
+				frames.append(_mip(walk_path))
 		_walk[dir] = frames
 	for kind: String in VEHICLE_KINDS + ["tram"]:
 		for d: String in DIRS + ["along-u", "along-v"]:
 			var car_path := "%svehicles/%s/%s.png" % [ART, kind, d]
 			if ResourceLoader.exists(car_path):
-				_car_tex[kind + "/" + d] = load(car_path)
+				_car_tex[kind + "/" + d] = _mip(car_path)
 	_build_glow()
 	_load_ground()
 	_ground_layer = _make_layer(_draw_ground_layer)
@@ -212,13 +223,16 @@ func _ready() -> void:
 	_ground_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_ground_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_marks_layer = _make_layer(_draw_marks_layer)
+	_marks_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_bands_holder = Control.new()
+	_bands_holder.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_bands_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bands_holder.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_bands_holder)
 	_edges_layer = _make_layer(_draw_edges_layer)
 	_screen_layer = _make_screen_layer(_draw_screen_layer)
 	_build_weather()
+	_build_perf()
 	resized.connect(_on_resized)
 	_build_card()
 
@@ -236,16 +250,26 @@ func _load_art(art_name: String) -> void:
 	if img.is_compressed():
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
-	_tex[art_name] = tex
+	_tex[art_name] = _mip(path)
 	_img[art_name] = img
 	var dir := art_name.get_base_dir()
 	var file := art_name.get_file()
 	var sil_path := "%s%s/outline/%s.png" % [ART, dir, file]
 	if ResourceLoader.exists(sil_path):
-		_sil[art_name] = load(sil_path)
+		_sil[art_name] = _mip(sil_path)
 	var lit_path := "%s%s/lights/%s.png" % [ART, dir, file]
 	if ResourceLoader.exists(lit_path):
-		_lights[art_name] = load(lit_path)
+		_lights[art_name] = _mip(lit_path)
+
+
+## A sprite with mipmaps: the art is painted large and mostly shown small, and
+## without mipmaps the GPU reads every full-size pixel (slow, and it shimmers).
+func _mip(path: String) -> Texture2D:
+	var img: Image = (load(path) as Texture2D).get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 ## Street, pavement and yard textures, rebuilt with mipmaps so they repeat cleanly.
@@ -276,19 +300,46 @@ func _paint(u: float, v: float, w: float, h: float, mat: String, fallback: Color
 	_c.draw_colored_polygon(pts, tint, uvs, tex)
 
 
-## A kerb along one edge: granite stones laid lengthwise. along_u: the kerb runs along u.
-func _kerb(u: float, v: float, w: float, h: float, along_u: bool) -> void:
-	var tex: Texture2D = _ground_tex.get("kerb")
-	var pts := _diamond(u, v, w, h)
-	if tex == null:
-		_c.draw_colored_polygon(pts, KERB.darkened(0.2))
+## One stretch of street painted with a road piece. The street runs along v
+## (along_v) or u; across it, the piece's x goes from tx0 at line a to tx1 at
+## line b; along it, the piece repeats every period lots. feather fades both
+## long edges out over that many lots (for overlays such as tram tracks).
+func _strip(along_v: bool, a: float, b: float, t0: float, t1: float, mat: String, tx0: float, tx1: float,
+		period: float, feather := 0.0) -> void:
+	var tex: Texture2D = _ground_tex.get(mat)
+	if tex == null or t1 <= t0:
 		return
-	var t: float = GROUND_TILE["kerb"]
-	var uvs := PackedVector2Array()
-	for c: Vector2 in [Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)]:
-		var p := Vector2(u, v) + c
-		uvs.append(Vector2(p.x / t, c.y / h) if along_u else Vector2(p.y / t, c.x / w))
-	_c.draw_colored_polygon(pts, Color.WHITE, uvs, tex)
+	var cuts := [a, b] if feather <= 0.0 else [a, a + feather, b - feather, b]
+	var alpha := [1.0, 1.0] if feather <= 0.0 else [0.0, 1.0, 1.0, 0.0]
+	for i in range(cuts.size() - 1):
+		var c0: float = cuts[i]
+		var c1: float = cuts[i + 1]
+		var x0: float = lerpf(tx0, tx1, (c0 - a) / (b - a))
+		var x1: float = lerpf(tx0, tx1, (c1 - a) / (b - a))
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		var cols := PackedColorArray()
+		for corner in [[c0, t0, x0, alpha[i]], [c1, t0, x1, alpha[i + 1]], [c1, t1, x1, alpha[i + 1]], [c0, t1, x0, alpha[i]]]:
+			var across: float = corner[0]
+			var along: float = corner[1]
+			pts.append(world(across, along) if along_v else world(along, across))
+			uvs.append(Vector2(corner[2], along / period))
+			cols.append(Color(1, 1, 1, corner[3]))
+		_c.draw_polygon(pts, cols, uvs, tex)
+
+
+## A junction piece fitted so its corner kerbs meet the four streets' kerbs.
+func _junction(ju: int, jv: int, mat: String) -> void:
+	var tex: Texture2D = _ground_tex.get(mat)
+	if tex == null:
+		return
+	var span := ROAD_KERB.y - ROAD_KERB.x
+	var wu := _lw[ju] / span
+	var wv := _lw[jv] / span
+	var u0 := _ls[ju] - ROAD_KERB.x * wu
+	var v0 := _ls[jv] - ROAD_KERB.x * wv
+	var pts := _diamond(u0, v0, wu, wv)
+	_c.draw_colored_polygon(pts, Color.WHITE, PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), tex)
 
 
 ## World layers are Node2Ds: a Control layer is culled by its own rectangle,
@@ -411,6 +462,8 @@ func _build_weather() -> void:
 	_weather.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://scripts/ui/city_weather.gdshader")
+	if ResourceLoader.exists("res://assets/art/fx/cloud-noise.png"):
+		m.set_shader_parameter("noise_tex", _mip("res://assets/art/fx/cloud-noise.png"))
 	_weather.material = m
 	add_child(_weather)
 
@@ -432,6 +485,37 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		set_mood(CityMood.next_name(mood_name))
 		get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		_perf.visible = not _perf.visible
+		get_viewport().set_input_as_handled()
+
+
+## F3: frame rate, average and worst frame time over the last second, and the graphics card.
+func _build_perf() -> void:
+	_perf = Label.new()
+	_perf.visible = false
+	_perf.position = Vector2(12, 12)
+	_perf.add_theme_color_override("font_color", Color(1, 1, 0.75))
+	_perf.add_theme_color_override("font_shadow_color", Color.BLACK)
+	_perf.add_theme_constant_override("shadow_offset_x", 1)
+	_perf.add_theme_constant_override("shadow_offset_y", 1)
+	_perf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_perf)
+
+
+func _step_perf(delta: float) -> void:
+	_perf_frames += 1
+	_perf_time += delta
+	_perf_worst = maxf(_perf_worst, delta)
+	if _perf_time < 1.0:
+		return
+	if _perf.visible:
+		_perf.text = "%d fps   avg %.1f ms   worst %.1f ms   cars %d\n%s" % [
+				Engine.get_frames_per_second(), _perf_time * 1000.0 / _perf_frames, _perf_worst * 1000.0,
+				_cars.size(), RenderingServer.get_video_adapter_name()]
+	_perf_frames = 0
+	_perf_time = 0.0
+	_perf_worst = 0.0
 
 
 func _build_card() -> void:
@@ -748,6 +832,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_step_perf(delta)
 	_step_zoom(delta)
 	if traffic and grid != null:
 		_ensure_bands()
@@ -908,125 +993,78 @@ func _draw_screen_layer() -> void:
 
 ## Drawn in plain colours: the layer's modulate applies the mood's light, so
 ## changing mood never re-records the streets.
+## Streets, junctions, pavements and squares, all painted with pieces from
+## the Gemini road sheet (assets/art/ground, see tools/make_ground.py).
 func _draw_ground() -> void:
 	var n := _span()
 	var count := maxi(grid.width, grid.height)
-	var px := 1.0 / zoom
-	# Side streets: granite setts, courses laid across the street. The whole map
-	# starts as streets running along v; streets along u are laid over them.
-	_paint(0, 0, n, n, "setts", SETTS)
-	for k in range(count + 1):
-		if not is_avenue(k):
-			_paint(0, _ls[k], n, _lw[k], "setts", SETTS, true)
-	# Avenues: asphalt the full length, dashed centre line between junctions.
-	for k in range(count + 1):
-		if not is_avenue(k):
-			continue
-		_paint(_ls[k], 0, _lw[k], n, "asphalt", ASPHALT)
-		_paint(0, _ls[k], n, _lw[k], "asphalt", ASPHALT, true)
-	# Tram tracks: two pairs of rails down the middle of every avenue.
-	var rail := Color(0.62, 0.62, 0.62, 0.85)
-	var groove := Color(0.12, 0.12, 0.13, 0.9)
-	var bed := Color(0.20, 0.20, 0.21, 0.55)
-	for k in range(count + 1):
-		if not is_avenue(k):
-			continue
-		var m := _street_mid(k)
-		for off in [-TRACK_OFFSET, TRACK_OFFSET]:
-			var q0: float = m + off
-			_c.draw_colored_polygon(_diamond(q0 - 0.1, 0, 0.2, n), bed)
-			_c.draw_colored_polygon(_diamond(0, q0 - 0.1, n, 0.2), bed)
-			for r in [-0.07, 0.07]:
-				var q: float = q0 + r
-				_c.draw_line(world(q, 0), world(q, n), groove, 2.6 * px)
-				_c.draw_line(world(0, q), world(n, q), groove, 2.6 * px)
-				_c.draw_line(world(q - 0.01, 0), world(q - 0.01, n), rail, 1.1 * px)
-				_c.draw_line(world(0, q - 0.01), world(n, q - 0.01), rail, 1.1 * px)
-	for k in range(count + 1):
-		if not is_avenue(k):
-			continue
-		var c := _street_mid(k)
-		for seg in range(count):
-			var t := _bs(seg) + 0.15
-			var along_v := street_open(1, k, seg)
-			var along_u := street_open(0, k, seg)
-			while t < _bs(seg) + 3.0 - 0.15:
-				if along_v:
-					_c.draw_line(world(c, t), world(c, t + 0.35), ROAD_PAINT, 2.0 * px)
-				if along_u:
-					_c.draw_line(world(t, c), world(t + 0.35, c), ROAD_PAINT, 2.0 * px)
-				t += 0.7
-	# Zebra crossings where an avenue meets other streets.
-	for ju in range(count + 1):
-		for jv in range(count + 1):
-			if _arms(ju, jv) >= 3 and (is_avenue(ju) or is_avenue(jv)):
-				_draw_crossings(ju, jv, px)
-	# Closed streets and the junctions they leave with no streets at all: cobbled squares.
-	for key: Vector3i in _closed:
-		var a := _ls[key.y]
-		var b := _bs(key.z) - WALK - 0.02
-		var run_len := 3.0 + WALK * 2.0 + 0.04
-		if key.x == 0:
-			_draw_cobbles(b, a, run_len, _lw[key.y])
-		else:
-			_draw_cobbles(a, b, _lw[key.y], run_len)
-	for ju in range(count + 1):
-		for jv in range(count + 1):
-			if _arms(ju, jv) == 0:
-				_draw_cobbles(_ls[ju] - 0.02, _ls[jv] - 0.02, _lw[ju] + 0.04, _lw[jv] + 0.04)
-				# a lawn under the park in the middle of the square
-				var g := minf(_lw[ju], _lw[jv]) * 0.78
-				_paint(_street_mid(ju) - g * 0.5, _street_mid(jv) - g * 0.5, g, g, "grass", GRASS)
-	# Pavement ringing each block: a granite kerb, then flagstones; then the yard.
+	var span := ROAD_KERB.y - ROAD_KERB.x
+	_paint(0, 0, n, n, "flags", COBBLE)
+	# Pavements round every block, then the yard in the middle.
 	for block: Block in grid.blocks.values():
 		var o := _origin(block)
-		var e := WALK + 0.05
-		var side := 3.0 + e * 2.0
-		_c.draw_colored_polygon(_diamond(o.x - e - 0.012, o.y - e - 0.012, side + 0.024, side + 0.024), Color(0.12, 0.11, 0.1, 0.55))
-		_paint(o.x - WALK, o.y - WALK, 3 + WALK * 2, 3 + WALK * 2, "slabs", KERB)
-		_kerb(o.x - e, o.y - e, side, 0.05, true)
-		_kerb(o.x - e, o.y + 3 + WALK, side, 0.05, true)
-		_kerb(o.x - e, o.y - e, 0.05, side, false)
-		_kerb(o.x + 3 + WALK, o.y - e, 0.05, side, false)
-		if _green_yard(block):
-			_paint(o.x + 1, o.y + 1, 1, 1, "grass", GRASS)
-		else:
-			_paint(o.x + 1, o.y + 1, 1, 1, "yard", YARD)
-
-
-## Cobbled paving for squares: warm rounded cobbles inside a flagstone border.
-func _draw_cobbles(u: float, v: float, w: float, h: float) -> void:
-	_paint(u, v, w, h, "slabs", COBBLE.darkened(0.25))
-	_paint(u + 0.1, v + 0.1, w - 0.2, h - 0.2, "cobbles", COBBLE)
+		_paint(o.x - WALK - 0.06, o.y - WALK - 0.06, 3 + (WALK + 0.06) * 2, 3 + (WALK + 0.06) * 2, "slabs", KERB)
+		_paint(o.x + 1, o.y + 1, 1, 1, "grass" if _green_yard(block) else "yard", GRASS if _green_yard(block) else YARD)
+	# Streets between junctions: the road piece (kerbs, centre line) fitted to the
+	# street's width; side streets get granite setts laid between their kerbs.
+	for k in range(count + 1):
+		var a := _ls[k]
+		var w := _lw[k]
+		var piece := w / span
+		var x0 := a - ROAD_KERB.x * piece
+		for seg in range(count):
+			var t0 := _ls[seg] + _lw[seg]
+			var t1 := _ls[seg + 1]
+			for along_v in [true, false]:
+				var axis := 1 if along_v else 0
+				if not street_open(axis, k, seg):
+					# paved over: a brick square edged with flags
+					_strip(along_v, a - 0.04, a + w + 0.04, t0 - WALK, t1 + WALK, "flags", 0.0, (w + 0.08) / 0.8, 0.8)
+					_strip(along_v, a + 0.1, a + w - 0.1, t0 - WALK + 0.1, t1 + WALK - 0.1, "plaza", 0.0, (w - 0.2) / 0.7, 0.7)
+					continue
+				_strip(along_v, x0, x0 + piece, t0, t1, "road", 0.0, 1.0, piece)
+				if not is_avenue(k):
+					_strip(along_v, a + 0.03, a + w - 0.03, t0, t1, "setts", 0.0, 1.0, w, 0.03)
+	# Junctions: zebra crossings where an avenue meets a busy junction, plain ones elsewhere.
+	for ju in range(count + 1):
+		for jv in range(count + 1):
+			var arms := _arms(ju, jv)
+			if arms == 0:
+				_paint(_ls[ju] - 0.04, _ls[jv] - 0.04, _lw[ju] + 0.08, _lw[jv] + 0.08, "flags", COBBLE)
+				_paint(_ls[ju] + 0.1, _ls[jv] + 0.1, _lw[ju] - 0.2, _lw[jv] - 0.2, "plaza", COBBLE)
+				var g := minf(_lw[ju], _lw[jv]) * 0.78
+				_paint(_street_mid(ju) - g * 0.5, _street_mid(jv) - g * 0.5, g, g, "grass", GRASS)
+				continue
+			var avenue := is_avenue(ju) or is_avenue(jv)
+			_junction(ju, jv, "junction" if avenue and arms >= 3 else "junction-plain")
+			if not avenue:
+				_strip(true, _ls[ju] + 0.03, _ls[ju] + _lw[ju] - 0.03, _ls[jv] + 0.03, _ls[jv] + _lw[jv] - 0.03,
+						"setts", 0.0, 1.0, _lw[ju], 0.03)
+	# Tram tracks down the middle of the avenues, through their junctions.
+	var gauge := TRAM_TRACKS.y - TRAM_TRACKS.x
+	var tw := TRACK_OFFSET * 2.0 / gauge
+	for k in range(count + 1):
+		if not is_avenue(k):
+			continue
+		var tx0 := _street_mid(k) - TRACK_OFFSET - TRAM_TRACKS.x * tw
+		for along_v in [true, false]:
+			var axis := 1 if along_v else 0
+			var seg := 0
+			while seg < count:
+				if not street_open(axis, k, seg):
+					seg += 1
+					continue
+				var first := seg
+				while seg < count and street_open(axis, k, seg):
+					seg += 1
+				var t0 := 0.0 if first == 0 else _street_mid(first)
+				var t1 := n if seg == count else _street_mid(seg)
+				_strip(along_v, tx0, tx0 + tw, t0, t1, "tram", 0.0, 1.0, tw, 0.08)
 
 
 ## About a third of the inner yards are planted; the rest are bare (racket sites).
 func _green_yard(block: Block) -> bool:
 	return ((block.grid_x * 5 + block.grid_y * 3) % 3) == 0
-
-
-## Zebra stripes just outside the junction whose corner is (ju, jv), on every
-## arm that leads to more street. Stripes run with the traffic, across the road.
-func _draw_crossings(jx: int, jy: int, px: float) -> void:
-	var ju := _ls[jx]
-	var jv := _ls[jy]
-	var wu := _lw[jx]
-	var wv := _lw[jy]
-	var n := _span()
-	var w := 4.0 * px
-	for side in [-1, 1]:
-		var a: float = ju + (wu + 0.06 if side > 0 else -0.36)      ## arm along u
-		if a > 0.0 and a + 0.3 < n and street_open(0, jy, jx if side > 0 else jx - 1):
-			var s := 0.14
-			while s < wv - 0.1:
-				_c.draw_line(world(a, jv + s), world(a + 0.3, jv + s), ZEBRA, w)
-				s += 0.15
-		var b: float = jv + (wv + 0.06 if side > 0 else -0.36)      ## arm along v
-		if b > 0.0 and b + 0.3 < n and street_open(1, jx, jy if side > 0 else jy - 1):
-			var t := 0.14
-			while t < wu - 0.1:
-				_c.draw_line(world(ju + t, b), world(ju + t, b + 0.3), ZEBRA, w)
-				t += 0.15
 
 
 ## Is the street on this line, beside block number seg, open to traffic?
@@ -1179,7 +1217,7 @@ func _props() -> Array:
 		var o := _origin(block)
 		var gx := block.grid_x
 		var gy := block.grid_y
-		var edge := WALK + 0.1
+		var edge := WALK * 0.5          ## in the pavement, clear of the kerb
 		## each side of the block: the street line it faces, and where along it the kerb runs
 		var sides := [[gy, func(t: float) -> Vector2: return Vector2(t, -edge)],
 				[gx + 1, func(t: float) -> Vector2: return Vector2(3.0 + edge, t)],
@@ -1189,21 +1227,21 @@ func _props() -> Array:
 			var line: int = side[0]
 			var spot: Callable = side[1]
 			if is_avenue(line):
-				for t in [0.5, 1.5, 2.5]:
-					if rng.randf() < 0.85 and _tex.has(AVENUE_TREE):
+				for t in [0.75, 2.25]:
+					if rng.randf() < 0.75 and _tex.has(AVENUE_TREE):
 						var at: Vector2 = o + spot.call(t)
 						_prop_list.append({"art": AVENUE_TREE, "at": at, "gap": _gap_of(at), "flip": rng.randf() < 0.5,
-								"width": 0.36 * rng.randf_range(0.92, 1.08), "foot": 0.9, "shade": true})
+								"width": 0.32 * rng.randf_range(0.92, 1.08), "foot": 0.9, "shade": true})
 			else:
 				for t in [1.0, 2.0]:
-					if rng.randf() > 0.22:
+					if rng.randf() > 0.1:
 						continue
 					var tree: String = STREET_TREES[rng.randi() % STREET_TREES.size()]
 					if not _tex.has(tree):
 						continue
-					var at: Vector2 = o + spot.call(t + rng.randf_range(-0.2, 0.2))
+					var at: Vector2 = o + spot.call(t + rng.randf_range(-0.15, 0.15))
 					_prop_list.append({"art": tree, "at": at, "gap": _gap_of(at), "flip": rng.randf() < 0.5,
-							"width": 0.34 * rng.randf_range(0.8, 1.15), "foot": 0.9, "shade": true})
+							"width": 0.3 * rng.randf_range(0.85, 1.1), "foot": 0.9, "shade": true})
 		# Street lamps on two opposite corners of every block.
 		if _tex.has(LAMP):
 			for corner: Vector2 in [Vector2(-WALK * 0.5, -WALK * 0.5), Vector2(3.0 + WALK * 0.5, 3.0 + WALK * 0.5)]:
@@ -1213,7 +1251,7 @@ func _props() -> Array:
 			# a little shady garden: two to four trees round a bench or a hedge
 			var spots := [Vector2(1.25, 1.3), Vector2(1.75, 1.35), Vector2(1.3, 1.75), Vector2(1.72, 1.72)]
 			spots.shuffle()
-			for i in rng.randi_range(2, 4):
+			for i in rng.randi_range(1, 2):
 				var tree: String = PLAZA_TREES[rng.randi() % PLAZA_TREES.size()]
 				var spot: Vector2 = spots[i] + Vector2(rng.randf_range(-0.06, 0.06), rng.randf_range(-0.06, 0.06))
 				if _tex.has(tree):
@@ -1351,7 +1389,7 @@ func _spawn_cars() -> void:
 				if d.x < 0 or d.y < 0:
 					continue
 				var along := is_avenue(jy) if d.x != 0 else is_avenue(jx)
-				var busy := 0.75 if along else 0.3
+				var busy := 0.5 if along else 0.2
 				for dir in [d, -d]:
 					var from: Vector2i = j if dir == d else j + d
 					if rng.randf() < busy:

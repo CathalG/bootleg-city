@@ -207,13 +207,85 @@ def yard():
     return a
 
 
+# ------------------------------------------------------------ from the Gemini sheets
+#
+# The Gemini road sheet paints each piece as an isometric diamond. Unskewing a
+# diamond gives the same piece seen straight down, in (u, v) lot space, which the
+# game lays back into the view along each street: so the streets are the sheet's
+# own art, stretched only to fit each street's width.
+
+def _cells(sheet, bands, cols, cell_w):
+    rgb = np.asarray(Image.open(sheet).convert("RGB")).astype(np.float32)
+    mag = (rgb[..., 0] > 180) & (rgb[..., 2] > 180) & (rgb[..., 1] < 90)
+    return rgb, mag
+
+
+def unskew(rgb, mag, box, xr=(0.015, 0.985), yr=(0.015, 0.985), size=256):
+    """box: (x0, y0, x1, y1) around one diamond. xr/yr: part of the piece to keep, 0..1 along u/v."""
+    x0, y0, x1, y1 = box
+    m = ~mag[y0:y1, x0:x1]
+    ys, xs = np.nonzero(m)
+    l, t, r, b = x0 + xs.min(), y0 + ys.min(), x0 + xs.max(), y0 + ys.max()
+    cx, cy = (l + r) / 2, (t + b) / 2
+    top, right, left = np.array([cx, t]), np.array([r, cy]), np.array([l, cy])
+    S, T = np.meshgrid(np.linspace(*xr, size), np.linspace(*yr, size))
+    P = top + S[..., None] * (right - top) + T[..., None] * (left - top)
+    xi = np.clip(P[..., 0], 0, rgb.shape[1] - 1.001)
+    yi = np.clip(P[..., 1], 0, rgb.shape[0] - 1.001)
+    xa, ya = np.floor(xi).astype(int), np.floor(yi).astype(int)
+    fx, fy = (xi - xa)[..., None], (yi - ya)[..., None]
+    return (rgb[ya, xa] * (1 - fx) * (1 - fy) + rgb[ya, xa + 1] * fx * (1 - fy)
+            + rgb[ya + 1, xa] * (1 - fx) * fy + rgb[ya + 1, xa + 1] * fx * fy)
+
+
+def from_sheets(art, out):
+    roads = os.path.join(art, "reference", "new", "roads.jpg")
+    green = os.path.join(art, "reference", "new", "greenery.jpg")
+    rgb, mag = _cells(roads, None, None, None)
+    R1, R2 = (50, 210), (300, 460)
+    box = lambda col, band: (col * 224, band[0], (col + 1) * 224, band[1])
+    pieces = {
+        # straight road along v: kerbs at 0.155 / 0.845 of the piece; keep a thin pavement margin
+        "road": (box(0, R1), (0.10, 0.90), (0.015, 0.985)),
+        "junction": (box(2, R1), (0.10, 0.90), (0.10, 0.90)),        # zebra crossings, corner kerbs
+        "junction-plain": (box(3, R1), (0.10, 0.90), (0.10, 0.90)),
+        "tram": (box(5, R2), (0.18, 0.92), (0.015, 0.985)),          # two tracks, centres at 0.33 / 0.76
+        "setts": (box(1, R2), (0.015, 0.985), (0.015, 0.985)),       # granite setts, gutter down the middle
+        "slabs": (box(2, R2), (0.015, 0.985), (0.015, 0.985)),       # pavement flags
+        "plaza": (box(3, R2), (0.015, 0.985), (0.015, 0.985)),       # herringbone brick
+        "flags": (box(4, R2), (0.015, 0.985), (0.015, 0.985)),       # big square flags
+    }
+    for name, (bx, xr, yr) in pieces.items():
+        save(unskew(rgb, mag, bx, xr, yr), os.path.join(out, name + ".png"))
+        print(name, "<- roads sheet")
+    grgb, gmag = _cells(green, None, None, None)
+    save(unskew(grgb, gmag, (15, 575, 275, 722), (0.06, 0.94), (0.06, 0.94)), os.path.join(out, "grass.png"))
+    print("grass <- greenery sheet")
+
+
+def cloud_noise(path):
+    """Tileable noise for the weather shader: R big billows, G medium, B fine detail.
+    Sampling this is far cheaper on the GPU than computing noise per pixel."""
+    chans = []
+    for scales in [(60, 24), (24, 9), (9, 3)]:
+        x = fractal(scales, (0.75, 0.25))
+        x = (x - x.min()) / (x.max() - x.min())
+        chans.append(x * 255)
+    Image.fromarray(np.dstack(chans).astype(np.uint8), "RGB").save(path)
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "ground")
     os.makedirs(out, exist_ok=True)
-    for name, fn in [("asphalt", asphalt), ("setts", setts), ("cobbles", cobbles), ("slabs", slabs),
-                     ("kerb", kerb), ("grass", grass), ("yard", yard)]:
+    # Painted here: only what the sheets don't have yet (bare backyard earth).
+    for name, fn in [("yard", yard)]:
         save(fn(), os.path.join(out, name + ".png"))
         print(name)
+    art = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    from_sheets(art, out)
+    os.makedirs(os.path.join(art, "fx"), exist_ok=True)
+    cloud_noise(os.path.join(art, "fx", "cloud-noise.png"))
+    print("fx/cloud-noise")
 
 
 if __name__ == "__main__":
