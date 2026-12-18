@@ -8,6 +8,12 @@ class_name ActionSystem
 ## Everything resolves at End of Week (TurnManager), like every other order.
 
 
+## The crew carrying out the order being resolved, and its captain's
+## modifier for that order (CrewSystem.action_modifier, ~0.8-1.2).
+static var _crew: Crew = null
+static var _mod := 1.0
+
+
 # ---------------------------------------------------------------- targeting
 
 static func _grid() -> CityGrid:
@@ -19,12 +25,14 @@ static func _turn() -> int:
 
 
 ## Why `gang` can't aim `action` at this business ("" when it can).
-static func business_problem(action: String, block: Block, slot: int, gang: GangData) -> String:
+## reach: CrewSystem.reachable_blocks() for the crew (vehicles reach further);
+## empty means the usual expansion rule.
+static func business_problem(action: String, block: Block, slot: int, gang: GangData, reach_map: Dictionary = {}) -> String:
 	if block == null or slot < 0 or slot >= block.businesses.size():
 		return "Pick a building."
 	var b: Business = block.businesses[slot]
 	var mine := b.owner_gang_id == gang.gang_id and b.owner_gang_id != ""
-	var reach := TerritorySystem.can_operate_in(block, gang, _grid())
+	var reach: bool = reach_map.has(block.block_id) if not reach_map.is_empty() else TerritorySystem.can_operate_in(block, gang, _grid())
 	match action:
 		"assault", "trash", "torch", "kill":
 			if b.status == Business.Status.DESTROYED:
@@ -297,7 +305,21 @@ static func _soften_amount(action: String, mode: String, b: Business, gang: Gang
 	var s: float = ActionCatalog.get_def(action).get("soften", 0.0) * ActionCatalog.MODES[mode]["soften"]
 	if b.is_scouted_by(gang.gang_id, _turn()):
 		s *= ActionCatalog.SCOUT_SOFTEN_BONUS
-	return s
+	return s * _mod
+
+
+## Men lost on a job: hired thugs go first; without crews, abstract muscle.
+static func _lose_men(gang: GangData, n: int) -> String:
+	if n <= 0:
+		return ""
+	if _crew != null:
+		var lost := mini(n, _crew.thugs)
+		_crew.thugs -= lost
+		if lost > 0:
+			return "%d thug%s lost" % [lost, "" if lost == 1 else "s"]
+		return "your men got away hurt"
+	gang.total_strength = maxi(0, gang.total_strength - n)
+	return "%d muscle lost" % n
 
 
 static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerator) -> Dictionary:
@@ -308,10 +330,13 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 	var bid: String = order.get("block_id", "")
 	var block: Block = _grid().blocks.get(bid)
 	var target: String = ActionCatalog.get_def(action).get("target", "")
+	_crew = TurnManager.order_crew(gang, order) if gang.has_crews() else null
+	_mod = CrewSystem.action_modifier(_crew, action) if _crew != null else 1.0
 
 	if target == "business":
 		var slot: int = order.get("slot", -1)
-		var why := business_problem(action, block, slot, gang)
+		var reach_map: Dictionary = CrewSystem.reachable_blocks(gang, _crew) if _crew != null else {}
+		var why := business_problem(action, block, slot, gang, reach_map)
 		if action == "scout" and why == "Your report on it is still fresh.":
 			why = ""
 		if why != "":
@@ -357,7 +382,7 @@ static func _trash(gang: GangData, mode: String, block: Block, b: Business) -> D
 
 
 static func _torch(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
-	var chance := 0.85 + (0.1 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0)
+	var chance := (0.85 + (0.1 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0)) * _mod
 	_violence(gang, "torch", mode, block, b)
 	if rng.randf() > chance:
 		_soften(b, _soften_amount("torch", mode, b, gang) * 0.5)
@@ -381,6 +406,7 @@ static func _kill(gang: GangData, mode: String, block: Block, b: Business, rng: 
 	var chance := 0.65 - tough * 0.25 + (0.2 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0)
 	if mode == "quiet":
 		chance += 0.05   ## caught alone on the way home
+	chance *= _mod
 	_violence(gang, "kill", mode, block, b)
 	var name := who.full_name() if who != null else "the owner"
 	if rng.randf() > clampf(chance, 0.1, 0.95):
@@ -427,11 +453,10 @@ static func _succeed(b: Business, who: Person) -> String:
 
 static func _raid(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
 	var own := b.owner_gang_id == gang.gang_id
-	var chance := 0.95 if own else 0.75 + (0.15 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0) - b.resistance * 0.3
+	var chance := 0.95 if own else (0.75 + (0.15 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0) - b.resistance * 0.3) * _mod
 	_violence(gang, "raid", mode, block, b)
 	if rng.randf() > clampf(chance, 0.1, 0.95):
-		gang.total_strength = maxi(0, gang.total_strength - 1)
-		return _r(false, "the raid on the %s at %s went wrong: the owner had a shotgun. One of your men was lost." % [_label(b), block.block_id], block.block_id)
+		return _r(false, "the raid on the %s at %s went wrong: the owner had a shotgun (%s)." % [_label(b), block.block_id, _lose_men(gang, 1)], block.block_id)
 	var take := b.gross_income * rng.randf_range(0.8, 1.6) * (0.6 if mode == "quiet" else 1.0)
 	if RacketDefs.runs_racket_with_synergy(gang.gang_id, _grid(), "raids"):
 		take *= 1.2
@@ -449,7 +474,8 @@ static func _raid(gang: GangData, mode: String, block: Block, b: Business, rng: 
 
 static func _attack(gang: GangData, mode: String, block: Block, b: Business, option: String, rng: RandomNumberGenerator) -> Dictionary:
 	var scouted := b.is_scouted_by(gang.gang_id, _turn())
-	var commit := int(gang.total_strength * ActionCatalog.ATTACK_COMMIT * (1.2 if scouted else 1.0))
+	var base: float = CrewSystem.strength(_crew) if _crew != null else gang.total_strength * ActionCatalog.ATTACK_COMMIT
+	var commit := int(base * _mod * (1.2 if scouted else 1.0))
 	if mode == "quiet":
 		commit = int(commit * 1.1)   ## fewer of them awake at night
 	var rival_id := b.owner_gang_id
@@ -460,9 +486,8 @@ static func _attack(gang: GangData, mode: String, block: Block, b: Business, opt
 	var res := TerritorySystem.attempt_siege(b, gang, commit, _grid(), block, rng)
 	var rival_name := rival.display_name if rival != null else "the rivals"
 	if not res.get("success", false):
-		gang.total_strength = maxi(0, gang.total_strength - maxi(1, int(commit * 0.2)))
-		return _r(false, "the attack on %s's %s at %s was beaten back." % [rival_name, _label(b), block.block_id], block.block_id)
-	gang.total_strength = maxi(0, gang.total_strength - int(commit * 0.1))
+		return _r(false, "the attack on %s's %s at %s was beaten back (%s)." % [rival_name, _label(b), block.block_id, _lose_men(gang, maxi(1, int(commit * 0.2)))], block.block_id)
+	_lose_men(gang, int(commit * 0.1))
 	var text := ""
 	if option == "take":
 		b.status = Business.Status.FRONT

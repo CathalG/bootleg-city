@@ -27,6 +27,7 @@ var target_label := ""
 var patrol_path: Array = []                   ## block ids clicked so far for a patrol route
 var _options_popup: PopupMenu                 ## sub-choices (donation, bribe tier, racket, take/destroy)
 var _pending_order := {}                      ## order waiting on a pop-up choice
+var _reach_map := {}                          ## blocks the active crew can reach (vehicles); refreshed when an order is armed
 var _hot_block: Block = null                  ## block under the mouse
 var _hot_slot := -1
 
@@ -685,7 +686,7 @@ func _refresh_buttons() -> void:
 ## Why an action in the menu can't be used right now ("" when it can).
 func _action_problem(id: String) -> String:
 	var me := GameState.get_player()
-	if me.actions_left <= 0:
+	if me.actions_remaining() <= 0:
 		return "Out of actions this week."
 	if id == "extort" and _targets().is_empty():
 		return "Select blocks on the map first."
@@ -702,7 +703,7 @@ func _slot_valid(block: Block, slot: int) -> bool:
 	var me := GameState.get_player()
 	match ActionCatalog.get_def(target_action_id).get("target", ""):
 		"business":
-			return ActionSystem.business_problem(target_action_id, block, slot, me) == ""
+			return ActionSystem.business_problem(target_action_id, block, slot, me, _reach_map) == ""
 		"block":
 			return ActionSystem.block_problem(target_action_id, block, me) == ""
 		"path":
@@ -714,7 +715,7 @@ func _target_problem(block: Block, slot: int) -> String:
 	var me := GameState.get_player()
 	match ActionCatalog.get_def(target_action_id).get("target", ""):
 		"business":
-			return ActionSystem.business_problem(target_action_id, block, slot, me)
+			return ActionSystem.business_problem(target_action_id, block, slot, me, _reach_map)
 		"block":
 			return ActionSystem.block_problem(target_action_id, block, me)
 		"path":
@@ -1409,6 +1410,8 @@ func _on_action_picked(id: String) -> void:
 		return
 	target_kind = "act"
 	target_action_id = id
+	var me := GameState.get_player()
+	_reach_map = CrewSystem.reachable_blocks(me, me.active_crew()) if me.has_crews() else {}
 	target_label = ActionCatalog.action_name(id)
 	patrol_path.clear()
 	action_menu.set_active(id)

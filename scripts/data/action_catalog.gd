@@ -59,7 +59,7 @@ const ACTIONS := {
 	"extort": {"name": "Extort", "category": "business", "icon": "extort", "target": "selection", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Lean on businesses that don't pay you yet."},
-	"open_business": {"name": "Open business", "category": "business", "icon": "business", "target": "business", "modes": false,
+	"open_business": {"name": "Buy business", "category": "business", "icon": "business", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Buy a business legally (or rebuild a burnt-out lot) as a front you run. Fronts earn clean money, give you a foothold in the block and can hide a racket."},
 	"open_racket": {"name": "Open racket", "category": "business", "icon": "crate", "target": "business", "modes": false,

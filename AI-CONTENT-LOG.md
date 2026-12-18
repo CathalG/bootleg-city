@@ -74,6 +74,7 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | UI strings: building cards, week review, toasts, HUD labels (`scenes/main/main.gd`, `scripts/ui/*`) | Claude | 2026-12-16 onward | Project threads | main + branches |
 | `README.md`, `assets/art/README.md`, `ASSET-LIST.md`, `PROMPTS*.md` | Claude | 2026-12-15 onward | n/a | main + branches (internal, not shipped) |
 | Game vision doc and mechanics spec (claude.ai artifacts, see project memory `game-vision.md`) | Claude | 2026-12-16 onward | Project chat and threads | Internal design docs, not shipped |
+| Action menu text: categories, action names and tooltips, donation/bribe tiers, scouting reports, result lines (`scripts/data/action_catalog.gd`, `scripts/systems/action_system.gd`); racket list, names and blurbs, written original from real Prohibition-era vice (`scripts/data/racket_defs.gd`) | Claude | 2026-12-18 | Thread "Overhaul the action menu", Cathal's action brief; design in `docs/ACTIONS.md` | claude/project-thread-c37a06 |
 
 ## 5. Code (internal; see Steam notes)
 

@@ -208,6 +208,8 @@ func _run() -> void:
 	var rival_id: String = rival_block.businesses[rival_slot].owner_gang_id
 	_act("scout", rival_block, rival_slot)
 	me.total_strength = 200
+	if me.has_crews():
+		me.active_crew().thugs = 60   ## hired muscle for the big hit
 	r = _act("attack", rival_block, rival_slot, "loud", "take")
 	_expect(r["ok"], "attack on a rival office wins with big muscle: " + r["text"])
 	_expect(gs.get_gang(rival_id).is_eliminated, "taking a rival's HQ eliminates that gang")
