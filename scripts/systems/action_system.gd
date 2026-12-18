@@ -1,0 +1,659 @@
+extends RefCounted
+class_name ActionSystem
+## Checks and resolves the orders in ActionCatalog (order type "act").
+## An order is a Dictionary:
+##   {type: "act", action: id, block_id, slot (business orders), mode: "quiet"|"loud",
+##    option (donation kind / bribe tier / racket id / "take"|"destroy"),
+##    path: Array of block ids (patrol), cost: cash set aside when queued, crew_id}
+## Everything resolves at End of Week (TurnManager), like every other order.
+
+
+## The crew carrying out the order being resolved, and its captain's
+## modifier for that order (CrewSystem.action_modifier, ~0.8-1.2).
+static var _crew: Crew = null
+static var _mod := 1.0
+
+
+# ---------------------------------------------------------------- targeting
+
+static func _grid() -> CityGrid:
+	return GameState.grid
+
+
+static func _turn() -> int:
+	return GameState.current_turn
+
+
+## Why `gang` can't aim `action` at this business ("" when it can).
+## reach: CrewSystem.reachable_blocks() for the crew (vehicles reach further);
+## empty means the usual expansion rule.
+static func business_problem(action: String, block: Block, slot: int, gang: GangData, reach_map: Dictionary = {}) -> String:
+	if block == null or slot < 0 or slot >= block.businesses.size():
+		return "Pick a building."
+	var b: Business = block.businesses[slot]
+	var mine := b.owner_gang_id == gang.gang_id and b.owner_gang_id != ""
+	var reach: bool = reach_map.has(block.block_id) if not reach_map.is_empty() else TerritorySystem.can_operate_in(block, gang, _grid())
+	match action:
+		"assault", "trash", "torch", "kill":
+			if b.status == Business.Status.DESTROYED:
+				return "Nothing left there."
+			if b.is_residence():
+				return "That's a home, not a business."
+			if b.is_front():
+				return "A gang's front: Attack it instead." if not mine else "That's your own front."
+			if mine:
+				return "That business already pays you."
+			if not reach:
+				return "Too far: work a block you're in, or next to one you fully hold."
+		"raid":
+			if b.status == Business.Status.DESTROYED or b.is_residence():
+				return "Nothing worth robbing."
+			if b.is_front():
+				return "A gang's front: Attack it instead." if not mine else "That's your own front."
+			if not reach:
+				return "Too far: work a block you're in, or next to one you fully hold."
+		"attack":
+			if not b.is_front() or mine:
+				return "Attack hits a rival gang's front."
+		"scout":
+			if mine:
+				return "You already know your own business."
+			if b.status == Business.Status.DESTROYED:
+				return "Nothing to watch."
+			if b.is_scouted_by(gang.gang_id, _turn() + 1):
+				return "Your report on it is still fresh."
+		"open_business":
+			if mine and b.is_front():
+				return "Already your front."
+			if b.econ_type == Business.EconType.OFFICE:
+				return "That's a gang's office."
+			if b.is_front():
+				return "A rival front: Attack it first."
+			if b.status == Business.Status.PAYING and not mine:
+				return "It pays a rival: take it first."
+			if b.status == Business.Status.RESISTING:
+				return "The owner won't sell while holding out."
+		"open_racket":
+			if not (mine and b.is_front()):
+				return "Rackets hide inside one of your fronts: open a business first."
+			if b.racket_id != "":
+				return "Already runs a %s." % RacketDefs.racket_name(b.racket_id).to_lower()
+			if RacketDefs.fitting(b.econ_type).is_empty():
+				return "No racket fits a %s." % BusinessDefs.display_name(b.econ_type).to_lower()
+		_:
+			return "Not a business order."
+	return ""
+
+
+## Why `gang` can't aim a block order here ("" when it can).
+static func block_problem(action: String, block: Block, gang: GangData) -> String:
+	if block == null:
+		return "Pick a block."
+	match action:
+		"donate", "bribe":
+			return ""
+		"defend":
+			if not block.has_any_presence_of(gang.gang_id):
+				return "You have nothing to defend there."
+		"patrol":
+			if not TerritorySystem.can_operate_in(block, gang, _grid()):
+				return "Patrols stay where you operate."
+		_:
+			return "Not a block order."
+	return ""
+
+
+## Can `block` extend a patrol path?
+static func path_problem(path: Array, block: Block, gang: GangData) -> String:
+	var why := block_problem("patrol", block, gang)
+	if why != "":
+		return why
+	if path.has(block.block_id):
+		return "Already on the route."
+	if path.size() >= ActionCatalog.PATROL_MAX:
+		return "A patrol covers at most %d blocks." % ActionCatalog.PATROL_MAX
+	if not path.is_empty():
+		var last: Block = _grid().blocks.get(path[path.size() - 1])
+		if absi(last.grid_x - block.grid_x) + absi(last.grid_y - block.grid_y) != 1:
+			return "The next block must touch the last one."
+	return ""
+
+
+# ---------------------------------------------------------------- prices and options
+
+static func open_business_price(block: Block, b: Business, gang: GangData) -> int:
+	var price: int
+	if b.status == Business.Status.DESTROYED:
+		price = ActionCatalog.REBUILD_COST
+	else:
+		price = b.gross_income * ActionCatalog.OPEN_BUSINESS_PRICE_WEEKS
+		if b.status == Business.Status.PAYING and b.owner_gang_id == gang.gang_id:
+			price = int(price * 0.6)   ## he already pays you; he sells cheap
+	if not TerritorySystem.can_operate_in(block, gang, _grid()):
+		price = int(price * ActionCatalog.OPEN_OUTSIDE_MARKUP)
+	return price
+
+
+## Sub-choices for an order, shown in a pop-up after the target click:
+## Array of {id, label, cost, disabled, tip}. Empty: no choice needed.
+static func options_for(action: String, block: Block, slot: int, gang: GangData) -> Array:
+	var out: Array = []
+	match action:
+		"donate":
+			for id in ActionCatalog.DONATIONS:
+				var d: Dictionary = ActionCatalog.DONATIONS[id]
+				out.append({"id": id, "label": "%s  (%s)" % [d["name"], HudStyle.money(d["cost"])], "cost": d["cost"], "disabled": false, "tip": d["tip"]})
+		"bribe":
+			var tier: int = gang.bribe_tiers.get(block.block_id, 0)
+			for id in ActionCatalog.BRIBES:
+				var d: Dictionary = ActionCatalog.BRIBES[id]
+				if id == "stop" and tier == 0:
+					continue
+				var price := ""
+				if d["cost"] > 0:
+					price = HudStyle.money(d["cost"])
+				if d["weekly"] > 0:
+					price += ("" if price == "" else " + ") + "%s/wk" % HudStyle.money(d["weekly"])
+				var disabled: bool = d.get("locked", false) or (d["tier"] > 0 and d["tier"] == tier)
+				if d.get("locked", false) and gang.popularity >= 0.6:
+					disabled = true   ## not built yet either way
+				out.append({"id": id, "label": d["name"] + ("  (%s)" % price if price != "" else ""), "cost": d["cost"], "disabled": disabled,
+					"tip": d["tip"] + ("  (already paying)" if d["tier"] > 0 and d["tier"] == tier else "")})
+		"attack":
+			out.append({"id": "take", "label": "Take it over", "cost": 0, "disabled": false, "tip": "Win and it becomes your front, racket and all."})
+			out.append({"id": "destroy", "label": "Destroy it", "cost": 0, "disabled": false, "tip": "Win and burn it to the ground."})
+		"open_racket":
+			var b: Business = block.businesses[slot]
+			for id in RacketDefs.fitting(b.econ_type):
+				var r := RacketDefs.get_def(id)
+				out.append({"id": id, "label": "%s  (%s, ~%s/wk)" % [r["name"], HudStyle.money(r["cost"]), HudStyle.money(r["income"])], "cost": r["cost"], "disabled": false,
+					"tip": "%s\n%s. +%.1f heat a week." % [r["blurb"], r["category"], r["heat"]]})
+	return out
+
+
+## Cash an order sets aside when queued (so you can't spend it twice).
+static func order_cost(order: Dictionary, gang: GangData) -> int:  ## cash, not actions (order["cost"] is the crew action cost)
+	if order.get("type", "") == "bribe":
+		return ActionDefs.BRIBE_COST
+	if order.get("type", "") != "act":
+		return 0
+	var opt: String = order.get("option", "")
+	match order.get("action", ""):
+		"donate":
+			return ActionCatalog.DONATIONS.get(opt, {}).get("cost", 0)
+		"bribe":
+			return ActionCatalog.BRIBES.get(opt, {}).get("cost", 0)
+		"open_racket":
+			return RacketDefs.get_def(opt).get("cost", 0)
+		"open_business":
+			return order.get("price", 0)
+	return 0
+
+
+static func pending_cash(orders: Array, gang: GangData) -> int:
+	var total := 0
+	for o in orders:
+		total += order_cost(o, gang)
+	return total
+
+
+# ---------------------------------------------------------------- weekly
+
+## Extra weekly police money beyond the flat payroll in GangData.upkeep_cost.
+static func weekly_costs(gang: GangData) -> int:
+	var extra := 0
+	for bid in gang.bribe_tiers:
+		var tier: int = gang.bribe_tiers[bid]
+		for id in ActionCatalog.BRIBES:
+			var d: Dictionary = ActionCatalog.BRIBES[id]
+			if d["tier"] == tier and tier > 0:
+				extra += maxi(0, d["weekly"] - 40)   ## 40 already in upkeep_cost via payroll_block_ids
+	return extra
+
+
+## Heat multiplier from bribed cops on this block (on top of HeatSystem's payroll halving).
+static func extra_dampener(gang: GangData, block: Block) -> float:
+	if block == null:
+		return 1.0
+	if gang.bribe_tiers.get(block.block_id, 0) >= 2:
+		return ActionCatalog.BRIBE_DAMPENER[2] / ActionCatalog.BRIBE_DAMPENER[1]
+	return 1.0
+
+
+## Guard strength (0-1) a gang has on a block right now.
+static func guard_for(block: Block, gang_id: String) -> float:
+	if block == null or gang_id == "":
+		return 0.0
+	var g := 0.0
+	var entry: Dictionary = block.guards.get(gang_id, {})
+	if not entry.is_empty() and entry.get("until", -1) >= _turn():
+		g = entry.get("guard", 0.0)
+	var gang: GangData = GameState.get_gang(gang_id)
+	if gang != null and gang.bribe_tiers.get(block.block_id, 0) >= 2:
+		g = maxf(g, ActionCatalog.DIRTY_COP_GUARD)
+	return g
+
+
+## Rackets add heat every week they run.
+static func weekly_for_gang(gang: GangData) -> void:
+	for block: Block in _grid().blocks.values():
+		for b in block.businesses:
+			if b.racket_id != "" and b.is_controlled_by(gang.gang_id):
+				HeatSystem.add_heat(gang, RacketDefs.get_def(b.racket_id).get("heat", 0.0), b, block)
+
+
+## Once a week for the whole city: fear and goodwill fade, guards stand down.
+static func weekly_world() -> void:
+	for block: Block in _grid().blocks.values():
+		for d in [block.fear, block.goodwill]:
+			for k in d.keys():
+				d[k] = d[k] * ActionCatalog.LOCAL_DECAY
+				if d[k] < 0.01:
+					d.erase(k)
+		for k in block.guards.keys():
+			if block.guards[k].get("until", -1) < _turn():
+				block.guards.erase(k)
+
+
+# ---------------------------------------------------------------- resolve
+
+static func _r(ok: bool, text: String, block_id: String) -> Dictionary:
+	return {"ok": ok, "text": text, "block_id": block_id}
+
+
+static func _label(b: Business) -> String:
+	return BusinessDefs.display_name(b.econ_type).to_lower()
+
+
+static func _owner(b: Business) -> Person:
+	var pop = GameState.get("population")
+	if pop == null:
+		return null
+	return pop.owner_of(b.business_id)
+
+
+static func _soften(b: Business, amount: float) -> void:
+	if b.status == Business.Status.DESTROYED or b.is_front():
+		return
+	b.resistance = maxf(0.0, b.resistance - amount)
+
+
+## Violence costs heat and popularity, adds fear (reputation), and when loud
+## spreads softening and fear to the rest of the block and the blocks around.
+static func _violence(gang: GangData, action: String, mode: String, block: Block, target: Business) -> void:
+	var m: Dictionary = ActionCatalog.MODES[mode]
+	var heat := ActionCatalog.heat_for(action, mode) * extra_dampener(gang, block)
+	HeatSystem.add_heat(gang, heat, target, block)
+	gang.reputation = minf(1.0, gang.reputation + heat * 0.003)
+	gang.popularity = maxf(0.0, gang.popularity - heat * 0.002 * m["spread"])
+	var soften: float = ActionCatalog.get_def(action).get("soften", 0.0) * m["soften"]
+	if m["spread"] <= 0.0 or soften <= 0.0:
+		return
+	var g := gang.gang_id
+	for b in block.businesses:
+		if b != target and b.owner_gang_id != g:
+			_soften(b, soften * ActionCatalog.SPREAD_BLOCK)
+	block.fear[g] = minf(1.0, block.fear.get(g, 0.0) + soften * 0.5)
+	for adj: Block in _grid().get_adjacent_blocks(block.grid_x, block.grid_y):
+		for b in adj.businesses:
+			if b.owner_gang_id != g:
+				_soften(b, soften * ActionCatalog.SPREAD_ADJACENT)
+		adj.fear[g] = minf(1.0, adj.fear.get(g, 0.0) + soften * 0.2)
+
+
+static func _soften_amount(action: String, mode: String, b: Business, gang: GangData) -> float:
+	var s: float = ActionCatalog.get_def(action).get("soften", 0.0) * ActionCatalog.MODES[mode]["soften"]
+	if b.is_scouted_by(gang.gang_id, _turn()):
+		s *= ActionCatalog.SCOUT_SOFTEN_BONUS
+	return s * _mod
+
+
+## Men lost on a job: hired thugs go first; without crews, abstract muscle.
+static func _lose_men(gang: GangData, n: int) -> String:
+	if n <= 0:
+		return ""
+	if _crew != null:
+		var lost := mini(n, _crew.thugs)
+		_crew.thugs -= lost
+		if lost > 0:
+			return "%d thug%s lost" % [lost, "" if lost == 1 else "s"]
+		return "your men got away hurt"
+	gang.total_strength = maxi(0, gang.total_strength - n)
+	return "%d muscle lost" % n
+
+
+static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerator) -> Dictionary:
+	var action: String = order.get("action", "")
+	var mode: String = order.get("mode", "loud")
+	if not ActionCatalog.MODES.has(mode) or not ActionCatalog.uses_mode(action):
+		mode = "loud"
+	var bid: String = order.get("block_id", "")
+	var block: Block = _grid().blocks.get(bid)
+	var target: String = ActionCatalog.get_def(action).get("target", "")
+	_crew = TurnManager.order_crew(gang, order) if gang.has_crews() else null
+	_mod = CrewSystem.action_modifier(_crew, action) if _crew != null else 1.0
+
+	if target == "business":
+		var slot: int = order.get("slot", -1)
+		var reach_map: Dictionary = CrewSystem.reachable_blocks(gang, _crew) if _crew != null else {}
+		var why := business_problem(action, block, slot, gang, reach_map)
+		if action == "scout" and why == "Your report on it is still fresh.":
+			why = ""
+		if why != "":
+			return _r(false, "%s at %s called off: %s" % [ActionCatalog.action_name(action), bid, why.to_lower()], bid)
+		var b: Business = block.businesses[slot]
+		match action:
+			"assault": return _assault(gang, mode, block, b)
+			"trash": return _trash(gang, mode, block, b)
+			"torch": return _torch(gang, mode, block, b, rng)
+			"kill": return _kill(gang, mode, block, b, rng)
+			"raid": return _raid(gang, mode, block, b, rng)
+			"attack": return _attack(gang, mode, block, b, order.get("option", "take"), rng)
+			"scout": return _scout(gang, mode, block, b)
+			"open_business": return _open_business(gang, block, b, order.get("price", 0))
+			"open_racket": return _open_racket(gang, block, b, order.get("option", ""))
+	elif action == "patrol":
+		return _patrol(gang, mode, order.get("path", []))
+	else:
+		var why := block_problem(action, block, gang)
+		if why != "":
+			return _r(false, "%s at %s called off: %s" % [ActionCatalog.action_name(action), bid, why.to_lower()], bid)
+		match action:
+			"donate": return _donate(gang, mode, block, order.get("option", ""))
+			"bribe": return _bribe(gang, block, order.get("option", ""))
+			"defend": return _defend(gang, mode, block)
+	return _r(false, "didn't understand an order (%s)." % action, bid)
+
+
+static func _assault(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
+	_soften(b, _soften_amount("assault", mode, b, gang))
+	_violence(gang, "assault", mode, block, b)
+	var who := _owner(b)
+	var name := who.full_name() if who != null else "the owner"
+	return _r(true, "beat up %s at the %s on %s%s. Resistance now %d%%." % [name, _label(b), block.block_id,
+		" in broad daylight" if mode == "loud" else " after closing", int(round(b.resistance * 100))], block.block_id)
+
+
+static func _trash(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
+	_soften(b, _soften_amount("trash", mode, b, gang))
+	b.damaged_until = _turn() + ActionCatalog.TRASH_WEEKS
+	_violence(gang, "trash", mode, block, b)
+	return _r(true, "trashed the %s at %s: takings halved for %d weeks, resistance %d%%." % [_label(b), block.block_id, ActionCatalog.TRASH_WEEKS, int(round(b.resistance * 100))], block.block_id)
+
+
+static func _torch(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
+	var chance := (0.85 + (0.1 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0)) * _mod
+	_violence(gang, "torch", mode, block, b)
+	if rng.randf() > chance:
+		_soften(b, _soften_amount("torch", mode, b, gang) * 0.5)
+		b.damaged_until = _turn() + ActionCatalog.TRASH_WEEKS
+		return _r(false, "the fire at the %s on %s was put out in time. Badly damaged, still standing." % [_label(b), block.block_id], block.block_id)
+	var label := _label(b)
+	b.status = Business.Status.DESTROYED
+	b.destroyed_on_turn = _turn()
+	b.respawn_delay_turns = ActionCatalog.TORCH_RESPAWN
+	b.soft_respawn = true
+	b.owner_gang_id = ""
+	b.resisting_against_gang_id = ""
+	b.backed_by_gang_id = ""
+	b.racket_id = ""
+	return _r(true, "torched the %s at %s. A new tenant, already scared, moves in after %d weeks." % [label, block.block_id, ActionCatalog.TORCH_RESPAWN], block.block_id)
+
+
+static func _kill(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
+	var who := _owner(b)
+	var tough := who.toughness() if who != null else 0.5
+	var chance := 0.65 - tough * 0.25 + (0.2 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0)
+	if mode == "quiet":
+		chance += 0.05   ## caught alone on the way home
+	chance *= _mod
+	_violence(gang, "kill", mode, block, b)
+	var name := who.full_name() if who != null else "the owner"
+	if rng.randf() > clampf(chance, 0.1, 0.95):
+		b.resistance = minf(1.0, b.resistance + 0.1)
+		HeatSystem.add_heat(gang, 4.0, b, block)
+		return _r(false, "the hit on %s (%s, %s) failed. Scared but angry, and talking to the cops." % [name, _label(b), block.block_id], block.block_id)
+	var heir := _succeed(b, who)
+	b.resistance = rng.randf_range(0.03, 0.15)
+	return _r(true, "killed %s, owner of the %s at %s. %s takes over, terrified." % [name, _label(b), block.block_id, heir], block.block_id)
+
+
+## The owner is dead: mark them and hand the business to a grown relative or
+## the longest-serving staff member. Returns the heir's name.
+static func _succeed(b: Business, who: Person) -> String:
+	var pop = GameState.get("population")
+	if pop == null or who == null:
+		return "A new owner"
+	who.deceased = true
+	who.owned_business_ids.erase(b.business_id)
+	who.is_business_owner = not who.owned_business_ids.is_empty()
+	var heir_id := -1
+	var rel: Dictionary = pop.relatives_of(who.id)
+	var candidates: Array = []
+	if rel.get("spouse", -1) >= 0:
+		candidates.append(rel["spouse"])
+	candidates.append_array(rel.get("children", []))
+	candidates.append_array(rel.get("siblings", []))
+	candidates.append_array(pop.staff_of(b.business_id))
+	for c in candidates:
+		var p: Person = pop.get_person(c)
+		if p != null and p.is_adult() and not p.deceased:
+			heir_id = c
+			break
+	if heir_id < 0:
+		pop.owner_by_business.erase(b.business_id)
+		return "A stranger"
+	var heir: Person = pop.get_person(heir_id)
+	pop.owner_by_business[b.business_id] = heir_id
+	heir.is_business_owner = true
+	if not heir.owned_business_ids.has(b.business_id):
+		heir.owned_business_ids.append(b.business_id)
+	return heir.full_name()
+
+
+static func _raid(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
+	var own := b.owner_gang_id == gang.gang_id
+	var chance := 0.95 if own else (0.75 + (0.15 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0) - b.resistance * 0.3) * _mod
+	_violence(gang, "raid", mode, block, b)
+	if rng.randf() > clampf(chance, 0.1, 0.95):
+		return _r(false, "the raid on the %s at %s went wrong: the owner had a shotgun (%s)." % [_label(b), block.block_id, _lose_men(gang, 1)], block.block_id)
+	var take := b.gross_income * rng.randf_range(0.8, 1.6) * (0.6 if mode == "quiet" else 1.0)
+	if RacketDefs.runs_racket_with_synergy(gang.gang_id, _grid(), "raids"):
+		take *= 1.2
+	gang.cash += int(round(take))
+	if own:
+		if rng.randf() < 0.35:
+			b.status = Business.Status.RESISTING
+			b.resisting_against_gang_id = gang.gang_id
+			return _r(false, "robbed your own %s at %s for %s. They've stopped paying: you'll have to win them back." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id)
+		b.resistance = maxf(0.0, b.resistance - 0.1)
+		return _r(true, "robbed your own %s at %s for %s. They got the message and keep paying." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id)
+	_soften(b, _soften_amount("raid", mode, b, gang))
+	return _r(true, "raided the %s at %s for %s." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id)
+
+
+static func _attack(gang: GangData, mode: String, block: Block, b: Business, option: String, rng: RandomNumberGenerator) -> Dictionary:
+	var scouted := b.is_scouted_by(gang.gang_id, _turn())
+	var base: float = CrewSystem.strength(_crew) if _crew != null else gang.total_strength * ActionCatalog.ATTACK_COMMIT
+	var commit := int(base * _mod * (1.2 if scouted else 1.0))
+	if mode == "quiet":
+		commit = int(commit * 1.1)   ## fewer of them awake at night
+	var rival_id := b.owner_gang_id
+	var rival: GangData = GameState.get_gang(rival_id)
+	var was_office := b.econ_type == Business.EconType.OFFICE
+	var racket := b.racket_id
+	_violence(gang, "attack", mode, block, b)
+	var res := TerritorySystem.attempt_siege(b, gang, commit, _grid(), block, rng)
+	var rival_name := rival.display_name if rival != null else "the rivals"
+	if not res.get("success", false):
+		return _r(false, "the attack on %s's %s at %s was beaten back (%s)." % [rival_name, _label(b), block.block_id, _lose_men(gang, maxi(1, int(commit * 0.2)))], block.block_id)
+	_lose_men(gang, int(commit * 0.1))
+	var text := ""
+	if option == "take":
+		b.status = Business.Status.FRONT
+		b.owner_gang_id = gang.gang_id
+		b.garrison_strength = maxi(2, int(commit / 3.0))
+		b.racket_id = racket
+		b.destroyed_on_turn = -1
+		text = "took %s's %s at %s%s." % [rival_name, _label(b), block.block_id, (" with its %s" % RacketDefs.racket_name(racket).to_lower()) if racket != "" else ""]
+	else:
+		b.racket_id = ""
+		b.respawn_delay_turns = 3
+		b.destroyed_on_turn = _turn()
+		text = "destroyed %s's %s at %s." % [rival_name, _label(b), block.block_id]
+	if was_office and rival != null:
+		eliminate(rival_id)
+		text += " Their headquarters is gone: %s is finished." % rival_name
+	return _r(true, text, block.block_id)
+
+
+## A gang lost its headquarters: everything it held is free for the taking.
+static func eliminate(gang_id: String) -> void:
+	var gang: GangData = GameState.get_gang(gang_id)
+	if gang == null:
+		return
+	for block: Block in _grid().blocks.values():
+		for b in block.businesses:
+			if b.owner_gang_id == gang_id and (b.status == Business.Status.PAYING or b.status == Business.Status.FRONT):
+				b.status = Business.Status.NEUTRAL
+				b.owner_gang_id = ""
+				b.garrison_strength = 0
+				b.racket_id = ""
+			if b.backed_by_gang_id == gang_id:
+				b.backed_by_gang_id = ""
+			if b.resisting_against_gang_id == gang_id:
+				b.resisting_against_gang_id = ""
+	gang.is_eliminated = true
+
+
+static func _scout(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
+	b.scouted_until[gang.gang_id] = _turn() + ActionCatalog.SCOUT_WEEKS
+	HeatSystem.add_heat(gang, ActionCatalog.heat_for("scout", mode), b, block)
+	return _r(true, "scouted the %s at %s. %s" % [_label(b), block.block_id, scout_report(b, gang)], block.block_id)
+
+
+## What a scouting report says about a business (also shown on its card).
+static func scout_report(b: Business, gang: GangData) -> String:
+	var parts: Array[String] = []
+	var who := _owner(b)
+	if who != null:
+		var pop = GameState.get("population")
+		var rel: Dictionary = pop.relatives_of(who.id)
+		var family: int = (1 if rel.get("spouse", -1) >= 0 else 0) + rel.get("children", []).size()
+		parts.append("Owner %s, %d, lives on block %s%s; at the shop by day, home after dark." % [who.full_name(), who.age, who.home_block_id,
+			(", %d family at home" % family) if family > 0 else ""])
+	parts.append("Takes %s a week." % HudStyle.money(b.gross_income))
+	if b.is_front():
+		parts.append("Front with %d men inside." % b.garrison_strength)
+	if b.racket_id != "":
+		parts.append("Hides a %s." % RacketDefs.racket_name(b.racket_id).to_lower())
+	if b.backed_by_gang_id != "" and b.backed_by_gang_id != gang.gang_id:
+		var g: GangData = GameState.get_gang(b.backed_by_gang_id)
+		parts.append("Quietly backed by %s." % (g.display_name if g else "a rival"))
+	return " ".join(parts)
+
+
+static func _donate(gang: GangData, mode: String, block: Block, kind: String) -> Dictionary:
+	var d: Dictionary = ActionCatalog.DONATIONS.get(kind, {})
+	if d.is_empty():
+		return _r(false, "no donation chosen.", block.block_id)
+	if gang.cash < d["cost"]:
+		return _r(false, "couldn't afford the %s donation." % d["name"].to_lower(), block.block_id)
+	gang.cash -= d["cost"]
+	var m: Dictionary = ActionCatalog.MODES[mode]
+	var g := gang.gang_id
+	block.goodwill[g] = minf(1.0, block.goodwill.get(g, 0.0) + d["goodwill"])
+	for b in block.businesses:
+		if b.owner_gang_id != g:
+			_soften(b, d["goodwill"] * 0.15)
+	if d["adjacent"] > 0.0:
+		for adj: Block in _grid().get_adjacent_blocks(block.grid_x, block.grid_y):
+			adj.goodwill[g] = minf(1.0, adj.goodwill.get(g, 0.0) + d["adjacent"])
+	gang.popularity = minf(1.0, gang.popularity + d["popularity"] * m["popularity"])
+	var heat: float = d["heat"] + (-2.0 if mode == "quiet" else 0.0)
+	if heat < 0.0:
+		gang.heat = maxf(0.0, gang.heat + heat)
+	return _r(true, "%s to the %s near %s%s." % ["gave" if mode == "loud" else "quietly gave", d["name"].to_lower(), block.block_id,
+		" (popularity up)" if mode == "loud" else " (goodwill, no fanfare)"], block.block_id)
+
+
+static func _bribe(gang: GangData, block: Block, tier_id: String) -> Dictionary:
+	var d: Dictionary = ActionCatalog.BRIBES.get(tier_id, {})
+	if d.is_empty() or d.get("locked", false):
+		return _r(false, "the bribe didn't go through.", block.block_id)
+	var bid := block.block_id
+	match tier_id:
+		"grease":
+			if gang.cash < d["cost"]:
+				return _r(false, "couldn't afford to grease the precinct.", bid)
+			gang.cash -= d["cost"]
+			gang.heat = maxf(0.0, gang.heat + d["heat"])
+			return _r(true, "greased the precinct (heat down %d)." % int(-d["heat"]), bid)
+		"stop":
+			gang.bribe_tiers.erase(bid)
+			HeatSystem.set_payroll(gang, bid, false)
+			return _r(true, "took the cops on %s off the payroll." % bid, bid)
+	gang.bribe_tiers[bid] = d["tier"]
+	HeatSystem.set_payroll(gang, bid, true)
+	return _r(true, "%s on %s: %s a week." % [d["name"].to_lower(), bid, HudStyle.money(d["weekly"])], bid)
+
+
+static func _defend(gang: GangData, mode: String, block: Block) -> Dictionary:
+	var g := gang.gang_id
+	var strength := ActionCatalog.DEFEND_GUARD * (1.15 if mode == "quiet" else 1.0)
+	block.guards[g] = {"guard": maxf(strength, block.guards.get(g, {}).get("guard", 0.0)), "until": _turn()}
+	if mode == "loud":
+		block.fear[g] = minf(1.0, block.fear.get(g, 0.0) + 0.05)
+	return _r(true, "posted men on %s%s." % [block.block_id, " (out of sight, ready for an ambush)" if mode == "quiet" else " (a show of force)"], block.block_id)
+
+
+static func _patrol(gang: GangData, mode: String, path: Array) -> Dictionary:
+	if path.is_empty():
+		return _r(false, "patrol had no route.", "")
+	var g := gang.gang_id
+	var walked := 0
+	for bid in path:
+		var block: Block = _grid().blocks.get(bid)
+		if block == null:
+			continue
+		walked += 1
+		var cur: Dictionary = block.guards.get(g, {})
+		var guard := ActionCatalog.PATROL_GUARD
+		if cur.get("until", -1) >= _turn():
+			guard = maxf(guard, cur.get("guard", 0.0))
+		block.guards[g] = {"guard": guard, "until": _turn()}
+		if mode == "loud":
+			for b in block.businesses:
+				if b.owner_gang_id != g:
+					_soften(b, ActionCatalog.get_def("patrol")["soften"])
+			block.fear[g] = minf(1.0, block.fear.get(g, 0.0) + 0.04)
+	if mode == "loud":
+		HeatSystem.add_heat(gang, ActionCatalog.heat_for("patrol", mode), null, _grid().blocks.get(path[0]))
+	return _r(true, "patrolled %d blocks from %s to %s%s." % [walked, path[0], path[path.size() - 1], "" if mode == "quiet" else ", shops along the way took note"], path[0])
+
+
+static func _open_business(gang: GangData, block: Block, b: Business, cost: int) -> Dictionary:
+	if cost <= 0:
+		cost = open_business_price(block, b, gang)
+	if gang.cash < cost:
+		return _r(false, "couldn't afford to buy the %s at %s." % [_label(b), block.block_id], block.block_id)
+	var rebuilt := b.status == Business.Status.DESTROYED
+	if rebuilt:
+		b.destroyed_on_turn = -1
+		b.soft_respawn = false
+	TerritorySystem.establish_front(b, gang, cost, ActionCatalog.OPEN_GARRISON)
+	b.resistance = 0.0
+	b.resisting_against_gang_id = ""
+	b.backed_by_gang_id = ""
+	return _r(true, "%s the %s at %s for %s. It's your front now." % ["rebuilt" if rebuilt else "bought", _label(b), block.block_id, HudStyle.money(cost)], block.block_id)
+
+
+static func _open_racket(gang: GangData, block: Block, b: Business, racket: String) -> Dictionary:
+	var r := RacketDefs.get_def(racket)
+	if r.is_empty() or not r["fronts"].has(b.econ_type):
+		return _r(false, "that racket doesn't fit the %s at %s." % [_label(b), block.block_id], block.block_id)
+	if gang.cash < r["cost"]:
+		return _r(false, "couldn't afford to set up the %s." % r["name"].to_lower(), block.block_id)
+	gang.cash -= r["cost"]
+	b.racket_id = racket
+	return _r(true, "opened a %s behind the %s at %s (about %s a week)." % [r["name"].to_lower(), _label(b), block.block_id, HudStyle.money(RacketDefs.weekly_income(b, block, _grid()))], block.block_id)

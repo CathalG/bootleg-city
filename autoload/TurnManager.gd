@@ -116,7 +116,11 @@ func end_turn() -> void:
 	_resolve_player_orders()
 	_resolve_ai_gangs()
 	_resolve_income_and_upkeep()
+	for g in GameState.gangs.values():
+		if not g.is_eliminated:
+			ActionSystem.weekly_for_gang(g)   ## racket heat
 	_resolve_heat_consequences()
+	ActionSystem.weekly_world()
 	GameState.grid.tick_respawns(GameState.current_turn)
 
 	for g in GameState.gangs.values():
@@ -264,6 +268,12 @@ func _resolve_player_orders() -> void:
 					var biz_label := _biz_name(biz)
 					var res := SofteningSystem.apply_action(biz, o["action"], player, GameState.current_turn, GameState.rng)
 					_log_result(player, "%s the %s at %s: %s." % [ActionDefs.action_name(o["action"]), biz_label, block.block_id, res.get("outcome", "?")], block.block_id, res.get("outcome", "") != "invalid")
+			"act":
+				var res := ActionSystem.resolve(o, player, GameState.rng)
+				_log_result(player, res["text"], res["block_id"], res["ok"])
+				for g in GameState.gangs.values():
+					if not g.is_player and not g.is_eliminated:
+						_collapse_if_no_fronts(g.gang_id)
 			"bribe":
 				var res := HeatSystem.attempt_bribe(player)
 				if res["success"]:
@@ -311,7 +321,7 @@ func income_breakdown(gang_id: String) -> Dictionary:
 		var split: Dictionary = block.revenue_split_for(gang_id)
 		legal += split["legal"]
 		illegal += split["illegal"]
-	var upkeep: int = gang.upkeep_cost() if gang else 0
+	var upkeep: int = (gang.upkeep_cost() + ActionSystem.weekly_costs(gang)) if gang else 0
 	return {"legal": legal, "illegal": illegal, "upkeep": upkeep, "net": legal + illegal - upkeep}
 
 

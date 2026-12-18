@@ -58,6 +58,17 @@ enum EconType {
 ## Destruction/respawn
 @export var destroyed_on_turn: int = -1
 @export var respawn_delay_turns: int = 0
+@export var soft_respawn: bool = false          ## torched: the new tenant arrives already scared
+
+## Actions overhaul (ActionSystem)
+@export var racket_id: String = ""              ## RacketDefs id hidden in this front ("" none)
+@export var damaged_until: int = -1             ## trashed: takings halved through this turn
+@export var scouted_until: Dictionary = {}      ## gang_id -> last turn their scouting report is fresh
+@export var manager_id: String = ""             ## gangster assigned to run this front (crews system fills it)
+
+
+func is_scouted_by(gang_id: String, turn: int) -> bool:
+	return scouted_until.get(gang_id, -1) >= turn
 
 
 func is_residence() -> bool:

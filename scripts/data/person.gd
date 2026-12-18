@@ -35,6 +35,7 @@ var job_business_id: String = ""    ## "" when they work off the map or not at a
 var occupation: String = ""         ## job title, or School / Homemaker / Retired / Out of work / Child
 var is_business_owner: bool = false
 var owned_business_ids: Array[String] = []   ## a landlord can own several buildings
+var deceased: bool = false          ## killed (ActionSystem kill); stays in the records
 
 
 func full_name() -> String:
