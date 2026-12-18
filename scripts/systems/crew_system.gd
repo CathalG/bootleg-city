@@ -226,15 +226,16 @@ static func new_week(gang: GangData, rng: RandomNumberGenerator) -> void:
 	sync(gang)
 
 
-## Placeholder influence until Fear/Popularity exist: what you hold, plus
-## your name on the street.
+## Pull with the street, for the recruit pool: what you hold, plus your name
+## (reputation, from violence) and popularity (from donations), which counts
+## double: people would rather work for a man they like.
 static func influence(gang: GangData) -> int:
 	var held := 0
 	for block: Block in GameState.grid.blocks.values():
 		for b in block.businesses:
 			if b.is_controlled_by(gang.gang_id):
 				held += 1
-	return held + int(round(gang.reputation * 20.0))
+	return held + int(round(gang.reputation * 10.0 + gang.popularity * 20.0))
 
 
 static func pool_capacity(gang: GangData) -> int:

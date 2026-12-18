@@ -63,6 +63,9 @@ var date_label: Label
 var btn_details: Button
 
 var action_menu: ActionMenu
+var crew_strip: HBoxContainer        ## bottom bar: one chip per crew with its action meter
+var personnel: PersonnelScreen       ## P: crews, gear, thugs, recruits
+var extort_area: ExtortArea          ## Extort: drag-pick businesses, tick or X
 var btn_end_turn: Button
 var orders_box: HFlowContainer
 var orders_hint: Label
@@ -96,6 +99,7 @@ func _ready() -> void:
 	_build_action_menu()
 	_build_drawer()
 	_build_overlays()
+	_build_personnel()
 	_build_props()
 	_mark_week_start()
 	_set_drawer_open(true)
@@ -329,6 +333,7 @@ func _build_bottom_bar() -> void:
 	row.offset_bottom = -GAP
 	row.add_theme_constant_override("separation", 8)
 	add_child(row)
+	_build_crew_strip(row)
 
 	var orders := PanelContainer.new()
 	orders.add_theme_stylebox_override("panel", HudBrass.frame_box("leather", 12))
@@ -644,7 +649,7 @@ func _refresh_top_bar() -> void:
 		heat_col = Color(0.95, 0.7, 0.3)
 	heat_label.add_theme_color_override("font_color", heat_col)
 	heat_trend.set_dir(signi(int(round(me.heat - _week_start.get("heat", me.heat)))))
-	actions_label.text = "%d / %d" % [me.actions_left, me.max_actions()]
+	actions_label.text = "%d / %d" % [me.actions_remaining(), me.max_actions()]
 	var held := _held_counts(me.gang_id)
 	territory_label.text = "%d Block%s" % [held["blocks"], "" if held["blocks"] == 1 else "s"]
 	territory_label.get_parent().get_parent().get_parent().tooltip_text = "%d blocks fully controlled, %d businesses paying you or fronting for you.\nYou can only move into blocks next to ones you fully control." % [held["blocks"], held["businesses"]]
@@ -681,6 +686,9 @@ func _refresh_top_bar() -> void:
 
 func _refresh_buttons() -> void:
 	action_menu.refresh()
+	_refresh_crew_strip()
+	if personnel != null:
+		personnel.refresh()
 
 
 ## Why an action in the menu can't be used right now ("" when it can).
@@ -688,8 +696,8 @@ func _action_problem(id: String) -> String:
 	var me := GameState.get_player()
 	if me.actions_remaining() <= 0:
 		return "Out of actions this week."
-	if id == "extort" and _targets().is_empty():
-		return "Select blocks on the map first."
+	if id == "extort" and me.has_crews() and me.active_crew().actions_left <= 0:
+		return "%s has no actions left this week." % me.active_crew().display_name()
 	var free_cash := me.cash - ActionSystem.pending_cash(TurnManager.pending_orders, me)
 	if id == "donate" and free_cash < 200:
 		return "Not enough cash (donations start at $200)."
@@ -735,6 +743,12 @@ func _refresh_grid_colors() -> void:
 			block_orders[pb] = true
 		if bid == "":
 			continue
+		for t in o.get("targets", []):
+			if not marked.has(t["block_id"]):
+				marked[t["block_id"]] = [] as Array[int]
+			marked[t["block_id"]].append(t["slot"])
+		if o.has("targets"):
+			continue
 		if o.has("slot"):
 			if not marked.has(bid):
 				marked[bid] = [] as Array[int]
@@ -751,8 +765,15 @@ func _refresh_grid_colors() -> void:
 	## Business orders dim everything but valid lots; block orders just outline
 	## the block under the mouse (and the patrol route so far).
 	var lot_aim: bool = target_kind != "" and ActionCatalog.get_def(target_action_id).get("target", "") == "business"
-	city_view.target_mode = lot_aim
+	city_view.target_mode = lot_aim or _extorting()
 	city_view.valid_slots.clear()
+	if _extorting():
+		for bid in extort_area.valid:
+			city_view.valid_slots[bid] = extort_area.valid[bid]
+		for t in extort_area.picks:
+			if not marked.has(t["block_id"]):
+				marked[t["block_id"]] = [] as Array[int]
+			marked[t["block_id"]].append(t["slot"])
 	if lot_aim:
 		for block: Block in GameState.grid.blocks.values():
 			var valid: Array[int] = []
@@ -894,7 +915,10 @@ func _refresh_gang_status() -> void:
 
 func _order_text(o: Dictionary) -> String:
 	match o["type"]:
-		"extort": return "Extort every non-paying business at %s" % o["block_id"]
+		"extort":
+			if o.has("targets"):
+				return "%s: extort %d businesses (%d action%s)" % [_crew_name(o), o["targets"].size(), o.get("cost", 1), "" if o.get("cost", 1) == 1 else "s"]
+			return "Extort every non-paying business at %s" % o["block_id"]
 		"siege": return "Attack %s at %s" % [o.get("label", "front"), o["block_id"]]
 		"soften": return "%s %s at %s" % [ActionDefs.action_name(o["action"]), o.get("label", "business"), o["block_id"]]
 		"bribe": return "Bribe the police"
@@ -928,7 +952,10 @@ func _act_text(o: Dictionary) -> String:
 
 func _order_chip_text(o: Dictionary) -> String:
 	match o["type"]:
-		"extort": return "Extort %s" % o["block_id"]
+		"extort":
+			if o.has("targets"):
+				return "Extort ×%d" % o["targets"].size()
+			return "Extort %s" % o["block_id"]
 		"siege": return "Attack %s" % o["block_id"]
 		"soften": return "%s %s" % [ActionDefs.action_name(o["action"]).split("/")[0], o["block_id"]]
 		"bribe": return "Bribe"
@@ -1190,6 +1217,10 @@ func _update_selection() -> void:
 
 
 func _on_grid_input(event: InputEvent) -> void:
+	if _extorting():
+		if not extort_area.handle_input(event) and event is InputEventMouseMotion:
+			_update_mouse_hover(event.position)
+		return
 	if target_kind != "":
 		_handle_target_input(event)
 		return
@@ -1323,6 +1354,23 @@ func _queue(order: Dictionary) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
+	if event.keycode == KEY_P:
+		_toggle_personnel()
+		get_viewport().set_input_as_handled()
+		return
+	if personnel.visible and event.keycode == KEY_ESCAPE:
+		_toggle_personnel()
+		get_viewport().set_input_as_handled()
+		return
+	if _extorting():
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+			_confirm_extort()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_ESCAPE:
+			_end_extort()
+			get_viewport().set_input_as_handled()
+			return
 	if action_menu.handle_key(event.keycode):
 		get_viewport().set_input_as_handled()
 		return
@@ -1363,33 +1411,190 @@ func _targets() -> Array[Block]:
 
 
 func _on_extort_pressed() -> void:
-	## One action per block: the order goes after every business there that is
-	## not already paying you.
+	## Extort mode: drag a box over the map to pick businesses, then tick to
+	## queue one order for the active crew (one action per
+	## CrewDefs.EXTORT_PER_ACTION businesses) or X to drop it. Blocks already
+	## selected start picked. Pressing Extort again backs out.
+	if _extorting():
+		_end_extort()
+		return
 	_exit_target_mode()
-	var queued := 0
-	var out_of_actions := false
-	var blocked_by_rule := 0
+	var me := GameState.get_player()
+	var crew := me.active_crew()
+	var reach := CrewSystem.reachable_blocks(me, crew) if crew != null else {}
+	var queued := {}
+	for o in TurnManager.pending_orders:
+		for t in o.get("targets", []):
+			queued["%s|%d" % [t["block_id"], t["slot"]]] = true
+	var valid := {}
+	for block: Block in GameState.grid.blocks.values():
+		var slots: Array[int] = []
+		for i in block.businesses.size():
+			if TurnManager.extort_valid(block, i, me.gang_id, reach) and not queued.has("%s|%d" % [block.block_id, i]):
+				slots.append(i)
+		if not slots.is_empty():
+			valid[block.block_id] = slots
+	if valid.is_empty():
+		_on_turn_log("Nothing within reach to extort. Take a block completely, or get the crew a car.")
+		return
+	## Blocks already selected start picked, as many as the crew can manage.
+	var room: int = (crew.actions_left if crew != null else me.actions_remaining()) * CrewDefs.EXTORT_PER_ACTION
+	var pre: Array = []
 	for block in _targets():
-		if not TerritorySystem.can_operate_in(block, GameState.get_player(), GameState.grid):
-			blocked_by_rule += 1
-			continue
-		if TurnManager.extort_targets(block, GameState.player_gang_id).is_empty():
-			continue
-		if not TurnManager.queue_order({"type": "extort", "block_id": block.block_id}):
-			out_of_actions = true
-			break
-		queued += 1
-	if queued == 0:
-		if out_of_actions:
-			_on_turn_log("Out of actions this week.")
-		elif blocked_by_rule > 0:
-			_on_turn_log("You can only extort in blocks where you already operate, or next to a block you fully control.")
-		else:
-			_on_turn_log("Nothing to extort there.")
-	elif out_of_actions:
-		_on_turn_log("Queued %d block extortions, then ran out of actions." % queued)
+		for i in valid.get(block.block_id, []):
+			if pre.size() < room:
+				pre.append({"block_id": block.block_id, "slot": i})
+	extort_area.begin(valid, pre)
+	action_menu.set_active("extort")
+	city_view.mouse_default_cursor_shape = Control.CURSOR_CROSS
+	_on_turn_log("Extort: drag over the businesses to lean on, then tick.")
+	_refresh_grid_colors()
+
+
+func _extorting() -> bool:
+	return extort_area != null and extort_area.visible
+
+
+func _extort_summary() -> void:
+	var me := GameState.get_player()
+	var crew := me.active_crew()
+	var n := extort_area.picks.size()
+	var cost := TurnManager.extort_cost(n)
+	var left := crew.actions_left if crew != null else me.actions_remaining()
+	var who := crew.display_name() if crew != null else "You"
+	var text := "%s  ·  extort %d business%s  ·  %d of %d action%s" % [who, n, "" if n == 1 else "es", cost, left, "" if left == 1 else "s"]
+	if n == 0:
+		text = "%s  ·  drag over businesses to pick them" % who
+	elif cost > left:
+		text += "  ·  too many for this crew"
+	extort_area.set_summary(text, n > 0 and cost <= left)
+	_refresh_grid_colors()
+
+
+func _confirm_extort() -> void:
+	var picks: Array = extort_area.picks.duplicate()
+	if picks.is_empty():
+		return
+	var cost := TurnManager.extort_cost(picks.size())
+	var order := {"type": "extort", "targets": picks, "block_id": picks[0]["block_id"], "cost": cost, "crew_id": ""}
+	if not TurnManager.queue_order(order):
+		_on_turn_log("Not enough actions: that needs %d." % cost)
+		return
+	_on_turn_log("Queued: " + _order_text(order))
+	_end_extort()
+	_refresh_all()
+
+
+func _end_extort() -> void:
+	if extort_area == null or not extort_area.visible:
+		return
+	extort_area.end()
+	action_menu.set_active("")
+	city_view.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	_refresh_grid_colors()
+
+
+func _crew_name(o: Dictionary) -> String:
+	var c := TurnManager.order_crew(GameState.get_player(), o)
+	return c.display_name() if c != null else "Your men"
+
+
+# ---------------------------------------------------------------- crews
+
+## Bottom bar, left: one chip per crew (name and a meter of the actions it
+## has left); clicking one makes it the crew new orders go to. Then the
+## Personnel button (P).
+func _build_crew_strip(row: HBoxContainer) -> void:
+	crew_strip = HBoxContainer.new()
+	crew_strip.add_theme_constant_override("separation", 6)
+	row.add_child(crew_strip)
+	var btn := _hud_button("PERSONNEL", "Crews, captains, weapons, vehicles, thugs and recruits (P)")
+	btn.custom_minimum_size = Vector2(150, BOTTOM_H)
+	btn.add_theme_font_size_override("font_size", 18)
+	btn.add_theme_color_override("font_color", HudBrass.BRASS_HI)
+	btn.pressed.connect(_toggle_personnel)
+	row.add_child(btn)
+
+
+func _refresh_crew_strip() -> void:
+	if crew_strip == null:
+		return
+	for c in crew_strip.get_children():
+		crew_strip.remove_child(c)
+		c.queue_free()
+	var me := GameState.get_player()
+	for i in me.crews.size():
+		var crew: Crew = me.crews[i]
+		var active := i == me.active_crew_idx
+		var b := _hud_button("", "%s: %d of %d actions left this week, strength %d.\nClick to give new orders to this crew." % [
+			crew.display_name(), crew.actions_left, CrewSystem.max_actions(crew), int(round(CrewSystem.strength(crew)))])
+		b.toggle_mode = true
+		b.set_pressed_no_signal(active)
+		b.custom_minimum_size = Vector2(170, BOTTOM_H)
+		var col := VBoxContainer.new()
+		col.set_anchors_preset(Control.PRESET_FULL_RECT)
+		col.offset_left = 14
+		col.offset_right = -12
+		col.offset_top = 10
+		col.offset_bottom = -10
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_theme_constant_override("separation", 4)
+		var name_l := HudBrass.value(16)
+		name_l.text = crew.display_name()
+		name_l.clip_text = true
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if active:
+			name_l.add_theme_color_override("font_color", HudBrass.BRASS_HI)
+		col.add_child(name_l)
+		var meter_row := HBoxContainer.new()
+		meter_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		meter_row.add_theme_constant_override("separation", 6)
+		var meter := PersonCard.ActionMeter.new()
+		meter.set_actions(crew.actions_left, CrewSystem.max_actions(crew))
+		meter_row.add_child(meter)
+		var n := HudBrass.caption("%d / %d" % [crew.actions_left, CrewSystem.max_actions(crew)])
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		meter_row.add_child(n)
+		col.add_child(meter_row)
+		b.add_child(col)
+		var idx := i
+		b.pressed.connect(func():
+			me.active_crew_idx = idx
+			if _extorting():
+				_end_extort()
+				_on_extort_pressed()     ## re-aim with the new crew's reach
+			_refresh_all())
+		crew_strip.add_child(b)
+
+
+func _build_personnel() -> void:
+	personnel = PersonnelScreen.new()
+	personnel.anchor_right = 1.0
+	personnel.anchor_bottom = 1.0
+	personnel.offset_left = GAP + ActionMenu.WIDTH + GAP
+	personnel.offset_right = -GAP
+	personnel.offset_top = GAP + TOP_H + GAP
+	personnel.offset_bottom = -GAP - BOTTOM_H - GAP
+	personnel.visible = false
+	personnel.changed.connect(_refresh_all)
+	personnel.closed.connect(_toggle_personnel)
+	personnel.notice.connect(_notice)
+	add_child(personnel)
+	extort_area = ExtortArea.new(city_view)
+	extort_area.picks_changed.connect(_extort_summary)
+	extort_area.confirmed.connect(_confirm_extort)
+	extort_area.cancelled.connect(_end_extort)
+	city_view.add_child(extort_area)
+
+
+func _toggle_personnel() -> void:
+	if personnel.visible:
+		personnel.visible = false
 	else:
-		_on_turn_log("Queued extortion of %d block(s)." % queued)
+		_end_extort()
+		_exit_target_mode()
+		personnel.open()
 	_refresh_all()
 
 
@@ -1398,6 +1603,9 @@ func _on_action_picked(id: String) -> void:
 	## order again puts it away.
 	if id == target_action_id:
 		_exit_target_mode()
+		return
+	if id == "extort" and _extorting():
+		_end_extort()
 		return
 	_exit_target_mode()
 	var why := _action_problem(id)
@@ -1422,6 +1630,7 @@ func _on_action_picked(id: String) -> void:
 
 
 func _exit_target_mode() -> void:
+	_end_extort()
 	target_kind = ""
 	target_action_id = ""
 	target_label = ""
@@ -1440,6 +1649,7 @@ func _on_order_activated(index: int) -> void:
 
 
 func _on_end_turn_pressed() -> void:
+	_end_extort()
 	_exit_target_mode()
 	heat_entries.clear()
 	hover_block_id = ""
