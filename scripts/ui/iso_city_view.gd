@@ -185,6 +185,7 @@ var _cycle_hold := 0.0
 var _cycle_rng := RandomNumberGenerator.new()
 var _mood_redraw := 0.0             ## time since a long fade last re-recorded the mood-tinted layers
 var _cycle_button: Control
+var _mute_button: Control
 var _toast := ""
 var _toast_left := 0.0
 var _lights := {}                  ## art name -> lit-window Texture2D (optional)
@@ -939,6 +940,48 @@ func _place_cycle_button() -> void:
 	var at := Vector2(size.x - hud_right - _cycle_button.size.x - 14.0, hud_top + 14.0)
 	if _cycle_button.position != at:
 		_cycle_button.position = at
+	if _mute_button == null:
+		_mute_button = MuteToggle.new()
+		add_child(_mute_button)
+	var mute_at := at - Vector2(_mute_button.size.x + 8.0, 0.0)
+	if _mute_button.position != mute_at:
+		_mute_button.position = mute_at
+
+
+## Sound on/off for the whole game (the Master bus), beside the cycle switch.
+class MuteToggle extends Control:
+	var hover := false
+
+	func _init() -> void:
+		size = Vector2(34, 34)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tooltip_text = "Sound on/off"
+		mouse_entered.connect(func(): hover = true; queue_redraw())
+		mouse_exited.connect(func(): hover = false; queue_redraw())
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
+			queue_redraw()
+			accept_event()
+
+	func _draw() -> void:
+		var muted := AudioServer.is_bus_mute(0)
+		var r := Rect2(Vector2.ZERO, size)
+		var brass := Color(0.78, 0.62, 0.32) if not hover else Color(0.92, 0.76, 0.42)
+		draw_rect(r, Color(0.07, 0.09, 0.07, 0.88))
+		draw_rect(r.grow(-1), brass, false, 2.0)
+		var ink := Color(1.0, 0.9, 0.7) if not muted else Color(0.7, 0.66, 0.58)
+		# a speaker: box and cone
+		draw_colored_polygon(PackedVector2Array([Vector2(7, 13), Vector2(12, 13), Vector2(18, 8),
+				Vector2(18, 26), Vector2(12, 21), Vector2(7, 21)]), ink)
+		if muted:
+			draw_line(Vector2(21, 13), Vector2(28, 21), Color(0.9, 0.35, 0.3), 2.0)
+			draw_line(Vector2(28, 13), Vector2(21, 21), Color(0.9, 0.35, 0.3), 2.0)
+		else:
+			draw_arc(Vector2(18, 17), 5.0, -0.9, 0.9, 8, ink, 1.5)
+			draw_arc(Vector2(18, 17), 9.0, -0.9, 0.9, 10, ink, 1.5)
 
 
 ## A small brass-rimmed switch: sun and moon, lit when the cycle runs.
