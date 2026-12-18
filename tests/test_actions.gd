@@ -1,0 +1,231 @@
+extends Node
+## Headless check of the actions overhaul (ActionCatalog / ActionSystem / RacketDefs).
+## Runs as a scene so the autoloads (GameState, TurnManager) exist:
+##   godot --headless --path . res://tests/test_actions.tscn
+## Builds a seeded city, queues each order the way the menu does and ends
+## the week, then checks the outcome. Exit 1 if any check fails.
+
+const SEED := 1925
+
+var failures: Array[String] = []
+var gs: Node
+var tm: Node
+
+
+func _ready() -> void:
+	gs = get_node("/root/GameState")
+	tm = get_node("/root/TurnManager")
+	_run()
+	if failures.is_empty():
+		print("\nALL ACTION CHECKS PASSED")
+		get_tree().quit(0)
+	else:
+		for f in failures:
+			printerr("FAIL: ", f)
+		get_tree().quit(1)
+
+
+func _expect(ok: bool, what: String) -> void:
+	print(("  ok   " if ok else "  FAIL ") + what)
+	if not ok:
+		failures.append(what)
+
+
+func _me() -> GangData:
+	return gs.get_player()
+
+
+func _home() -> Block:
+	for block: Block in gs.grid.blocks.values():
+		if block.get_front_owner() == gs.player_gang_id:
+			return block
+	return null
+
+
+## First lot on `block` that `action` can target.
+func _slot_for(action: String, block: Block) -> int:
+	for i in block.businesses.size():
+		if ActionSystem.business_problem(action, block, i, _me()) == "":
+			return i
+	return -1
+
+
+func _act(action: String, block: Block, slot := -1, mode := "loud", option := "", extra := {}) -> Dictionary:
+	var o := {"type": "act", "action": action, "block_id": block.block_id, "mode": mode, "crew_id": ""}
+	if slot >= 0:
+		o["slot"] = slot
+	if option != "":
+		o["option"] = option
+	o.merge(extra, true)
+	return ActionSystem.resolve(o, _me(), gs.rng)
+
+
+func _run() -> void:
+	gs.reset_new_game(SEED)
+	var me := _me()
+	me.cash = 50000
+	me.total_strength = 60
+	var home := _home()
+	_expect(home != null, "player starts with a home block")
+
+	# Catalog sanity
+	for id in ActionCatalog.ACTIONS:
+		var def: Dictionary = ActionCatalog.ACTIONS[id]
+		var cats := ActionCatalog.CATEGORIES.map(func(c): return c["id"])
+		_expect(cats.has(def["category"]), "%s sits in a real category" % id)
+	_expect(RacketDefs.TABLE.size() >= 12, "at least 12 rackets defined")
+	for id in RacketDefs.TABLE:
+		_expect(not RacketDefs.TABLE[id]["fronts"].is_empty(), "racket %s has fronts" % id)
+
+	# Quiet vs loud: same assault, loud makes more heat and scares the block.
+	var slot := _slot_for("assault", home)
+	_expect(slot >= 0, "an assault target exists on the home block")
+	var target: Business = home.businesses[slot]
+	var neighbour: Business = null
+	for b in home.businesses:
+		if b != target and b.owner_gang_id != me.gang_id and not b.is_front():
+			neighbour = b
+			break
+	target.resistance = 0.6
+	if neighbour:
+		neighbour.resistance = 0.6
+	me.heat = 0.0
+	var r := _act("assault", home, slot, "quiet")
+	var quiet_heat := me.heat
+	_expect(r["ok"], "quiet assault resolves: " + r["text"])
+	_expect(neighbour == null or is_equal_approx(neighbour.resistance, 0.6), "quiet assault leaves the neighbours alone")
+	target.resistance = 0.6
+	me.heat = 0.0
+	r = _act("assault", home, slot, "loud")
+	_expect(me.heat > quiet_heat, "loud assault makes more heat than quiet (%.1f > %.1f)" % [me.heat, quiet_heat])
+	_expect(neighbour == null or neighbour.resistance < 0.6, "loud assault softens the neighbours")
+	_expect(home.fear.get(me.gang_id, 0.0) > 0.0, "loud assault leaves the block afraid")
+	_expect(target.resistance < 0.6, "assault softens the target")
+
+	# Trash halves takings
+	r = _act("trash", home, slot)
+	_expect(target.damaged_until >= gs.current_turn, "trash damages the business")
+
+	# Kill: retry until it lands (it can fail by design)
+	var killed := false
+	for i in 10:
+		r = _act("kill", home, slot)
+		if r["ok"]:
+			killed = true
+			break
+	_expect(killed, "a kill lands within 10 tries: " + r["text"])
+	_expect(target.status != Business.Status.DESTROYED and target.resistance <= 0.15, "after a kill the business stays, with a scared new owner")
+
+	# Scout then raid
+	r = _act("scout", home, slot, "quiet")
+	_expect(target.is_scouted_by(me.gang_id, gs.current_turn), "scout marks the business: " + r["text"])
+	var cash0 := me.cash
+	for i in 6:
+		r = _act("raid", home, slot)
+		if r["ok"]:
+			break
+	_expect(me.cash > cash0, "a raid brings in cash: " + r["text"])
+
+	# Torch
+	var torched := false
+	for i in 6:
+		r = _act("torch", home, slot)
+		if target.status == Business.Status.DESTROYED:
+			torched = true
+			break
+	_expect(torched and target.soft_respawn, "torch destroys the business and the next tenant is soft")
+
+	# Open business on the burnt lot, then a racket in it if one fits, else on another front
+	var price := ActionSystem.open_business_price(home, target, me)
+	r = _act("open_business", home, slot, "loud", "", {"price": price})
+	_expect(target.is_front() and target.owner_gang_id == me.gang_id, "open business makes a front: " + r["text"])
+	var racket_block: Block = null
+	var racket_slot := -1
+	for block: Block in gs.grid.blocks.values():
+		for i in block.businesses.size():
+			var b: Business = block.businesses[i]
+			if b.status == Business.Status.NEUTRAL and not RacketDefs.fitting(b.econ_type).is_empty() and b.econ_type != Business.EconType.RESIDENCE:
+				racket_block = block
+				racket_slot = i
+				break
+		if racket_block:
+			break
+	r = _act("open_business", racket_block, racket_slot, "loud", "", {"price": ActionSystem.open_business_price(racket_block, racket_block.businesses[racket_slot], me)})
+	_expect(r["ok"], "buy a business outside your patch: " + r["text"])
+	var rb: Business = racket_block.businesses[racket_slot]
+	var rid: String = RacketDefs.fitting(rb.econ_type)[0]
+	var illegal0: int = racket_block.revenue_split_for(me.gang_id)["illegal"]
+	r = _act("open_racket", racket_block, racket_slot, "loud", rid)
+	_expect(rb.racket_id == rid, "open racket installs %s: %s" % [rid, r["text"]])
+	_expect(racket_block.revenue_split_for(me.gang_id)["illegal"] > illegal0, "the racket adds weekly illegal income")
+	me.heat = 0.0
+	ActionSystem.weekly_for_gang(me)
+	_expect(me.heat > 0.0, "a running racket adds weekly heat")
+
+	# Donations: popularity loud, goodwill either way; goodwill lowers hostility
+	var h0 := TerritorySystem.hostility_for(racket_block, me, gs.grid)
+	r = _act("donate", racket_block, -1, "loud", "church")
+	_expect(me.popularity > 0.0, "a loud donation raises popularity")
+	_expect(racket_block.goodwill.get(me.gang_id, 0.0) > 0.0, "a donation leaves goodwill")
+	_expect(TerritorySystem.hostility_for(racket_block, me, gs.grid) <= h0, "goodwill does not raise hostility")
+
+	# Bribes
+	me.heat = 40.0
+	r = _act("bribe", home, -1, "loud", "grease")
+	_expect(me.heat < 40.0, "greasing the precinct cuts heat")
+	r = _act("bribe", home, -1, "loud", "dirty_cops")
+	_expect(me.bribe_tiers.get(home.block_id, 0) == 2 and me.payroll_block_ids.has(home.block_id), "dirty cops put the beat on the payroll")
+	_expect(ActionSystem.weekly_costs(me) > 0, "dirty cops cost extra each week")
+	_expect(ActionSystem.guard_for(home, me.gang_id) > 0.0, "dirty cops guard the block")
+	var before := me.heat
+	HeatSystem.add_heat(me, 10.0, null, home)
+	_expect(me.heat - before < 5.0, "heat on a dirty-cop beat is cut by more than half")
+	r = _act("bribe", home, -1, "loud", "stop")
+	_expect(not me.bribe_tiers.has(home.block_id), "stop paying takes the beat off")
+
+	# Defend and patrol
+	r = _act("defend", home, -1, "quiet")
+	_expect(ActionSystem.guard_for(home, me.gang_id) >= ActionCatalog.DEFEND_GUARD, "defend guards the block")
+	var path: Array = [home.block_id]
+	for adj: Block in gs.grid.get_adjacent_blocks(home.grid_x, home.grid_y):
+		if ActionSystem.path_problem(path, adj, me) == "":
+			path.append(adj.block_id)
+			break
+	r = ActionSystem.resolve({"type": "act", "action": "patrol", "block_id": path[0], "path": path, "mode": "loud"}, me, gs.rng)
+	_expect(r["ok"] and ActionSystem.guard_for(gs.grid.blocks[path[path.size() - 1]], me.gang_id) > 0.0, "patrol guards its route: " + r["text"])
+
+	# Attack a rival's office (scouted, strong): taking it wipes the gang out
+	var rival_block: Block = null
+	var rival_slot := -1
+	for block: Block in gs.grid.blocks.values():
+		for i in block.businesses.size():
+			var b: Business = block.businesses[i]
+			if b.is_front() and b.owner_gang_id != me.gang_id and b.econ_type == Business.EconType.OFFICE:
+				rival_block = block
+				rival_slot = i
+		if rival_block:
+			break
+	var rival_id: String = rival_block.businesses[rival_slot].owner_gang_id
+	_act("scout", rival_block, rival_slot)
+	me.total_strength = 200
+	r = _act("attack", rival_block, rival_slot, "loud", "take")
+	_expect(r["ok"], "attack on a rival office wins with big muscle: " + r["text"])
+	_expect(gs.get_gang(rival_id).is_eliminated, "taking a rival's HQ eliminates that gang")
+	_expect(rival_block.businesses[rival_slot].owner_gang_id == me.gang_id, "the office is now yours")
+
+	# Whole week through TurnManager with an act order
+	var b2 := _home()
+	var s2 := _slot_for("assault", b2)
+	if s2 >= 0:
+		me.actions_left = me.max_actions()
+		tm.queue_order({"type": "act", "action": "assault", "block_id": b2.block_id, "slot": s2, "mode": "loud", "crew_id": ""})
+		tm.end_turn()
+		var found := false
+		for res in tm.last_results:
+			if res["gang_id"] == me.gang_id and "beat up" in res["text"]:
+				found = true
+		_expect(found, "an act order resolves at End of Week")
+
+	# Invalid targets are refused
+	_expect(ActionSystem.business_problem("open_racket", home, 0, me) != "" or home.businesses[0].is_front(), "open racket needs one of your fronts")
+	_expect(ActionSystem.business_problem("attack", home, _slot_for("assault", home) if _slot_for("assault", home) >= 0 else 0, me) != "", "attack refuses non-fronts")

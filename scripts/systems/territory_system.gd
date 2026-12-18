@@ -14,6 +14,8 @@ const HOSTILITY_PER_RIVAL_ON_BLOCK := 0.02       ## per rival-controlled busines
 const HOSTILITY_PER_RIVAL_ADJACENT := 0.005      ## per rival-controlled business on a neighbouring block
 const HOSTILITY_REPUTATION_WEIGHT := 0.10        ## x gang.reputation (0-1)
 const HOSTILITY_MAX := 0.20
+const HOSTILITY_FEAR_WEIGHT := 0.08       ## x block.fear[gang] (0-1)
+const HOSTILITY_GOODWILL_WEIGHT := 0.10   ## x block.goodwill[gang] (0-1)
 
 
 ## A block is fully controlled when every slot in it (residences included)
@@ -54,6 +56,9 @@ static func hostility_for(block: Block, gang: GangData, grid: CityGrid) -> float
 	for adj in grid.get_adjacent_blocks(block.grid_x, block.grid_y):
 		h += _rival_controlled_count(adj, gang.gang_id) * HOSTILITY_PER_RIVAL_ADJACENT
 	h += gang.reputation * HOSTILITY_REPUTATION_WEIGHT
+	## Local feeling (ActionSystem): fear from loud violence, goodwill from donations.
+	h -= block.fear.get(gang.gang_id, 0.0) * HOSTILITY_FEAR_WEIGHT
+	h -= block.goodwill.get(gang.gang_id, 0.0) * HOSTILITY_GOODWILL_WEIGHT
 	return clampf(h, 0.0, HOSTILITY_MAX)
 
 
@@ -66,11 +71,17 @@ static func attempt_extort(business: Business, acting_gang: GangData, owner_bloc
 		push_warning("attempt_extort called on a FRONT business - use attempt_siege instead")
 		return {"success": false, "reason": "is_front"}
 
+	# Men posted by the current owner (Defend / Patrol / dirty cops) may see them off.
+	if business.status == Business.Status.PAYING and business.owner_gang_id != acting_gang.gang_id:
+		if rng.randf() < ActionSystem.guard_for(owner_block, business.owner_gang_id):
+			return {"success": false, "reason": "guarded"}
+
 	# Fresh target (not already holding out): the only thing that can stop it is
 	# block hostility. A hostile response turns the business into a holdout,
 	# which then needs softening (its stubbornness is business.resistance).
 	if business.status != Business.Status.RESISTING:
-		if rng.randf() < hostility_for(owner_block, acting_gang, GameState.grid):
+		## Softened owners (low resistance) are less likely to turn hostile.
+		if rng.randf() < hostility_for(owner_block, acting_gang, GameState.grid) * (0.5 + business.resistance * 1.5):
 			business.status = Business.Status.RESISTING
 			business.resisting_against_gang_id = acting_gang.gang_id
 			return {"success": false, "reason": "hostile"}
@@ -112,6 +123,7 @@ static func attempt_siege(business: Business, acting_gang: GangData, committed_s
 
 	var defense := business.garrison_strength
 	defense += _adjacent_defense_buff(grid, block, business.owner_gang_id)
+	defense += int(ActionSystem.guard_for(block, business.owner_gang_id) * ActionCatalog.GUARD_SIEGE_STRENGTH)
 
 	var home_bonus := 1.1 if block.has_any_presence_of(business.owner_gang_id) else 1.0
 	var attack_roll: float = committed_strength * rng.randf_range(0.8, 1.2)

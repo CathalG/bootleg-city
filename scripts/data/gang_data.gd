@@ -18,6 +18,15 @@ var actions_left: int = 10
 ## Police / heat
 @export var heat: float = 0.0
 @export var payroll_block_ids: Array[String] = []   ## blocks with beat cops on payroll
+@export var bribe_tiers: Dictionary = {}            ## block_id -> 1 look the other way, 2 dirty cops (ActionCatalog.BRIBES)
+
+## Popularity (0-1): goodwill bought with donations; loud violence costs it.
+## reputation above is the fear side. Influence = the two together.
+@export var popularity: float = 0.0
+
+
+func influence() -> float:
+	return clampf((reputation + popularity) * 0.5, 0.0, 1.0)
 
 ## Succession tracking (AI gangs only - flavor-only for V1)
 @export var boss_name: String = ""

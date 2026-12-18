@@ -21,6 +21,7 @@ static func add_heat(gang: GangData, base_amount: float, business: Business = nu
 
 	if block != null and gang.payroll_block_ids.has(block.block_id):
 		multiplier *= ActionDefs.PAYROLL_BLOCK_HEAT_DAMPENER
+		multiplier *= ActionSystem.extra_dampener(gang, block)   ## dirty cops cool it further
 
 	gang.heat = clamp(gang.heat + (base_amount * multiplier), 0.0, 150.0)
 

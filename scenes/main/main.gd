@@ -5,7 +5,8 @@ extends Control
 ##   top bar      - outfit, cash and weekly net, police heat, actions, territory, muscle, rivals, week card, Ledger
 ##   map          - the city in a wood-and-brass bezel, compass rose, a tag for the block under the mouse
 ##   ledger       - parchment page with folder tabs: Block / Last week / Rivals (Tab or the Ledger button)
-##   bottom row   - six action cards (keys 1-6), this week's orders, END OF WEEK (Enter)
+##   orders menu  - left column: Night/Day switch and five folding categories of actions (ActionMenu; keys 1-5, then Z X C V B N)
+##   bottom row   - this week's orders, END OF WEEK (Enter)
 ## Plan the week: drag across blocks to select them, then queue orders.
 ## Nothing resolves until End Week. The previous desk look is in HudStyle.
 
@@ -20,10 +21,12 @@ var selected_blocks: Array[Block] = []        ## everything inside the drag squa
 var hover_block_id: String = ""               ## block highlighted from a list entry
 var hover_slot_idx := -1                      ## slot highlighted from a list entry (-1: whole block)
 
-var target_kind := ""                         ## "", "soften" or "siege": waiting for a click on one business
-var target_action = 0
-var target_button: Button = null
+var target_kind := ""                         ## "" or "act": an ActionMenu order is waiting for a map click
+var target_action_id := ""                    ## ActionCatalog id being aimed
 var target_label := ""
+var patrol_path: Array = []                   ## block ids clicked so far for a patrol route
+var _options_popup: PopupMenu                 ## sub-choices (donation, bribe tier, racket, take/destroy)
+var _pending_order := {}                      ## order waiting on a pop-up choice
 var _hot_block: Block = null                  ## block under the mouse
 var _hot_slot := -1
 
@@ -58,12 +61,7 @@ var week_label: Label
 var date_label: Label
 var btn_details: Button
 
-var btn_extort: Button
-var btn_siege: Button
-var btn_intimidate: Button
-var btn_assault: Button
-var btn_trash: Button
-var btn_bribe: Button
+var action_menu: ActionMenu
 var btn_end_turn: Button
 var orders_box: HFlowContainer
 var orders_hint: Label
@@ -94,6 +92,7 @@ func _ready() -> void:
 	_build_city()
 	_build_top_bar()
 	_build_bottom_bar()
+	_build_action_menu()
 	_build_drawer()
 	_build_overlays()
 	_build_props()
@@ -320,45 +319,6 @@ func _hud_button(text: String, tip: String) -> Button:
 	return b
 
 
-## An action card: icon, key number, name; the small figure is its heat.
-func _action_card(key: String, label: String, icon: String, heat_cost: String, tip: String) -> Button:
-	var b := _hud_button("", tip)
-	b.custom_minimum_size = Vector2(136, BOTTOM_H)
-	var box := HBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 14
-	box.offset_right = -10
-	box.offset_top = 8
-	box.offset_bottom = -8
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 8)
-	var left := VBoxContainer.new()
-	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.alignment = BoxContainer.ALIGNMENT_CENTER
-	left.add_theme_constant_override("separation", 0)
-	left.add_child(HudBrass.Icon.new(icon, 26))
-	var k := HudBrass.value(20)
-	k.text = key
-	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	left.add_child(k)
-	box.add_child(left)
-	var right := VBoxContainer.new()
-	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.alignment = BoxContainer.ALIGNMENT_CENTER
-	right.add_theme_constant_override("separation", 0)
-	var cost := Label.new()
-	cost.text = heat_cost
-	cost.add_theme_font_size_override("font_size", 11)
-	cost.add_theme_color_override("font_color", HudBrass.CAPTION)
-	right.add_child(cost)
-	var name := HudBrass.value(16)
-	name.text = label
-	right.add_child(name)
-	box.add_child(right)
-	b.add_child(box)
-	return b
-
-
 func _build_bottom_bar() -> void:
 	var row := HBoxContainer.new()
 	row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -368,24 +328,6 @@ func _build_bottom_bar() -> void:
 	row.offset_bottom = -GAP
 	row.add_theme_constant_override("separation", 8)
 	add_child(row)
-
-	var heat_of := func(a): return "+%d heat" % int(ActionDefs.TABLE[a]["heat"])
-	btn_extort = _action_card("1", "Extort", "extort", "low heat", "Lean on every business in the selected block(s) that isn't paying you yet.\nOne action per block.")
-	btn_siege = _action_card("2", "Attack", "attack", "your muscle", "Hit a rival's front with your muscle. Press, then click the front.")
-	btn_intimidate = _action_card("3", "Intimidate", "intimidate", heat_of.call(ActionDefs.Action.INTIMIDATE), "Soften a business that is holding out.")
-	btn_assault = _action_card("4", "Assault", "assault", heat_of.call(ActionDefs.Action.ASSAULT), "Rough up a holdout: softens more, small chance to wreck it.")
-	btn_trash = _action_card("5", "Torch", "torch", heat_of.call(ActionDefs.Action.TRASH), "Trash or torch a business: breaks resistance, often destroys it.")
-	btn_bribe = _action_card("6", "Bribe", "bribe", HudStyle.money(ActionDefs.BRIBE_COST), "Pay the police %s: -%d heat at End of Week." % [HudStyle.money(ActionDefs.BRIBE_COST), int(ActionDefs.BRIBE_HEAT_REDUCTION)])
-	btn_extort.pressed.connect(_on_extort_pressed)
-	btn_siege.pressed.connect(func(): _on_target_button(btn_siege, "siege", 0, "Attack"))
-	btn_intimidate.pressed.connect(func(): _on_target_button(btn_intimidate, "soften", ActionDefs.Action.INTIMIDATE, "Intimidate"))
-	btn_assault.pressed.connect(func(): _on_target_button(btn_assault, "soften", ActionDefs.Action.ASSAULT, "Assault"))
-	btn_trash.pressed.connect(func(): _on_target_button(btn_trash, "soften", ActionDefs.Action.TRASH, "Trash"))
-	btn_bribe.pressed.connect(_on_bribe_pressed)
-	for tb in [btn_siege, btn_intimidate, btn_assault, btn_trash]:
-		tb.toggle_mode = true
-	for b in [btn_extort, btn_siege, btn_intimidate, btn_assault, btn_trash, btn_bribe]:
-		row.add_child(b)
 
 	var orders := PanelContainer.new()
 	orders.add_theme_stylebox_override("panel", HudBrass.frame_box("leather", 12))
@@ -415,6 +357,26 @@ func _build_bottom_bar() -> void:
 	btn_end_turn.add_theme_color_override("font_color", HudBrass.BRASS_HI)
 	row.add_child(btn_end_turn)
 	btn_end_turn.pressed.connect(_on_end_turn_pressed)
+
+
+## The orders column on the left, between the top and bottom bars.
+func _build_action_menu() -> void:
+	action_menu = ActionMenu.new()
+	action_menu.anchor_bottom = 1.0
+	action_menu.offset_left = GAP
+	action_menu.offset_right = GAP + ActionMenu.WIDTH
+	action_menu.offset_top = GAP + TOP_H + GAP
+	action_menu.offset_bottom = -GAP - BOTTOM_H - GAP
+	action_menu.problem_of = _action_problem
+	action_menu.action_picked.connect(_on_action_picked)
+	action_menu.mode_changed.connect(func(_m):
+		if target_kind != "":
+			_set_status(_hover_text(_hot_block, _hot_slot)))
+	add_child(action_menu)
+	_options_popup = PopupMenu.new()
+	_options_popup.id_pressed.connect(_on_option_chosen)
+	_options_popup.popup_hide.connect(func(): _pending_order = {})
+	add_child(_options_popup)
 
 
 func _build_drawer() -> void:
@@ -622,7 +584,7 @@ func _set_drawer_open(open: bool) -> void:
 	btn_details.set_pressed_no_signal(open)
 	## The map takes the desk between the bars and (when open) the ledger;
 	## the city sits inside the bezel.
-	map_frame.offset_left = GAP
+	map_frame.offset_left = GAP + ActionMenu.WIDTH + GAP
 	map_frame.offset_top = GAP + TOP_H + GAP
 	map_frame.offset_right = -GAP - (DRAWER_W + GAP if open else 0.0)
 	map_frame.offset_bottom = -GAP - BOTTOM_H - GAP
@@ -717,12 +679,49 @@ func _refresh_top_bar() -> void:
 
 
 func _refresh_buttons() -> void:
+	action_menu.refresh()
+
+
+## Why an action in the menu can't be used right now ("" when it can).
+func _action_problem(id: String) -> String:
 	var me := GameState.get_player()
-	var no_actions := me.actions_left <= 0
-	btn_extort.disabled = no_actions or _targets().is_empty()
-	for b in [btn_siege, btn_intimidate, btn_assault, btn_trash]:
-		b.disabled = no_actions and target_button != b
-	btn_bribe.disabled = no_actions or me.cash < ActionDefs.BRIBE_COST
+	if me.actions_left <= 0:
+		return "Out of actions this week."
+	if id == "extort" and _targets().is_empty():
+		return "Select blocks on the map first."
+	var free_cash := me.cash - ActionSystem.pending_cash(TurnManager.pending_orders, me)
+	if id == "donate" and free_cash < 200:
+		return "Not enough cash (donations start at $200)."
+	if id == "open_racket" and free_cash < 250:
+		return "Not enough cash (rackets start at $250)."
+	return ""
+
+
+## Can this lot be clicked for the armed order? (also paints valid targets)
+func _slot_valid(block: Block, slot: int) -> bool:
+	var me := GameState.get_player()
+	match ActionCatalog.get_def(target_action_id).get("target", ""):
+		"business":
+			return ActionSystem.business_problem(target_action_id, block, slot, me) == ""
+		"block":
+			return ActionSystem.block_problem(target_action_id, block, me) == ""
+		"path":
+			return patrol_path.has(block.block_id) or ActionSystem.path_problem(patrol_path, block, me) == ""
+	return false
+
+
+func _target_problem(block: Block, slot: int) -> String:
+	var me := GameState.get_player()
+	match ActionCatalog.get_def(target_action_id).get("target", ""):
+		"business":
+			return ActionSystem.business_problem(target_action_id, block, slot, me)
+		"block":
+			return ActionSystem.block_problem(target_action_id, block, me)
+		"path":
+			if not patrol_path.is_empty() and block != null and patrol_path[patrol_path.size() - 1] == block.block_id:
+				return ""
+			return ActionSystem.path_problem(patrol_path, block, me)
+	return "?"
 
 
 func _refresh_grid_colors() -> void:
@@ -731,6 +730,8 @@ func _refresh_grid_colors() -> void:
 	var block_orders := {}
 	for o in TurnManager.pending_orders:
 		var bid: String = o.get("block_id", "")
+		for pb in o.get("path", []):
+			block_orders[pb] = true
 		if bid == "":
 			continue
 		if o.has("slot"):
@@ -746,15 +747,20 @@ func _refresh_grid_colors() -> void:
 	city_view.focus_slot = hover_slot_idx
 	city_view.hot_block_id = _hot_block.block_id if _hot_block != null else ""
 	city_view.hot_slot = _hot_slot
-	city_view.target_mode = target_kind != ""
+	## Business orders dim everything but valid lots; block orders just outline
+	## the block under the mouse (and the patrol route so far).
+	var lot_aim: bool = target_kind != "" and ActionCatalog.get_def(target_action_id).get("target", "") == "business"
+	city_view.target_mode = lot_aim
 	city_view.valid_slots.clear()
-	if target_kind != "":
+	if lot_aim:
 		for block: Block in GameState.grid.blocks.values():
 			var valid: Array[int] = []
 			for i in range(block.businesses.size()):
-				if TurnManager.target_valid(block, i, me, target_kind):
+				if _slot_valid(block, i):
 					valid.append(i)
 			city_view.valid_slots[block.block_id] = valid
+	for bid in patrol_path:
+		block_orders[bid] = true
 	city_view.marked_slots = marked
 	city_view.marked_blocks = block_orders
 	city_view.redraw_all()
@@ -805,6 +811,21 @@ func _refresh_info_panel() -> void:
 	else:
 		text += "[color=#b01e12]locked[/color]\n[i][color=#6b5238]Take a neighbouring block completely to unlock this area.[/color][/i]\n"
 	text += "Hostility to you:  %d%%" % int(round(TerritorySystem.hostility_for(selected_block, GameState.get_player(), GameState.grid) * 100.0))
+	var feel: Array[String] = []
+	var fear: float = selected_block.fear.get(me, 0.0)
+	var goodwill: float = selected_block.goodwill.get(me, 0.0)
+	if fear >= 0.05:
+		feel.append("fear %d%%" % int(round(fear * 100)))
+	if goodwill >= 0.05:
+		feel.append("goodwill %d%%" % int(round(goodwill * 100)))
+	var guard := ActionSystem.guard_for(selected_block, me)
+	if guard > 0.0:
+		feel.append("guarded %d%%" % int(round(guard * 100)))
+	match GameState.get_player().bribe_tiers.get(selected_block.block_id, 0):
+		1: feel.append("cops look away")
+		2: feel.append("dirty cops")
+	if not feel.is_empty():
+		text += "\n[color=#6b5238]" + "  ·  ".join(feel) + "[/color]"
 	info_label.text = text
 
 	business_list.add_child(_rule())
@@ -818,6 +839,10 @@ func _refresh_info_panel() -> void:
 			Business.Status.FRONT: state = "[color=%s]front for %s[/color]  ·  garrison %d" % [col, _gang_short(b.owner_gang_id), b.garrison_strength]
 			Business.Status.RESISTING: state = "[color=#a0520f]holding out[/color]  ·  resists %d%%" % int(round(b.resistance * 100.0))
 			Business.Status.DESTROYED: state = "[color=#b01e12]destroyed[/color]"
+		if b.racket_id != "" and (b.owner_gang_id == me or b.is_scouted_by(me, GameState.current_turn)):
+			state += "  ·  [color=#7a1f6b]%s[/color]" % RacketDefs.racket_name(b.racket_id).to_lower()
+		elif b.is_scouted_by(me, GameState.current_turn) and b.owner_gang_id != me:
+			state += "  ·  scouted"
 		var line := _ink_text()
 		line.text = "[b]%s[/b] – %s\n[font_size=13][color=#5e4830]Earns %s a week  ·  pays %s[/color][/font_size]" % [BusinessDefs.display_name(b.econ_type), state, HudStyle.money(b.gross_income), HudStyle.money(b.base_protection_revenue)]
 		var slot := i
@@ -872,7 +897,32 @@ func _order_text(o: Dictionary) -> String:
 		"siege": return "Attack %s at %s" % [o.get("label", "front"), o["block_id"]]
 		"soften": return "%s %s at %s" % [ActionDefs.action_name(o["action"]), o.get("label", "business"), o["block_id"]]
 		"bribe": return "Bribe the police"
+		"act": return _act_text(o)
 	return "?"
+
+
+## Full wording of an ActionMenu order (chip tooltip).
+func _act_text(o: Dictionary) -> String:
+	var id: String = o.get("action", "")
+	var t := ActionCatalog.action_name(id)
+	var opt: String = o.get("option", "")
+	match id:
+		"donate": t += " to a %s" % ActionCatalog.DONATIONS.get(opt, {}).get("name", "?").to_lower()
+		"bribe": t += ": %s" % ActionCatalog.BRIBES.get(opt, {}).get("name", "?").to_lower()
+		"open_racket": t += ": %s" % RacketDefs.racket_name(opt).to_lower()
+		"attack": t += " and %s" % ("take over" if opt == "take" else "destroy")
+	if o.has("path"):
+		t += " route " + " > ".join(o["path"])
+	elif o.has("label"):
+		t += " the %s at %s" % [o["label"], o["block_id"]]
+	else:
+		t += " at %s" % o.get("block_id", "")
+	if ActionCatalog.uses_mode(id):
+		t += "  (%s)" % ("quiet, at night" if o.get("mode", "loud") == "quiet" else "loud, by day")
+	var cost := ActionSystem.order_cost(o, GameState.get_player())
+	if cost > 0:
+		t += "\nCosts %s" % HudStyle.money(cost)
+	return t
 
 
 func _order_chip_text(o: Dictionary) -> String:
@@ -881,6 +931,9 @@ func _order_chip_text(o: Dictionary) -> String:
 		"siege": return "Attack %s" % o["block_id"]
 		"soften": return "%s %s" % [ActionDefs.action_name(o["action"]).split("/")[0], o["block_id"]]
 		"bribe": return "Bribe"
+		"act":
+			var night := "☾ " if ActionCatalog.uses_mode(o.get("action", "")) and o.get("mode", "") == "quiet" else ""
+			return "%s%s %s" % [night, ActionCatalog.action_name(o.get("action", "")), o.get("block_id", "")]
 	return "?"
 
 
@@ -890,7 +943,7 @@ func _refresh_orders_list() -> void:
 		if c != orders_hint:
 			c.queue_free()
 	if TurnManager.pending_orders.is_empty():
-		orders_hint.text = "No orders yet. Select a block and press 1 to extort it."
+		orders_hint.text = "No orders yet. Pick one from the Orders column on the left."
 		orders_box.add_child(orders_hint)
 		return
 	for i in TurnManager.pending_orders.size():
@@ -1000,9 +1053,14 @@ func _hover_text(block: Block, slot: int) -> String:
 	if target_kind != "":
 		prefix = "%s: " % target_label
 	if block == null:
-		return prefix + ("click a business, right-click or Esc to cancel." if target_kind != "" else "")
-	if slot < 0:
-		return "%sBlock %s" % [prefix, block.block_id]
+		return prefix + (_aim_hint() if target_kind != "" else "")
+	var block_aim: bool = target_kind != "" and ActionCatalog.get_def(target_action_id).get("target", "") in ["block", "path"]
+	if slot < 0 or block_aim:
+		var bt := "%sBlock %s" % [prefix, block.block_id]
+		if block_aim:
+			var why := _target_problem(block, 0)
+			bt += ("  [%s]" % why) if why != "" else ("  " + _aim_hint())
+		return bt
 	var b: Business = block.businesses[slot]
 	var text := "%s (block %s): %s" % [BusinessDefs.display_name(b.econ_type), block.block_id, Business.Status.keys()[b.status].capitalize()]
 	if b.owner_gang_id != "":
@@ -1014,8 +1072,19 @@ func _hover_text(block: Block, slot: int) -> String:
 	if b.status == Business.Status.FRONT:
 		text += "  garrison %d" % b.garrison_strength
 	if target_kind != "":
-		text = prefix + text + ("" if TurnManager.target_valid(block, slot, GameState.player_gang_id, target_kind) else "  [not a valid target]")
+		var why := _target_problem(block, slot)
+		text = prefix + text + (("  [%s]" % why) if why != "" else "")
 	return text
+
+
+func _aim_hint() -> String:
+	match ActionCatalog.get_def(target_action_id).get("target", ""):
+		"block": return "click a block. Right-click or Esc cancels."
+		"path":
+			if patrol_path.is_empty():
+				return "click the first block of the route. Right-click or Esc cancels."
+			return "route %d/%d: click the next block, Enter (or the last block again) to confirm." % [patrol_path.size(), ActionCatalog.PATROL_MAX]
+	return "click a business. Right-click or Esc cancels."
 
 
 # ---------------------------------------------------------------- building card
@@ -1035,6 +1104,23 @@ func _inspect_at(pos: Vector2) -> void:
 func _refresh_card() -> void:
 	if city_view != null and city_view.inspect_block != null:
 		city_view.inspect(city_view.inspect_block, city_view.inspect_slot, _card_text(city_view.inspect_block, city_view.inspect_slot))
+
+
+## What the actions overhaul adds to a building card: rackets (yours, or a
+## rival's you've scouted), damage, and your scouting report.
+func _intel_text(block: Block, b: Business) -> String:
+	var me := GameState.get_player()
+	var t := ""
+	var scouted := b.is_scouted_by(me.gang_id, GameState.current_turn)
+	if b.racket_id != "" and (b.owner_gang_id == me.gang_id or scouted):
+		t += "Racket: [b]%s[/b], about $%d a week\n" % [RacketDefs.racket_name(b.racket_id), RacketDefs.weekly_income(b, block, GameState.grid)]
+	if b.damaged_until >= GameState.current_turn:
+		t += "[color=#b8601a]Trashed: takings halved until week %d[/color]\n" % (b.damaged_until + 1)
+	if b.status == Business.Status.DESTROYED and b.soft_respawn:
+		t += "[color=#9aa]The next tenant will scare easily.[/color]\n"
+	if scouted and b.owner_gang_id != me.gang_id:
+		t += "\n[i]Scouting report (fresh until week %d):[/i] %s\n" % [b.scouted_until[me.gang_id] + 1, ActionSystem.scout_report(b, me)]
+	return t
 
 
 func _card_text(block: Block, slot: int) -> String:
@@ -1059,6 +1145,7 @@ func _card_text(block: Block, slot: int) -> String:
 		Business.Status.DESTROYED:
 			t += "[color=#ad2a1f][b]Destroyed[/b][/color]: empty lot, rebuilding\n"
 	t += "\nEarns [b]$%d[/b] a turn\nProtection [b]$%d[/b] a turn\n" % [b.gross_income, b.base_protection_revenue]
+	t += _intel_text(block, b)
 	# Citizens come from the population system (its own branch until merged), so look it up loosely.
 	var population = GameState.get("population")
 	if population != null:
@@ -1147,28 +1234,99 @@ func _handle_target_input(event: InputEvent) -> void:
 			var block: Block = hit["block"]
 			if block == null:
 				return
-			var slot: int = hit["slot"]
-			if slot < 0 or not TurnManager.target_valid(block, slot, GameState.player_gang_id, target_kind):
-				_on_turn_log("Not a valid target for %s." % target_label)
-				return
-			var biz: Business = block.businesses[slot]
-			var order := {"type": target_kind, "block_id": block.block_id, "slot": slot, "label": BusinessDefs.display_name(biz.econ_type).to_lower()}
-			if target_kind == "soften":
-				order["action"] = target_action
-			if not TurnManager.queue_order(order):
-				_on_turn_log("Out of actions this week.")
-				return
-			_refresh_all()
+			_aim_at(block, hit["slot"], event.global_position)
+
+
+## A map click while an order is armed.
+func _aim_at(block: Block, slot: int, screen_pos: Vector2) -> void:
+	var me := GameState.get_player()
+	var def := ActionCatalog.get_def(target_action_id)
+	var kind: String = def.get("target", "")
+	if kind == "block" or kind == "path":
+		slot = 0
+	var why := _target_problem(block, slot)
+	if why != "":
+		_on_turn_log(why)
+		return
+	if kind == "path":
+		if not patrol_path.is_empty() and patrol_path[patrol_path.size() - 1] == block.block_id:
+			_confirm_patrol()
+			return
+		patrol_path.append(block.block_id)
+		_set_status(_hover_text(block, slot))
+		_refresh_grid_colors()
+		if patrol_path.size() >= ActionCatalog.PATROL_MAX:
+			_confirm_patrol()
+		return
+	var order := {"type": "act", "action": target_action_id, "block_id": block.block_id, "crew_id": "",
+		"mode": action_menu.mode if ActionCatalog.uses_mode(target_action_id) else "loud"}
+	if kind == "business":
+		order["slot"] = slot
+		order["label"] = BusinessDefs.display_name(block.businesses[slot].econ_type).to_lower()
+		if target_action_id == "open_business":
+			order["price"] = ActionSystem.open_business_price(block, block.businesses[slot], me)
+	var options := ActionSystem.options_for(target_action_id, block, slot, me)
+	if options.is_empty():
+		_queue(order)
+		return
+	_pending_order = order
+	_options_popup.clear()
+	var free_cash := me.cash - ActionSystem.pending_cash(TurnManager.pending_orders, me)
+	for i in options.size():
+		var opt: Dictionary = options[i]
+		_options_popup.add_item(opt["label"], i)
+		_options_popup.set_item_metadata(i, opt["id"])
+		_options_popup.set_item_disabled(i, opt["disabled"] or opt["cost"] > free_cash)
+		_options_popup.set_item_tooltip(i, opt["tip"] + ("\nNot enough cash." if opt["cost"] > free_cash else ""))
+	_options_popup.position = Vector2i(screen_pos) + Vector2i(8, 8)
+	_options_popup.reset_size()
+	_options_popup.popup()
+
+
+func _on_option_chosen(id: int) -> void:
+	if _pending_order.is_empty():
+		return
+	var order := _pending_order.duplicate()
+	order["option"] = _options_popup.get_item_metadata(_options_popup.get_item_index(id))
+	_pending_order = {}
+	_queue(order)
+
+
+func _confirm_patrol() -> void:
+	if patrol_path.is_empty():
+		return
+	var order := {"type": "act", "action": "patrol", "block_id": patrol_path[0], "path": patrol_path.duplicate(), "crew_id": "", "mode": action_menu.mode}
+	patrol_path.clear()
+	_queue(order)
+
+
+## Queue an ActionMenu order if there's an action and the cash for it.
+## The order stays armed so you can aim the same order again.
+func _queue(order: Dictionary) -> void:
+	var me := GameState.get_player()
+	var cost := ActionSystem.order_cost(order, me)
+	if cost > 0 and me.cash - ActionSystem.pending_cash(TurnManager.pending_orders, me) < cost:
+		_on_turn_log("Not enough cash for that this week.")
+		return
+	if not TurnManager.queue_order(order):
+		_on_turn_log("Out of actions this week.")
+		_exit_target_mode()
+		_refresh_all()
+		return
+	_on_turn_log("Queued: " + _act_text(order).split("\n")[0])
+	_refresh_all()
+	if target_kind != "":
+		_set_status(_hover_text(_hot_block, _hot_slot))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	var hotkeys := {KEY_1: btn_extort, KEY_2: btn_siege, KEY_3: btn_intimidate, KEY_4: btn_assault, KEY_5: btn_trash, KEY_6: btn_bribe}
-	if hotkeys.has(event.keycode):
-		var b: Button = hotkeys[event.keycode]
-		if not b.disabled:
-			b.pressed.emit()
+	if action_menu.handle_key(event.keycode):
+		get_viewport().set_input_as_handled()
+		return
+	if (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER) and not patrol_path.is_empty():
+		_confirm_patrol()
 		get_viewport().set_input_as_handled()
 		return
 	if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
@@ -1234,40 +1392,42 @@ func _on_extort_pressed() -> void:
 	_refresh_all()
 
 
-func _on_target_button(button: Button, kind: String, action, label: String) -> void:
-	## Action buttons that need a specific business: click the button, the
-	## cursor becomes a crosshair, then click the business on the map.
-	if target_button == button:
+func _on_action_picked(id: String) -> void:
+	## Pick an order in the menu, then aim it on the map. Picking the armed
+	## order again puts it away.
+	if id == target_action_id:
 		_exit_target_mode()
 		return
 	_exit_target_mode()
-	target_kind = kind
-	target_action = action
-	target_button = button
-	target_label = label
-	button.set_pressed_no_signal(true)
+	var why := _action_problem(id)
+	if why != "":
+		_on_turn_log(why)
+		return
+	if ActionCatalog.get_def(id).get("target", "") == "selection":
+		if id == "extort":
+			_on_extort_pressed()
+		return
+	target_kind = "act"
+	target_action_id = id
+	target_label = ActionCatalog.action_name(id)
+	patrol_path.clear()
+	action_menu.set_active(id)
 	city_view.mouse_default_cursor_shape = Control.CURSOR_CROSS
-	_on_turn_log("%s: click a business on the map. Right-click or Esc to cancel." % label)
+	_on_turn_log("%s: %s" % [target_label, _aim_hint()])
 	_set_status(_hover_text(_hot_block, -1))
 	_refresh_grid_colors()
 
 
 func _exit_target_mode() -> void:
-	if target_button != null:
-		target_button.set_pressed_no_signal(false)
 	target_kind = ""
-	target_button = null
+	target_action_id = ""
 	target_label = ""
+	patrol_path.clear()
+	if action_menu != null:
+		action_menu.set_active("")
 	city_view.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	_set_status("")
 	_refresh_grid_colors()
-
-
-func _on_bribe_pressed() -> void:
-	if not TurnManager.queue_order({"type": "bribe", "block_id": ""}):
-		_on_turn_log("Out of actions this week.")
-		return
-	_refresh_all()
 
 
 func _on_order_activated(index: int) -> void:
