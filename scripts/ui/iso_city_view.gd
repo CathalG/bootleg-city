@@ -165,6 +165,27 @@ var mood := CityMood.get_preset("Clear day")
 var _mood_from := mood
 var _mood_to := mood
 var _mood_t := 1.0
+var _mood_ease := 1.5               ## seconds the current fade takes
+
+# --- the day and weather cycle: each mood eases in over CYCLE_EASE seconds and
+# holds for CYCLE_HOLD, then the next one in the day comes. Off: clear day, no cycle.
+const CYCLE_EASE := 60.0
+const CYCLE_HOLD := 60.0
+## The day in four parts; each picks one of its moods (weighted) when it comes round.
+const CYCLE_DAY := [
+	[["Morning fog", 0.6], ["Clear day", 0.4]],
+	[["Clear day", 0.65], ["Overcast", 0.35]],
+	[["Golden dusk", 1.0]],
+	[["Night", 0.65], ["Rainy night", 0.35]],
+]
+signal cycle_changed(on: bool)
+var cycle_on := true
+var _cycle_part := 1                ## the game opens on a clear day
+var _cycle_hold := 0.0
+var _cycle_rng := RandomNumberGenerator.new()
+var _mood_redraw := 0.0             ## time since a long fade last re-recorded the mood-tinted layers
+var _cycle_button: Control
+var _mute_button: Control
 var _toast := ""
 var _toast_left := 0.0
 var _lights := {}                  ## art name -> lit-window Texture2D (optional)
@@ -243,6 +264,7 @@ static func gang_color(gang_id: String) -> Color:
 
 
 func _ready() -> void:
+	_cycle_rng.randomize()
 	clip_contents = true
 	focus_mode = Control.FOCUS_CLICK
 	_font = get_theme_default_font()
@@ -840,12 +862,14 @@ func _build_weather() -> void:
 	add_child(_weather)
 
 
-## Switch to a CityMood preset, fading over a second and a half (or at once).
-func set_mood(new_name: String, instant := false) -> void:
+## Switch to a CityMood preset, fading over `ease` seconds (or at once).
+func set_mood(new_name: String, instant := false, ease := 1.5) -> void:
 	mood_name = new_name
 	_mood_from = mood.duplicate()
 	_mood_to = CityMood.get_preset(new_name)
 	_mood_t = 1.0 if instant else 0.0
+	_mood_ease = maxf(ease, 0.01)
+	_cycle_hold = 0.0
 	if instant:
 		mood = _mood_to.duplicate()
 	_toast = new_name
@@ -853,9 +877,165 @@ func set_mood(new_name: String, instant := false) -> void:
 	redraw_all()
 
 
+## The mood's light on the GPU-side bits only: shader uniforms and layer modulates.
+func _apply_mood_light() -> void:
+	if _ground_layer == null:
+		return
+	_band_mat.set_shader_parameter("ambient", mood["ambient"])
+	_band_mat.set_shader_parameter("lights", mood["lights"])
+	for m: ShaderMaterial in [_band_mat, _grade_mat]:
+		m.set_shader_parameter("saturation", mood.get("saturation", 1.0))
+		var g: Color = mood.get("grade", Color.WHITE)
+		m.set_shader_parameter("grade", Vector3(g.r, g.g, g.b))
+	_band_mat.set_shader_parameter("contrast", mood.get("contrast", 1.0))
+	_ground_layer.modulate = mood["ambient"]
+	_update_shade()
+	_update_weather()
+	queue_redraw()                         ## the sky colour
+	if _cycle_button != null:
+		_cycle_button.queue_redraw()       ## its sun and moon follow the light
+
+
+## On to the next part of the day, easing in over a minute.
+func _cycle_next() -> void:
+	_cycle_part = (_cycle_part + 1) % CYCLE_DAY.size()
+	var options: Array = CYCLE_DAY[_cycle_part]
+	var pick := _cycle_rng.randf()
+	var next: String = options[-1][0]
+	for o: Array in options:
+		pick -= o[1]
+		if pick <= 0.0:
+			next = o[0]
+			break
+	set_mood(next, false, CYCLE_EASE)
+
+
+## Turn the day and weather cycle on or off. Off settles on a clear day.
+func set_cycle(on: bool) -> void:
+	cycle_on = on
+	if on:
+		_cycle_part = 1
+		for k in CYCLE_DAY.size():
+			for o: Array in CYCLE_DAY[k]:
+				if o[0] == mood_name:
+					_cycle_part = k
+		_cycle_hold = 0.0
+		_toast = "Day and weather cycle on"
+		_toast_left = 2.5
+		redraw_screen()
+	else:
+		set_mood("Clear day", false, 3.0)
+		_toast = "Cycle off: clear day"
+	if _cycle_button != null:
+		_cycle_button.queue_redraw()
+	cycle_changed.emit(on)
+
+
+## The toggle sits in the top right corner of the map, clear of the HUD.
+func _place_cycle_button() -> void:
+	if _cycle_button == null:
+		_cycle_button = CycleToggle.new()
+		_cycle_button.view = self
+		add_child(_cycle_button)
+	var at := Vector2(size.x - hud_right - _cycle_button.size.x - 14.0, hud_top + 14.0)
+	if _cycle_button.position != at:
+		_cycle_button.position = at
+	if _mute_button == null:
+		_mute_button = MuteToggle.new()
+		add_child(_mute_button)
+	var mute_at := at - Vector2(_mute_button.size.x + 8.0, 0.0)
+	if _mute_button.position != mute_at:
+		_mute_button.position = mute_at
+
+
+## Sound on/off for the whole game (the Master bus), beside the cycle switch.
+class MuteToggle extends Control:
+	var hover := false
+
+	func _init() -> void:
+		size = Vector2(34, 34)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tooltip_text = "Sound on/off"
+		mouse_entered.connect(func(): hover = true; queue_redraw())
+		mouse_exited.connect(func(): hover = false; queue_redraw())
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
+			queue_redraw()
+			accept_event()
+
+	func _draw() -> void:
+		var muted := AudioServer.is_bus_mute(0)
+		var r := Rect2(Vector2.ZERO, size)
+		var brass := Color(0.78, 0.62, 0.32) if not hover else Color(0.92, 0.76, 0.42)
+		draw_rect(r, Color(0.07, 0.09, 0.07, 0.88))
+		draw_rect(r.grow(-1), brass, false, 2.0)
+		var ink := Color(1.0, 0.9, 0.7) if not muted else Color(0.7, 0.66, 0.58)
+		# a speaker: box and cone
+		draw_colored_polygon(PackedVector2Array([Vector2(7, 13), Vector2(12, 13), Vector2(18, 8),
+				Vector2(18, 26), Vector2(12, 21), Vector2(7, 21)]), ink)
+		if muted:
+			draw_line(Vector2(21, 13), Vector2(28, 21), Color(0.9, 0.35, 0.3), 2.0)
+			draw_line(Vector2(28, 13), Vector2(21, 21), Color(0.9, 0.35, 0.3), 2.0)
+		else:
+			draw_arc(Vector2(18, 17), 5.0, -0.9, 0.9, 8, ink, 1.5)
+			draw_arc(Vector2(18, 17), 9.0, -0.9, 0.9, 10, ink, 1.5)
+
+
+## A small brass-rimmed switch: sun and moon, lit when the cycle runs.
+class CycleToggle extends Control:
+	var view: Control
+	var hover := false
+
+	func _init() -> void:
+		size = Vector2(132, 34)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tooltip_text = "Day, night and weather cycle (on/off)"
+		mouse_entered.connect(func(): hover = true; queue_redraw())
+		mouse_exited.connect(func(): hover = false; queue_redraw())
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			view.set_cycle(not view.cycle_on)
+			accept_event()
+
+	func _draw() -> void:
+		var on: bool = view.cycle_on
+		var r := Rect2(Vector2.ZERO, size)
+		var brass := Color(0.78, 0.62, 0.32) if not hover else Color(0.92, 0.76, 0.42)
+		draw_rect(r, Color(0.07, 0.09, 0.07, 0.88))
+		draw_rect(r.grow(-1), brass, false, 2.0)
+		# sun and moon: the sun lit by day, the moon by night, both dim when off
+		var night: float = clampf(float(view.mood.get("lights", 0.0)), 0.0, 1.0)
+		var sun := Vector2(18, 17)
+		var lit_sun := Color(1.0, 0.82, 0.35, (1.0 - night * 0.7) if on else 0.3)
+		draw_circle(sun, 6.0, lit_sun)
+		for k in 8:
+			var d := Vector2.from_angle(k * TAU / 8.0)
+			draw_line(sun + d * 8.0, sun + d * 11.0, lit_sun, 1.5)
+		var moon := Vector2(42, 17)
+		var lit_moon := Color(0.85, 0.88, 1.0, (0.3 + night * 0.7) if on else 0.3)
+		draw_circle(moon, 7.0, lit_moon)
+		draw_circle(moon + Vector2(3.5, -2.5), 6.0, Color(0.07, 0.09, 0.07))
+		var font := ThemeDB.fallback_font
+		var text := "Cycle on" if on else "Cycle off"
+		draw_string(font, Vector2(58, 22), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+				Color(1.0, 0.9, 0.7) if on else Color(0.7, 0.66, 0.58))
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		set_mood(CityMood.next_name(mood_name))
+		var part := -1
+		for k in CYCLE_DAY.size():
+			for o: Array in CYCLE_DAY[k]:
+				if o[0] == mood_name:
+					part = k
+		if part >= 0:
+			_cycle_part = part              ## the cycle carries on from the mood picked by hand
 		get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
 		_perf.visible = not _perf.visible
@@ -1261,9 +1441,22 @@ func _process(delta: float) -> void:
 		_drive(delta)
 		_sort_movers()
 	if _mood_t < 1.0:
-		_mood_t = minf(1.0, _mood_t + delta / 1.5)
+		_mood_t = minf(1.0, _mood_t + delta / _mood_ease)
 		mood = CityMood.blend(_mood_from, _mood_to, smoothstep(0.0, 1.0, _mood_t))
-		redraw_all()
+		# A quick fade redraws everything each frame. A minute-long one only moves
+		# the GPU-side light every frame, and re-records the layers that bake the
+		# light in (trees, markers) twice a second, so the cycle costs next to nothing.
+		_mood_redraw += delta
+		if _mood_ease < 5.0 or _mood_t >= 1.0 or _mood_redraw > 0.5:
+			_mood_redraw = 0.0
+			redraw_all()
+		else:
+			_apply_mood_light()
+	elif cycle_on and grid != null:
+		_cycle_hold += delta
+		if _cycle_hold >= CYCLE_HOLD:
+			_cycle_next()
+	_place_cycle_button()
 	if _toast_left > 0.0:
 		_toast_left -= delta
 		redraw_screen()
