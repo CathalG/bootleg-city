@@ -53,6 +53,9 @@ func reset_new_game(new_seed: int = 0) -> void:
 	population = Population.new()
 	population.generate(grid, hash(world_seed))
 
+	## The outfit starts as one crew: a captain and a single gangster.
+	CrewSystem.start_player_crew(player, rng)
+
 
 func get_gang(gang_id: String) -> GangData:
 	return gangs.get(gang_id)

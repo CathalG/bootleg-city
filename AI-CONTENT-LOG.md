@@ -53,6 +53,8 @@ Tool names used below:
 | `assets/art/ui/props/` (ashtray, pen, pocket watch, wax seal), folder/tab/photo-frame art | ChatGPT source, cut by make_ui_sprites.py | 2026-12-17 | as above | claude/project-thread-ydr5pp |
 | Project files `ui/hud-v1..v4-*.png`, `ui/hud-folder-ledger.png` (HUD screenshots/mockups) | Mixed: game renders of Claude-written HUD code, plus ChatGPT art in v4+ | 2026-12-17 | n/a | Not shipped (reference only) |
 | HUD panels drawn in code (`scripts/ui/hud_style.gd`, `hud_brass.gd`) | Claude | 2026-12-17 | n/a (code) | HUD branch |
+| Placeholder person portraits (code-drawn sepia silhouettes), person cards, crew action meters, Personnel screen, extort pick rings and tick/X bar (`scripts/ui/person_card.gd`, `personnel_screen.gd`, `extort_area.gd`) | Claude | 2026-12-18 | n/a (code); real portraits planned for the asset pass | claude/project-thread-5pcn4q |
+| Painted territory overlay: per-gang fill, curved borders, contested stripes, holdout pulse (`scripts/ui/territory_paint.gd`, `territory_paint.gdshader`) | Claude (code-drawn, no generated images) | 2026-12-18 | n/a (code) | claude/project-thread-kaesvg |
 
 Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; log them here when they land.
 
@@ -74,6 +76,8 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | UI strings: building cards, week review, toasts, HUD labels (`scenes/main/main.gd`, `scripts/ui/*`) | Claude | 2026-12-16 onward | Project threads | main + branches |
 | `README.md`, `assets/art/README.md`, `ASSET-LIST.md`, `PROMPTS*.md` | Claude | 2026-12-15 onward | n/a | main + branches (internal, not shipped) |
 | Game vision doc and mechanics spec (claude.ai artifacts, see project memory `game-vision.md`) | Claude | 2026-12-16 onward | Project chat and threads | Internal design docs, not shipped |
+| Action menu text: categories, action names and tooltips, donation/bribe tiers, scouting reports, result lines (`scripts/data/action_catalog.gd`, `scripts/systems/action_system.gd`); racket blurbs and rules (`scripts/data/racket_defs.gd`; racket NAMES are placeholders taken from Gangsters: Organized Crime at Cathal's request, to be replaced before launch) | Claude | 2026-12-18 | Thread "Overhaul the action menu", Cathal's action brief; design in `docs/ACTIONS.md` | claude/project-thread-c37a06 |
+| Crew and personnel text: crew names, weapon and vehicle names and tooltips, recruit and thug wording, extort result lines (`scripts/data/crew_defs.gd`, `scripts/systems/crew_system.gd`, `scripts/ui/personnel_screen.gd`, `autoload/TurnManager.gd`) | Claude | 2026-12-18 | Thread "Build crews, captains and recruitment", Cathal's brief | claude/project-thread-5pcn4q |
 
 ## 5. Code (internal; see Steam notes)
 

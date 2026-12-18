@@ -30,5 +30,6 @@ static func apply_action(business: Business, action, acting_gang: GangData, curr
 	business.resisting_against_gang_id = acting_gang.gang_id
 
 	if business.resistance <= 0.0:
-		return {"outcome": "broken", "resistance_left": 0.0}
+		ActionSystem.give_in_if_broken(business)   ## broken holdouts start paying, no new extort needed
+		return {"outcome": "broken, now paying", "resistance_left": 0.0}
 	return {"outcome": "softened", "resistance_left": business.resistance}

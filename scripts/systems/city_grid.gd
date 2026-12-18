@@ -92,8 +92,11 @@ func tick_respawns(current_turn: int) -> void:
 				b.owner_gang_id = ""
 				b.resisting_against_gang_id = ""
 				b.backed_by_gang_id = ""
-				b.resistance = randf_range(0.1, 0.6)
+				b.resistance = randf_range(0.03, 0.2) if b.soft_respawn else randf_range(0.1, 0.6)
+				b.soft_respawn = false
 				b.garrison_strength = 0
+				b.racket_id = ""
+				b.damaged_until = -1
 
 
 ## Returns well-spread starting coordinates for `count` gangs, roughly one
