@@ -1,0 +1,171 @@
+# Gemini prompts for the next sheets
+
+Attach the style reference named under each prompt every time. Download as PNG if offered.
+Common rules are baked into each prompt: same 2:1 isometric camera from the south, light from the upper left,
+flat solid magenta (#FF00FF) background, generous spacing, no shadows onto the background, no caption text.
+
+## 1. Gangster walk cycle (attach reference/gangster-01.png)
+```
+Using the attached character sheet as the exact reference, draw the SAME gangster (same fedora, long dark overcoat, waistcoat and tie, tommy gun, same proportions, same pixel-art style and palette) as a walking animation sprite sheet.
+
+Row 1: 4 frames walking towards the bottom-left of the screen (three-quarter front view). Frames: left foot forward, legs passing, right foot forward, legs passing.
+Row 2: 4 frames walking towards the top-left of the screen (three-quarter back view), same 4 steps.
+
+Every frame the same size and scale as the attached sheet, feet on the same baseline, figures evenly spaced in a neat grid with lots of empty space between them. Gun held the same way in every frame. 2:1 isometric game angle, light from the upper left. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text or labels.
+```
+
+## 2. Trees, parks and street greenery (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted palette, light from the upper left, camera from the south.
+
+Draw these separate assets, arranged in a neat grid with generous empty space between them:
+- 4 single street trees with a small square of soil and an iron tree guard: a full summer oak, a London plane tree, a tall thin elm, a young sapling
+- 2 bare winter trees
+- a small city park on one square lot: gravel paths in a cross, grass, two benches, a lamp post, a bronze statue on a plinth in the middle
+- a park lot with a small round fountain, flower beds and a low iron railing round the edge
+- a bandstand on a lawn
+- a short run of clipped hedge, a park bench, a stone planter with flowers
+
+Each park piece sits on a flat diamond-shaped lot base the same width as one building base in the reference image. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no text or labels.
+```
+
+## 3. Hospitality businesses (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted brick, limestone and copper palette, warm lit windows, light from the upper left, camera from the south.
+
+Draw 7 separate small city buildings, each on its own square pavement lot, all with the SAME footprint size (a single lot, the same base width as the buildings in the reference), 2 to 4 storeys tall:
+1. a corner bar with a striped awning and a "BAR" sign
+2. a pool hall with a long low frontage and a "BILLIARDS" sign
+3. a deli with a hanging meat-shop sign and crates outside
+4. a small cafe with an awning and two little tables on the pavement
+5. a corner grocery store with fruit stands
+6. a restaurant with tall arched windows and a canopy over the door
+7. a nightclub with a flashy neon-style marquee and a doorman's rope
+
+Each building shows a distinct shopfront so it is recognisable at small size. Arrange them in a neat grid with generous empty space between them. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no caption text under the buildings (shop signs on the buildings are fine).
+```
+
+## 4. Service businesses (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted palette, light from the upper left, camera from the south.
+
+Draw 6 separate small city buildings, each on its own square pavement lot, all with the SAME footprint size (a single lot, the same base width as the buildings in the reference), 1 to 3 storeys tall:
+1. a barbershop with a red-and-white striped pole
+2. a beauty salon with a curved shop window
+3. a tattoo parlour in a narrow building with a painted sign
+4. a boxing gym in a brick building with big windows
+5. an auto repair garage with a roll-up door and an old car inside
+6. a hand car wash: an open-sided brick shed with a car and buckets
+
+Each building shows a distinct shopfront so it is recognisable at small size. Arrange them in a neat grid with generous empty space between them. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no caption text under the buildings (signs on the buildings are fine).
+```
+
+## 5. Construction, trade and finance (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted palette, light from the upper left, camera from the south.
+
+Draw 8 separate city buildings, each on its own square pavement lot, all with the SAME footprint size (a single lot, the same base width as the buildings in the reference):
+1. a builder's yard with stacked timber, bricks and a small office hut
+2. a waste-hauling depot with a garbage truck and bins behind a fence
+3. a real estate office with "FOR SALE" boards in the window
+4. a wholesale food warehouse with a loading dock
+5. a vending machine supplier's workshop with machines on the pavement
+6. a holding company: a narrow, tall stone office tower, 6 storeys
+7. a financial services office: a smart limestone building with columns, 3 storeys
+8. a property investment firm: a modern 1920s art-deco office block, 5 storeys
+
+Arrange them in a neat grid with generous empty space between them. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no caption text under the buildings.
+```
+
+## 6. Residences and the gang office (attach reference/sheet-01.jpg)
+```
+Isometric 2:1 game asset sheet in exactly the same style as the attached image: 1920s American city, hand-painted pixel-art look with dark outlines, muted brick palette, some lit windows, light from the upper left, camera from the south.
+
+Draw 7 separate residential buildings, each on its own square pavement lot, all with the SAME footprint size (a single lot, the same base width as the buildings in the reference):
+1. a 5-storey brick tenement with fire escapes and washing lines
+2. a pair of brownstone houses with front stoops
+3. a narrow wooden rooming house
+4. a 4-storey apartment block with a water tower on the roof
+5. a corner building with flats above a boarded-up shop
+6. a modest 2-storey house with a small yard
+7. a gang headquarters: a plain 3-storey brick office above a social club, blinds drawn, a car parked out front
+
+Arrange them in a neat grid with generous empty space between them. Flat solid magenta (#FF00FF) background, no shadows reaching other assets, no caption text.
+```
+
+## 7. Rival crews by community (attach reference/gangster-01.png)
+One sheet per crew works best: run it four times, swapping the crew line. Keep the characters as real people of the era, not caricatures.
+```
+Using the attached character as the exact style reference (same pixel-art style, palette, outline weight, proportions and 2:1 isometric angle), draw a 1920s American street crew of 4 different men, each standing facing the bottom-left of the screen (three-quarter front view), evenly spaced in one row with lots of empty space between them.
+
+Crew: [IRISH: working-class Irish-American bootleggers from the docks: flat caps and tweed, rolled sleeves, one older boss in a dark three-piece suit and bowler, one young driver in a newsboy cap]
+(or) [ITALIAN: Italian-American outfit: sharp pinstripe suits, fedoras with coloured bands, a boss in a camel overcoat, a heavy in shirt sleeves and braces]
+(or) [JEWISH: Jewish-American gang from the Lower East Side: double-breasted grey suits, homburg and fedora hats, a bookkeeper type with round glasses, a tough in a leather jacket]
+(or) [RUSSIAN: Russian émigré gang: long dark wool coats, fur-trimmed collars and caps, a bearded older boss, a young enforcer in a peaked cap]
+
+Each man distinct in build, face and clothing so they read apart at small size. Same scale as the reference, feet on one baseline. Light from the upper left. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text or labels.
+```
+
+## 8. Vehicle in 8 directions, for smooth turning (attach reference/sheet-01-reference.png)
+Run once per vehicle, swapping the vehicle line.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw ONE vehicle from 8 directions as a sprite sheet: a grid of 4 columns and 2 rows, generous empty space between them.
+
+Vehicle: a black 1920s four-door sedan with white-wall tyres, like the black sedan in the reference.
+(Other runs: a dark green 1920s sedan / a green Model-T style pickup with a wooden bed / a 1920s box delivery truck with a canvas back / a black police patrol car with a roof bell / a yellow 1920s taxi.)
+
+Row 1, left to right, the car facing: towards the viewer (south), south-west, west (side view pointing left), north-west.
+Row 2, left to right: away from the viewer (north, rear view), north-east, east (side view pointing right), south-east.
+
+Exactly the same vehicle, size and scale in every view, wheels on the same ground line, no driver visible, no ground, no shadow, no text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 9. Tram (attach reference/sheet-01-reference.png)
+```
+Same style as the attached reference. A 1920s city streetcar (red and cream, trolley pole on the roof) seen from 4 directions in one row with lots of space between them: heading south-west towards the viewer, heading north-east away from the viewer, heading south-east towards the viewer, heading north-west away. Same size in every view, no ground, no shadow, no text. Flat solid magenta (#FF00FF) background.
+```
+
+## 10. Terraced row that wraps a whole block (attach reference/sheet-01-reference.png)
+A block is a 3 x 3 grid of lots with an open yard in the middle. These pieces fill the 8 outer lots so the block reads as one continuous terrace, walls touching. Run it twice if needed (row A and row B), keeping the same prompt.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s Chicago palette, light from the upper left), draw a set of TERRACED 1920s brick row buildings that join seamlessly into one continuous terrace around a city block.
+
+Rules for every piece:
+- Each piece stands on exactly one square lot seen as a 2:1 diamond, all pieces the same lot size and scale.
+- Walls go right to the edges of the lot: NO pavement, NO base plate, NO ground, NO shadow, so neighbouring pieces touch wall to wall.
+- Same height for all: 3 storeys, flat roof, the same stone cornice and parapet line at the same height, so the roofline runs on unbroken from piece to piece.
+- Party walls (the sides that touch a neighbour) are plain brick with no windows.
+
+Row 1, left to right (fronts we can see):
+1. Corner piece: shopfront on the ground floor wrapping round the corner facing the viewer (both front faces show windows and a corner door).
+2. Middle piece facing down-left: front door with stoop and two windows per floor on the down-left face; the down-right face is a plain party wall.
+3. Middle piece facing down-left, a variation: ground-floor shop with an awning.
+4. Middle piece facing down-right: front door with stoop on the down-right face; the down-left face is a plain party wall.
+5. Middle piece facing down-right, a variation: ground-floor saloon/shop with an awning.
+
+Row 2, left to right (backs, for the far side of the block):
+6. Back corner piece: we see the rear walls on both faces, with back windows, iron fire escapes and drainpipes.
+7. Back of a middle piece, rear wall facing down-left: fire escape and small windows; down-right face plain party wall.
+8. Back of a middle piece, rear wall facing down-right; down-left face plain party wall.
+9. Left end-of-terrace piece and 10. right end-of-terrace piece: like 2 and 4 but the exposed end wall is a tall plain brick gable with a faded painted advertisement.
+
+Lay them out in a clean grid with generous empty space between pieces, no text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+
+## 11. Period street trees (attach reference/sheet-01-reference.png)
+For a grimy 1920s northeastern city. Replaces the green park trees on the streets.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, light from the upper left), draw a set of 1920s American CITY STREET TREES as they really looked in an industrial northeastern city (Chicago, New York): sparse, soot-dulled and hardy, not park trees.
+
+Palette: dusty, smoke-dulled olive and grey-green foliage, grey-brown bark, no bright greens, no blossom. Trees are drawn the same scale as the reference buildings (a mature tree reaches about the third-floor windows).
+
+Each tree stands on a small square of pavement seen as a 2:1 diamond, cut into the sidewalk with a cast-iron tree grate or a bare earth pit, the same diamond size for every tree.
+
+Row 1, London plane tree (the boulevard tree): 1. full summer crown, mottled cream and grey bark, low cast-iron tree guard; 2. autumn, thinning brown leaves; 3. bare winter branches.
+Row 2, American elm (squares and better streets): 4. tall vase-shaped summer crown; 5. autumn yellow-brown; 6. bare winter, the vase shape of the branches showing.
+Row 3, tree of heaven (ailanthus), for slum streets and back lots: 7. spindly leaning trunk growing from a crack beside a wall, long drooping compound leaves; 8. a clump of three thin stems; 9. bare and twiggy.
+Row 4, poor and dying street trees: 10. stunted sapling in a bent, broken iron guard; 11. dead tree, snapped top, bare grey branches; 12. a smaller London plane, young, staked.
+
+Lay them out in a clean grid with generous empty space between trees, no text or labels, no shadows on the ground beyond the tree's own pit. Flat solid magenta (#FF00FF) background.
+```

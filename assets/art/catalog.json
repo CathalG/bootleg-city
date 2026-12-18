@@ -283,6 +283,1147 @@
    "source": {
     "sheet": "reference/gangster-01.png"
    }
+  },
+  {
+   "id": "tree-oak",
+   "file": "sprites/sheet-02/tree-oak.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-plane",
+   "file": "sprites/sheet-02/tree-plane.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-elm",
+   "file": "sprites/sheet-02/tree-elm.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-sapling",
+   "file": "sprites/sheet-02/tree-sapling.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-bare-wide",
+   "file": "sprites/sheet-02/tree-bare-wide.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "tree-bare-thin",
+   "file": "sprites/sheet-02/tree-bare-thin.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "park-statue",
+   "file": "sprites/sheet-02/park-statue.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "park-fountain",
+   "file": "sprites/sheet-02/park-fountain.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "park-bandstand",
+   "file": "sprites/sheet-02/park-bandstand.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "hedge-straight",
+   "file": "sprites/sheet-02/hedge-straight.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "hedge-corner",
+   "file": "sprites/sheet-02/hedge-corner.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "bench",
+   "file": "sprites/sheet-02/bench.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "planter-urn",
+   "file": "sprites/sheet-02/planter-urn.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "planter-small",
+   "file": "sprites/sheet-02/planter-small.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "lamp-post",
+   "file": "sprites/sheet-02/lamp-post.png",
+   "kind": "prop",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-02"
+   }
+  },
+  {
+   "id": "bar",
+   "file": "sprites/sheet-03/bar.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "pool-hall",
+   "file": "sprites/sheet-03/pool-hall.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "deli",
+   "file": "sprites/sheet-03/deli.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "cafe",
+   "file": "sprites/sheet-03/cafe.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "grocery",
+   "file": "sprites/sheet-03/grocery.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "restaurant",
+   "file": "sprites/sheet-03/restaurant.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "nightclub",
+   "file": "sprites/sheet-03/nightclub.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-03"
+   }
+  },
+  {
+   "id": "barbershop",
+   "file": "sprites/sheet-04/barbershop.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "beauty-salon",
+   "file": "sprites/sheet-04/beauty-salon.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "tattoo-parlour",
+   "file": "sprites/sheet-04/tattoo-parlour.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "boxing-gym",
+   "file": "sprites/sheet-04/boxing-gym.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "auto-repair",
+   "file": "sprites/sheet-04/auto-repair.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "car-wash",
+   "file": "sprites/sheet-04/car-wash.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-04"
+   }
+  },
+  {
+   "id": "builders-yard",
+   "file": "sprites/sheet-05/builders-yard.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "waste-depot",
+   "file": "sprites/sheet-05/waste-depot.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "real-estate-office",
+   "file": "sprites/sheet-05/real-estate-office.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "wholesale-warehouse",
+   "file": "sprites/sheet-05/wholesale-warehouse.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "vending-supplier",
+   "file": "sprites/sheet-05/vending-supplier.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "holding-tower",
+   "file": "sprites/sheet-05/holding-tower.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "financial-services",
+   "file": "sprites/sheet-05/financial-services.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "property-investments",
+   "file": "sprites/sheet-05/property-investments.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-05"
+   }
+  },
+  {
+   "id": "tenement-washing-lines",
+   "file": "sprites/sheet-06/tenement-washing-lines.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "brownstone-pair",
+   "file": "sprites/sheet-06/brownstone-pair.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "rooming-house",
+   "file": "sprites/sheet-06/rooming-house.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "apartment-water-tower",
+   "file": "sprites/sheet-06/apartment-water-tower.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "corner-flats-boarded",
+   "file": "sprites/sheet-06/corner-flats-boarded.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "small-house",
+   "file": "sprites/sheet-06/small-house.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "gang-hq-social-club",
+   "file": "sprites/sheet-06/gang-hq-social-club.png",
+   "kind": "building",
+   "footprint": 1,
+   "source": {
+    "sheet": "reference/sheet-06"
+   }
+  },
+  {
+   "id": "gangster-a_walk_dl_0",
+   "file": "sprites/people/gangster-a_walk_dl_0.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_dl_1",
+   "file": "sprites/people/gangster-a_walk_dl_1.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_dl_2",
+   "file": "sprites/people/gangster-a_walk_dl_2.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_dl_3",
+   "file": "sprites/people/gangster-a_walk_dl_3.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_ul_0",
+   "file": "sprites/people/gangster-a_walk_ul_0.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_ul_1",
+   "file": "sprites/people/gangster-a_walk_ul_1.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_ul_2",
+   "file": "sprites/people/gangster-a_walk_ul_2.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "gangster-a_walk_ul_3",
+   "file": "sprites/people/gangster-a_walk_ul_3.png",
+   "kind": "walk-frame",
+   "source": {
+    "sheet": "reference/gangster-03-walk-cycle-2x4.png"
+   }
+  },
+  {
+   "id": "pickup_e",
+   "file": "sprites/vehicles/pickup/e.png",
+   "kind": "vehicle",
+   "heading": "e",
+   "source": {
+    "sheet": "reference/new/veh-pickup.jpg"
+   }
+  },
+  {
+   "id": "pickup_n",
+   "file": "sprites/vehicles/pickup/n.png",
+   "kind": "vehicle",
+   "heading": "n",
+   "source": {
+    "sheet": "reference/new/veh-pickup.jpg"
+   }
+  },
+  {
+   "id": "pickup_ne",
+   "file": "sprites/vehicles/pickup/ne.png",
+   "kind": "vehicle",
+   "heading": "ne",
+   "source": {
+    "sheet": "reference/new/veh-pickup.jpg"
+   }
+  },
+  {
+   "id": "pickup_nw",
+   "file": "sprites/vehicles/pickup/nw.png",
+   "kind": "vehicle",
+   "heading": "nw",
+   "source": {
+    "sheet": "reference/new/veh-pickup.jpg"
+   }
+  },
+  {
+   "id": "pickup_s",
+   "file": "sprites/vehicles/pickup/s.png",
+   "kind": "vehicle",
+   "heading": "s",
+   "source": {
+    "sheet": "reference/new/veh-pickup.jpg"
+   }
+  },
+  {
+   "id": "pickup_se",
+   "file": "sprites/vehicles/pickup/se.png",
+   "kind": "vehicle",
+   "heading": "se",
+   "source": {
+    "sheet": "reference/new/veh-pickup.jpg"
+   }
+  },
+  {
+   "id": "pickup_sw",
+   "file": "sprites/vehicles/pickup/sw.png",
+   "kind": "vehicle",
+   "heading": "sw",
+   "source": {
+    "sheet": "reference/new/veh-pickup.jpg"
+   }
+  },
+  {
+   "id": "pickup_w",
+   "file": "sprites/vehicles/pickup/w.png",
+   "kind": "vehicle",
+   "heading": "w",
+   "source": {
+    "sheet": "reference/new/veh-pickup.jpg"
+   }
+  },
+  {
+   "id": "police_e",
+   "file": "sprites/vehicles/police/e.png",
+   "kind": "vehicle",
+   "heading": "e",
+   "source": {
+    "sheet": "reference/new/veh-police.jpg"
+   }
+  },
+  {
+   "id": "police_n",
+   "file": "sprites/vehicles/police/n.png",
+   "kind": "vehicle",
+   "heading": "n",
+   "source": {
+    "sheet": "reference/new/veh-police.jpg"
+   }
+  },
+  {
+   "id": "police_ne",
+   "file": "sprites/vehicles/police/ne.png",
+   "kind": "vehicle",
+   "heading": "ne",
+   "source": {
+    "sheet": "reference/new/veh-police.jpg"
+   }
+  },
+  {
+   "id": "police_nw",
+   "file": "sprites/vehicles/police/nw.png",
+   "kind": "vehicle",
+   "heading": "nw",
+   "source": {
+    "sheet": "reference/new/veh-police.jpg"
+   }
+  },
+  {
+   "id": "police_s",
+   "file": "sprites/vehicles/police/s.png",
+   "kind": "vehicle",
+   "heading": "s",
+   "source": {
+    "sheet": "reference/new/veh-police.jpg"
+   }
+  },
+  {
+   "id": "police_se",
+   "file": "sprites/vehicles/police/se.png",
+   "kind": "vehicle",
+   "heading": "se",
+   "source": {
+    "sheet": "reference/new/veh-police.jpg"
+   }
+  },
+  {
+   "id": "police_sw",
+   "file": "sprites/vehicles/police/sw.png",
+   "kind": "vehicle",
+   "heading": "sw",
+   "source": {
+    "sheet": "reference/new/veh-police.jpg"
+   }
+  },
+  {
+   "id": "police_w",
+   "file": "sprites/vehicles/police/w.png",
+   "kind": "vehicle",
+   "heading": "w",
+   "source": {
+    "sheet": "reference/new/veh-police.jpg"
+   }
+  },
+  {
+   "id": "sedan-black_e",
+   "file": "sprites/vehicles/sedan-black/e.png",
+   "kind": "vehicle",
+   "heading": "e",
+   "source": {
+    "sheet": "reference/new/veh-sedan-black.jpg"
+   }
+  },
+  {
+   "id": "sedan-black_n",
+   "file": "sprites/vehicles/sedan-black/n.png",
+   "kind": "vehicle",
+   "heading": "n",
+   "source": {
+    "sheet": "reference/new/veh-sedan-black.jpg"
+   }
+  },
+  {
+   "id": "sedan-black_ne",
+   "file": "sprites/vehicles/sedan-black/ne.png",
+   "kind": "vehicle",
+   "heading": "ne",
+   "source": {
+    "sheet": "reference/new/veh-sedan-black.jpg"
+   }
+  },
+  {
+   "id": "sedan-black_nw",
+   "file": "sprites/vehicles/sedan-black/nw.png",
+   "kind": "vehicle",
+   "heading": "nw",
+   "source": {
+    "sheet": "reference/new/veh-sedan-black.jpg"
+   }
+  },
+  {
+   "id": "sedan-black_s",
+   "file": "sprites/vehicles/sedan-black/s.png",
+   "kind": "vehicle",
+   "heading": "s",
+   "source": {
+    "sheet": "reference/new/veh-sedan-black.jpg"
+   }
+  },
+  {
+   "id": "sedan-black_se",
+   "file": "sprites/vehicles/sedan-black/se.png",
+   "kind": "vehicle",
+   "heading": "se",
+   "source": {
+    "sheet": "reference/new/veh-sedan-black.jpg"
+   }
+  },
+  {
+   "id": "sedan-black_sw",
+   "file": "sprites/vehicles/sedan-black/sw.png",
+   "kind": "vehicle",
+   "heading": "sw",
+   "source": {
+    "sheet": "reference/new/veh-sedan-black.jpg"
+   }
+  },
+  {
+   "id": "sedan-black_w",
+   "file": "sprites/vehicles/sedan-black/w.png",
+   "kind": "vehicle",
+   "heading": "w",
+   "source": {
+    "sheet": "reference/new/veh-sedan-black.jpg"
+   }
+  },
+  {
+   "id": "sedan-green_e",
+   "file": "sprites/vehicles/sedan-green/e.png",
+   "kind": "vehicle",
+   "heading": "e",
+   "source": {
+    "sheet": "reference/new/veh-sedan-green.jpg"
+   }
+  },
+  {
+   "id": "sedan-green_n",
+   "file": "sprites/vehicles/sedan-green/n.png",
+   "kind": "vehicle",
+   "heading": "n",
+   "source": {
+    "sheet": "reference/new/veh-sedan-green.jpg"
+   }
+  },
+  {
+   "id": "sedan-green_ne",
+   "file": "sprites/vehicles/sedan-green/ne.png",
+   "kind": "vehicle",
+   "heading": "ne",
+   "source": {
+    "sheet": "reference/new/veh-sedan-green.jpg"
+   }
+  },
+  {
+   "id": "sedan-green_nw",
+   "file": "sprites/vehicles/sedan-green/nw.png",
+   "kind": "vehicle",
+   "heading": "nw",
+   "source": {
+    "sheet": "reference/new/veh-sedan-green.jpg"
+   }
+  },
+  {
+   "id": "sedan-green_s",
+   "file": "sprites/vehicles/sedan-green/s.png",
+   "kind": "vehicle",
+   "heading": "s",
+   "source": {
+    "sheet": "reference/new/veh-sedan-green.jpg"
+   }
+  },
+  {
+   "id": "sedan-green_se",
+   "file": "sprites/vehicles/sedan-green/se.png",
+   "kind": "vehicle",
+   "heading": "se",
+   "source": {
+    "sheet": "reference/new/veh-sedan-green.jpg"
+   }
+  },
+  {
+   "id": "sedan-green_sw",
+   "file": "sprites/vehicles/sedan-green/sw.png",
+   "kind": "vehicle",
+   "heading": "sw",
+   "source": {
+    "sheet": "reference/new/veh-sedan-green.jpg"
+   }
+  },
+  {
+   "id": "sedan-green_w",
+   "file": "sprites/vehicles/sedan-green/w.png",
+   "kind": "vehicle",
+   "heading": "w",
+   "source": {
+    "sheet": "reference/new/veh-sedan-green.jpg"
+   }
+  },
+  {
+   "id": "taxi_e",
+   "file": "sprites/vehicles/taxi/e.png",
+   "kind": "vehicle",
+   "heading": "e",
+   "source": {
+    "sheet": "reference/new/veh-taxi.jpg"
+   }
+  },
+  {
+   "id": "taxi_n",
+   "file": "sprites/vehicles/taxi/n.png",
+   "kind": "vehicle",
+   "heading": "n",
+   "source": {
+    "sheet": "reference/new/veh-taxi.jpg"
+   }
+  },
+  {
+   "id": "taxi_ne",
+   "file": "sprites/vehicles/taxi/ne.png",
+   "kind": "vehicle",
+   "heading": "ne",
+   "source": {
+    "sheet": "reference/new/veh-taxi.jpg"
+   }
+  },
+  {
+   "id": "taxi_nw",
+   "file": "sprites/vehicles/taxi/nw.png",
+   "kind": "vehicle",
+   "heading": "nw",
+   "source": {
+    "sheet": "reference/new/veh-taxi.jpg"
+   }
+  },
+  {
+   "id": "taxi_s",
+   "file": "sprites/vehicles/taxi/s.png",
+   "kind": "vehicle",
+   "heading": "s",
+   "source": {
+    "sheet": "reference/new/veh-taxi.jpg"
+   }
+  },
+  {
+   "id": "taxi_se",
+   "file": "sprites/vehicles/taxi/se.png",
+   "kind": "vehicle",
+   "heading": "se",
+   "source": {
+    "sheet": "reference/new/veh-taxi.jpg"
+   }
+  },
+  {
+   "id": "taxi_sw",
+   "file": "sprites/vehicles/taxi/sw.png",
+   "kind": "vehicle",
+   "heading": "sw",
+   "source": {
+    "sheet": "reference/new/veh-taxi.jpg"
+   }
+  },
+  {
+   "id": "taxi_w",
+   "file": "sprites/vehicles/taxi/w.png",
+   "kind": "vehicle",
+   "heading": "w",
+   "source": {
+    "sheet": "reference/new/veh-taxi.jpg"
+   }
+  },
+  {
+   "id": "tram_along-u",
+   "file": "sprites/vehicles/tram/along-u.png",
+   "kind": "vehicle",
+   "heading": "along-u",
+   "source": {
+    "sheet": "reference/new/veh-tram.jpg"
+   }
+  },
+  {
+   "id": "tram_along-v",
+   "file": "sprites/vehicles/tram/along-v.png",
+   "kind": "vehicle",
+   "heading": "along-v",
+   "source": {
+    "sheet": "reference/new/veh-tram.jpg"
+   }
+  },
+  {
+   "id": "truck_e",
+   "file": "sprites/vehicles/truck/e.png",
+   "kind": "vehicle",
+   "heading": "e",
+   "source": {
+    "sheet": "reference/new/veh-truck.jpg"
+   }
+  },
+  {
+   "id": "truck_n",
+   "file": "sprites/vehicles/truck/n.png",
+   "kind": "vehicle",
+   "heading": "n",
+   "source": {
+    "sheet": "reference/new/veh-truck.jpg"
+   }
+  },
+  {
+   "id": "truck_ne",
+   "file": "sprites/vehicles/truck/ne.png",
+   "kind": "vehicle",
+   "heading": "ne",
+   "source": {
+    "sheet": "reference/new/veh-truck.jpg"
+   }
+  },
+  {
+   "id": "truck_nw",
+   "file": "sprites/vehicles/truck/nw.png",
+   "kind": "vehicle",
+   "heading": "nw",
+   "source": {
+    "sheet": "reference/new/veh-truck.jpg"
+   }
+  },
+  {
+   "id": "truck_s",
+   "file": "sprites/vehicles/truck/s.png",
+   "kind": "vehicle",
+   "heading": "s",
+   "source": {
+    "sheet": "reference/new/veh-truck.jpg"
+   }
+  },
+  {
+   "id": "truck_se",
+   "file": "sprites/vehicles/truck/se.png",
+   "kind": "vehicle",
+   "heading": "se",
+   "source": {
+    "sheet": "reference/new/veh-truck.jpg"
+   }
+  },
+  {
+   "id": "truck_sw",
+   "file": "sprites/vehicles/truck/sw.png",
+   "kind": "vehicle",
+   "heading": "sw",
+   "source": {
+    "sheet": "reference/new/veh-truck.jpg"
+   }
+  },
+  {
+   "id": "truck_w",
+   "file": "sprites/vehicles/truck/w.png",
+   "kind": "vehicle",
+   "heading": "w",
+   "source": {
+    "sheet": "reference/new/veh-truck.jpg"
+   }
+  },
+  {
+   "id": "bench",
+   "file": "sprites/sheet-07/bench.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "hedge-corner",
+   "file": "sprites/sheet-07/hedge-corner.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "hedge",
+   "file": "sprites/sheet-07/hedge.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "lamp-double",
+   "file": "sprites/sheet-07/lamp-double.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "lawn-path",
+   "file": "sprites/sheet-07/lawn-path.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "lawn",
+   "file": "sprites/sheet-07/lawn.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "park-bandstand",
+   "file": "sprites/sheet-07/park-bandstand.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "park-fountain",
+   "file": "sprites/sheet-07/park-fountain.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "park-statue",
+   "file": "sprites/sheet-07/park-statue.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "planter-a",
+   "file": "sprites/sheet-07/planter-a.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "planter-b",
+   "file": "sprites/sheet-07/planter-b.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "tree-bare-young",
+   "file": "sprites/sheet-07/tree-bare-young.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "tree-bare",
+   "file": "sprites/sheet-07/tree-bare.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "tree-blossom",
+   "file": "sprites/sheet-07/tree-blossom.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "tree-elm",
+   "file": "sprites/sheet-07/tree-elm.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "tree-lime",
+   "file": "sprites/sheet-07/tree-lime.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "tree-oak",
+   "file": "sprites/sheet-07/tree-oak.png",
+   "kind": "greenery",
+   "source": {
+    "sheet": "reference/new/greenery.jpg"
+   }
+  },
+  {
+   "id": "corner-shop-awnings",
+   "file": "sprites/sheet-08/corner-shop-awnings.png",
+   "kind": "building",
+   "source": {
+    "sheet": "reference/new/tenements.jpg"
+   }
+  },
+  {
+   "id": "corner-tobacco-water-tower",
+   "file": "sprites/sheet-08/corner-tobacco-water-tower.png",
+   "kind": "building",
+   "source": {
+    "sheet": "reference/new/tenements.jpg"
+   }
+  },
+  {
+   "id": "ornate-shopfront",
+   "file": "sprites/sheet-08/ornate-shopfront.png",
+   "kind": "building",
+   "source": {
+    "sheet": "reference/new/tenements.jpg"
+   }
+  },
+  {
+   "id": "tenement-green-awning",
+   "file": "sprites/sheet-08/tenement-green-awning.png",
+   "kind": "building",
+   "source": {
+    "sheet": "reference/new/tenements.jpg"
+   }
+  },
+  {
+   "id": "walkup-fire-escape",
+   "file": "sprites/sheet-08/walkup-fire-escape.png",
+   "kind": "building",
+   "source": {
+    "sheet": "reference/new/tenements.jpg"
+   }
+  },
+  {
+   "id": "walkup-stoop",
+   "file": "sprites/sheet-08/walkup-stoop.png",
+   "kind": "building",
+   "source": {
+    "sheet": "reference/new/tenements.jpg"
+   }
+  },
+  {
+   "id": "ground-asphalt",
+   "file": "ground/asphalt.png",
+   "kind": "ground-texture",
+   "source": {
+    "tool": "tools/make_ground.py"
+   }
+  },
+  {
+   "id": "ground-cobbles",
+   "file": "ground/cobbles.png",
+   "kind": "ground-texture",
+   "source": {
+    "tool": "tools/make_ground.py"
+   }
+  },
+  {
+   "id": "ground-grass",
+   "file": "ground/grass.png",
+   "kind": "ground-texture",
+   "source": {
+    "tool": "tools/make_ground.py"
+   }
+  },
+  {
+   "id": "ground-kerb",
+   "file": "ground/kerb.png",
+   "kind": "ground-texture",
+   "source": {
+    "tool": "tools/make_ground.py"
+   }
+  },
+  {
+   "id": "ground-setts",
+   "file": "ground/setts.png",
+   "kind": "ground-texture",
+   "source": {
+    "tool": "tools/make_ground.py"
+   }
+  },
+  {
+   "id": "ground-slabs",
+   "file": "ground/slabs.png",
+   "kind": "ground-texture",
+   "source": {
+    "tool": "tools/make_ground.py"
+   }
+  },
+  {
+   "id": "ground-yard",
+   "file": "ground/yard.png",
+   "kind": "ground-texture",
+   "source": {
+    "tool": "tools/make_ground.py"
+   }
   }
  ],
  "scale_note": "Sprites keep sheet scale: one grid tile = ~145 px of sheet width; draw everything at 128/145."

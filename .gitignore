@@ -6,3 +6,6 @@ export_presets.cfg
 # OS
 .DS_Store
 Thumbs.db
+# In-game screenshots (F12 / Claude capture)
+screenshots/
+__pycache__/
