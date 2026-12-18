@@ -1,12 +1,12 @@
 # City sound
 
-Played by `scripts/ui/city_audio.gd` (a child of IsoCityView). Drop files in with exactly these names; `.ogg` preferred, `.mp3` and `.wav` also work. Any file that is missing is silent, except the three marked *placeholder*, which play soft generated noise until the real loop exists. Prompts for every file: [PROMPTS.md](PROMPTS.md).
+Played by `scripts/ui/city_audio.gd` (a child of IsoCityView). Drop files in with exactly these names; `.ogg` preferred, `.mp3` and `.wav` also work. Any file that is missing is silent. In game, F9 lists what loaded and how loud each layer is playing. Prompts for every file: [PROMPTS.md](PROMPTS.md).
 
 | Folder | File | When it plays |
 |---|---|---|
-| ambience | `city_distant_hum` | zoomed out to mid (real ElevenLabs loop, `.mp3`) |
-| ambience | `wind_high` | zoomed out (placeholder) |
-| ambience | `traffic_mid` | mid zoom, lower when zoomed in (placeholder) |
+| ambience | `city_distant_hum` | loud zoomed out, a quiet floor when zoomed in (real ElevenLabs loop, `.mp3`) |
+| ambience | `wind_high` | zoomed out |
+| ambience | `traffic_mid` | mid zoom, lower when zoomed in |
 | ambience | `street_ambience` | zoomed in (quieter at night) |
 | music | `music_zoomed_out` | zoomed out, quietly |
 | shops | `shop_bar`, `shop_cafe`, `shop_deli`, `shop_barbershop`, `shop_pool_hall`, `shop_nightclub`, `shop_garage`, `shop_boxing_gym`, `shop_grocery` | zoomed in, positioned on the shops in view (up to 6 at once, 2 of a kind, nearest the screen centre) |

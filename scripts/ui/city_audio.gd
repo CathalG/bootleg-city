@@ -10,8 +10,7 @@ extends Node
 ##
 ## Drop sound files into res://assets/audio/<folder>/<name>.ogg (.mp3 and .wav
 ## work too); see assets/audio/README.md for the full list. A file that is not
-## there is silent, except the three beds below, which fall back to soft
-## generated noise so the zoom crossfade can be heard before real loops exist.
+## there is silent. F9 shows what loaded and how loud each layer is playing.
 ##
 ## Add as a child of an IsoCityView. Everything here reads the view; nothing in
 ## the view depends on this script.
@@ -61,6 +60,8 @@ var _tram_left := 20.0
 var _horn_left := 8.0
 var _followers: Array[Dictionary] = []   ## {player, car}: one-shots that track a moving car
 var _rng := RandomNumberGenerator.new()
+var _missing: Array[String] = []
+var _overlay: Label
 
 
 func _ready() -> void:
@@ -72,8 +73,7 @@ func _ready() -> void:
 		var spec: Array = BEDS[bed_name]
 		var stream := _load(spec[0], bed_name, true)
 		if stream == null:
-			stream = CityAudioPlaceholder.make(bed_name)
-		if stream == null:
+			_missing.append(bed_name)
 			continue
 		var p := AudioStreamPlayer.new()
 		p.stream = stream
@@ -92,10 +92,16 @@ func _ready() -> void:
 		var stream := _load("shops", "shop_" + s, true)
 		if stream != null:
 			_shop_streams[s] = stream
+		else:
+			_missing.append("shop_" + s)
 	for s: String in ["tram_pass", "car_horn"]:
 		var stream := _load("sfx", s, false)
 		if stream != null:
 			_oneshots[s] = stream
+		else:
+			_missing.append(s)
+	print("CityAudio: loaded ", _beds.keys() + _shop_streams.keys() + _oneshots.keys(), "; missing ", _missing)
+	_build_overlay()
 
 
 func _process(delta: float) -> void:
@@ -109,7 +115,7 @@ func _process(delta: float) -> void:
 	var night := clampf(float(view.mood.get("lights", 0.0)), 0.0, 1.0)
 	var want := {
 		"wind_high": far,
-		"city_distant_hum": 1.0 - smoothstep(0.3, 0.7, t),
+		"city_distant_hum": maxf(0.25, 1.0 - smoothstep(0.3, 0.7, t)),   ## a little always underneath
 		"music_zoomed_out": far,
 		"traffic_mid": smoothstep(0.1, 0.45, t) * (1.0 - 0.55 * near),
 		"street_ambience": near * (1.0 - 0.35 * night),
@@ -121,6 +127,43 @@ func _process(delta: float) -> void:
 		_set_gain(bed["player"], bed["gain"] * bed["level"])
 	_step_shops(delta, near, night, k)
 	_step_oneshots(delta, t)
+	if _overlay.visible:
+		_overlay.text = _status()
+
+
+## F9: which sounds are loaded, and how loud each layer is playing right now.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
+		_overlay.visible = not _overlay.visible
+		get_viewport().set_input_as_handled()
+
+
+func _build_overlay() -> void:
+	_overlay = Label.new()
+	_overlay.visible = false
+	_overlay.position = Vector2(16, 120)
+	_overlay.add_theme_color_override("font_color", Color(0.95, 0.92, 0.75))
+	_overlay.add_theme_color_override("font_outline_color", Color.BLACK)
+	_overlay.add_theme_constant_override("outline_size", 6)
+	_overlay.add_theme_font_size_override("font_size", 15)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.add_child.call_deferred(_overlay)
+
+
+func _status() -> String:
+	var lines := ["SOUND (F9)   zoom %.2f   closeness %.2f   master %s" % [view.zoom, closeness,
+			"muted" if AudioServer.is_bus_mute(0) else "%.0f dB" % AudioServer.get_bus_volume_db(0)]]
+	for bed_name: String in _beds:
+		var bed: Dictionary = _beds[bed_name]
+		var p: AudioStreamPlayer = bed["player"]
+		var state := "paused" if p.stream_paused else ("PLAYING" if p.playing else "stopped")
+		lines.append("  %-18s %3d%%  %s" % [bed_name, roundi(bed["gain"] * bed["level"] * 100.0), state])
+	for id: String in _shops:
+		var e: Dictionary = _shops[id]
+		lines.append("  shop_%-13s %3d%%" % [e["sound"], roundi(e["gain"] * SHOP_LEVEL * 100.0)])
+	if not _missing.is_empty():
+		lines.append("  no file yet: " + ", ".join(_missing))
+	return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- shops
