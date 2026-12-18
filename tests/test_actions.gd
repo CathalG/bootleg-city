@@ -261,3 +261,21 @@ func _run() -> void:
 	# Invalid targets are refused
 	_expect(ActionSystem.business_problem("open_racket", home, 0, me) != "" or home.businesses[0].is_front(), "open racket needs one of your fronts")
 	_expect(ActionSystem.business_problem("attack", home, _slot_for("assault", home) if _slot_for("assault", home) >= 0 else 0, me) != "", "attack refuses non-fronts")
+
+	# A holdout beaten down to zero resistance starts paying, no new extort
+	var hold_block := home
+	var hold_slot := _slot_for("intimidate", hold_block)
+	if hold_slot < 0:
+		for blk: Block in gs.grid.blocks.values():
+			hold_slot = _slot_for("intimidate", blk)
+			if hold_slot >= 0:
+				hold_block = blk
+				break
+	var hold: Business = hold_block.businesses[hold_slot]
+	hold.status = Business.Status.RESISTING
+	hold.owner_gang_id = ""
+	hold.resisting_against_gang_id = me.gang_id
+	hold.resistance = 0.05
+	var hres := _act("intimidate", hold_block, hold_slot, "loud")
+	_expect(hold.status == Business.Status.PAYING and hold.owner_gang_id == me.gang_id, "a holdout broken to zero resistance starts paying (%s)" % hres.get("text", ""))
+	_expect(String(hres.get("text", "")).contains("started paying"), "the result says they gave in")

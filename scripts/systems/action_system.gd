@@ -280,6 +280,27 @@ static func _soften(b: Business, amount: float) -> void:
 	if b.status == Business.Status.DESTROYED or b.is_front():
 		return
 	b.resistance = maxf(0.0, b.resistance - amount)
+	give_in_if_broken(b)
+
+
+## A holdout whose resistance is down to nothing gives in: it starts paying
+## the gang it was holding out against, with no need to extort it again.
+## Returns true if it did.
+static func give_in_if_broken(b: Business) -> bool:
+	if b.status != Business.Status.RESISTING or b.resistance > 0.001 or b.resisting_against_gang_id == "":
+		return false
+	b.status = Business.Status.PAYING
+	b.owner_gang_id = b.resisting_against_gang_id
+	b.resisting_against_gang_id = ""
+	b.backed_by_gang_id = ""
+	return true
+
+
+## Text for a result line: resistance left, or that the holdout gave in.
+static func _resist_note(b: Business, gang: GangData) -> String:
+	if b.status == Business.Status.PAYING and b.owner_gang_id == gang.gang_id and b.resistance <= 0.001:
+		return "They've given in and started paying"
+	return "Resistance now %d%%" % int(round(b.resistance * 100))
 
 
 ## Violence costs heat and popularity, adds fear (reputation), and when loud
@@ -375,8 +396,8 @@ static func _intimidate(gang: GangData, mode: String, block: Block, b: Business)
 	_violence(gang, "intimidate", mode, block, b)
 	var who := _owner(b)
 	var name := who.full_name() if who != null else "the owner"
-	return _r(true, "leaned on %s at the %s on %s%s. Resistance now %d%%." % [name, _label(b), block.block_id,
-		", where the whole street could see" if mode == "loud" else " with a quiet word at closing", int(round(b.resistance * 100))], block.block_id)
+	return _r(true, "leaned on %s at the %s on %s%s. %s." % [name, _label(b), block.block_id,
+		", where the whole street could see" if mode == "loud" else " with a quiet word at closing", _resist_note(b, gang)], block.block_id)
 
 
 static func _assault(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
@@ -384,15 +405,15 @@ static func _assault(gang: GangData, mode: String, block: Block, b: Business) ->
 	_violence(gang, "assault", mode, block, b)
 	var who := _owner(b)
 	var name := who.full_name() if who != null else "the owner"
-	return _r(true, "beat up %s at the %s on %s%s. Resistance now %d%%." % [name, _label(b), block.block_id,
-		" in broad daylight" if mode == "loud" else " after closing", int(round(b.resistance * 100))], block.block_id)
+	return _r(true, "beat up %s at the %s on %s%s. %s." % [name, _label(b), block.block_id,
+		" in broad daylight" if mode == "loud" else " after closing", _resist_note(b, gang)], block.block_id)
 
 
 static func _trash(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
 	_soften(b, _soften_amount("trash", mode, b, gang))
 	b.damaged_until = _turn() + ActionCatalog.TRASH_WEEKS
 	_violence(gang, "trash", mode, block, b)
-	return _r(true, "trashed the %s at %s: takings halved for %d weeks, resistance %d%%." % [_label(b), block.block_id, ActionCatalog.TRASH_WEEKS, int(round(b.resistance * 100))], block.block_id)
+	return _r(true, "trashed the %s at %s: takings halved for %d weeks. %s." % [_label(b), block.block_id, ActionCatalog.TRASH_WEEKS, _resist_note(b, gang)], block.block_id)
 
 
 static func _torch(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
