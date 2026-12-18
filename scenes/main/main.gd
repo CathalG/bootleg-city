@@ -778,6 +778,7 @@ func _refresh_grid_colors() -> void:
 	## the block under the mouse (and the patrol route so far).
 	var lot_aim: bool = target_kind != "" and ActionCatalog.get_def(target_action_id).get("target", "") == "business"
 	city_view.target_mode = lot_aim or _extorting()
+	city_view.block_aim = target_kind != "" and not lot_aim
 	city_view.valid_slots.clear()
 	if _extorting():
 		## Out of actions: only what's painted stays lit, the rest goes dim.

@@ -113,6 +113,9 @@ var selected_ids := {}             ## block_id -> true
 var focus_block_id := ""           ## highlighted from a list entry
 var focus_slot := -1
 var hot_block_id := ""             ## block under the mouse
+## Aiming a block-wide order (patrol, defend, donate...): only then do blocks
+## get outlined. Otherwise picking a building highlights just that building.
+var block_aim := false
 var hot_slot := -1
 var target_mode := false
 var valid_slots := {}              ## block_id -> Array[int] (target mode only)
@@ -738,7 +741,7 @@ func _block_signature(block: Block, lights_on: bool) -> int:
 		data.append(_art_for(b))
 	var d := hash(data)
 	_block_data[id] = d
-	var parts := [d, hl, lights_on, target_mode]
+	var parts := [d, hl, lights_on, target_mode, block_aim]
 	if hl != [false, -9, -9, [], -9]:
 		parts.append(snappedf(log(zoom), 0.3))   ## outline thickness is drawn for the zoom
 	return hash(parts)
@@ -1967,10 +1970,9 @@ func _draw_block_highlights() -> void:
 		if block.block_id == focus_block_id:
 			_c.draw_colored_polygon(_block_poly(block, WALK + 0.08), Color(1, 1, 0.3, 0.18))
 			_c.draw_polyline(poly, Color(1, 1, 0.3), 3.0 * px)
-		elif selected_ids.has(block.block_id):
-			_c.draw_colored_polygon(_block_poly(block, WALK + 0.08), Color(1, 1, 1, 0.12))
+		elif block_aim and selected_ids.has(block.block_id):
 			_c.draw_polyline(poly, Color.WHITE, 2.5 * px)
-		elif block.block_id == hot_block_id:
+		elif block_aim and block.block_id == hot_block_id:
 			_c.draw_polyline(poly, Color(1, 1, 1, 0.45), 1.5 * px)
 		if marked_blocks.has(block.block_id):
 			var top := world(_origin(block).x, _origin(block).y)
@@ -2682,10 +2684,6 @@ func _draw_building(block: Block, i: int) -> void:
 		outline = Color.WHITE
 	elif here == focus_block_id and focus_slot < 0:
 		outline = Color(1, 1, 0.3, 0.85)       ## whole block picked from a list
-	elif selected_ids.has(here):
-		outline = Color(1, 1, 1, 0.85)         ## every building in a selected block
-	elif here == hot_block_id:
-		outline = Color(1, 1, 1, 0.3)          ## block under the mouse
 	if here == focus_block_id and i == focus_slot:
 		outline = Color(1, 1, 0.3)
 	if inspect_block == block and i == inspect_slot and not target_mode:
