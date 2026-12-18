@@ -5,7 +5,7 @@ extends Control
 ##   top bar      - outfit, cash and weekly net, police heat, actions, territory, muscle, rivals, week card, Ledger
 ##   map          - the city in a wood-and-brass bezel, compass rose, a tag for the block under the mouse
 ##   ledger       - parchment page with folder tabs: Block / Last week / Rivals (Tab or the Ledger button)
-##   orders menu  - left column: Night/Day switch and five folding categories of actions (ActionMenu; keys 1-5, then Z X C V B N)
+##   orders menu  - left column: Night/Day switch, then every action in one flat list grouped by type (ActionMenu)
 ##   bottom row   - this week's orders, END OF WEEK (Enter)
 ## Plan the week: drag across blocks to select them, then queue orders.
 ## Nothing resolves until End Week. The previous desk look is in HudStyle.
@@ -381,7 +381,9 @@ func _build_action_menu() -> void:
 	add_child(action_menu)
 	_options_popup = PopupMenu.new()
 	_options_popup.id_pressed.connect(_on_option_chosen)
-	_options_popup.popup_hide.connect(func(): _pending_order = {})
+	## Cleared a frame later: some Godot versions hide the pop-up before they
+	## report the chosen item, which would drop the order.
+	_options_popup.popup_hide.connect(func(): (func(): _pending_order = {}).call_deferred())
 	add_child(_options_popup)
 
 
@@ -711,7 +713,7 @@ func _slot_valid(block: Block, slot: int) -> bool:
 	var me := GameState.get_player()
 	match ActionCatalog.get_def(target_action_id).get("target", ""):
 		"business":
-			return ActionSystem.business_problem(target_action_id, block, slot, me, _reach_map) == ""
+			return ActionSystem.business_problem(target_action_id, block, slot, me, _reach_map, _buying(block, slot)) == ""
 		"block":
 			return ActionSystem.block_problem(target_action_id, block, me) == ""
 		"path":
@@ -719,11 +721,21 @@ func _slot_valid(block: Block, slot: int) -> bool:
 	return false
 
 
+## Is a Buy business order already queued for this lot? (a racket can follow it)
+func _buying(block: Block, slot: int) -> bool:
+	if target_action_id != "open_racket" or block == null:
+		return false
+	for o in TurnManager.pending_orders:
+		if o.get("action", "") == "open_business" and o.get("block_id", "") == block.block_id and o.get("slot", -1) == slot:
+			return true
+	return false
+
+
 func _target_problem(block: Block, slot: int) -> String:
 	var me := GameState.get_player()
 	match ActionCatalog.get_def(target_action_id).get("target", ""):
 		"business":
-			return ActionSystem.business_problem(target_action_id, block, slot, me, _reach_map)
+			return ActionSystem.business_problem(target_action_id, block, slot, me, _reach_map, _buying(block, slot))
 		"block":
 			return ActionSystem.block_problem(target_action_id, block, me)
 		"path":

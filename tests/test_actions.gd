@@ -102,6 +102,36 @@ func _run() -> void:
 	_expect(home.fear.get(me.gang_id, 0.0) > 0.0, "loud assault leaves the block afraid")
 	_expect(target.resistance < 0.6, "assault softens the target")
 
+	# Intimidate: a little softening, less heat than assault
+	target.resistance = 0.6
+	me.heat = 0.0
+	r = _act("intimidate", home, slot, "loud")
+	_expect(r["ok"] and target.resistance < 0.6, "intimidate softens: " + r["text"])
+	_expect(me.heat < ActionCatalog.heat_for("assault", "loud"), "intimidate makes less heat than assault")
+
+	# Residences can be hit like businesses
+	var res_block: Block = null
+	var res_slot := -1
+	for block: Block in gs.grid.blocks.values():
+		if not TerritorySystem.can_operate_in(block, me, gs.grid):
+			continue
+		for i in block.businesses.size():
+			if block.businesses[i].is_residence() and block.businesses[i].owner_gang_id == "":
+				res_block = block
+				res_slot = i
+		if res_block:
+			break
+	if res_block:
+		for act in ["intimidate", "assault", "trash", "torch", "kill", "raid", "scout"]:
+			_expect(ActionSystem.business_problem(act, res_block, res_slot, me) == "", "%s can target a residence" % act)
+
+	# The starting office can host a racket straight away
+	var office_slot := -1
+	for i in home.businesses.size():
+		if home.businesses[i].econ_type == Business.EconType.OFFICE:
+			office_slot = i
+	_expect(ActionSystem.business_problem("open_racket", home, office_slot, me) == "", "the starting office can take a racket")
+
 	# Trash halves takings
 	r = _act("trash", home, slot)
 	_expect(target.damaged_until >= gs.current_turn, "trash damages the business")

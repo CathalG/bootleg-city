@@ -23,10 +23,13 @@ const CATEGORIES := [
 ]
 
 const ACTIONS := {
+	"intimidate": {"name": "Intimidate", "category": "muscle", "icon": "intimidate", "target": "business", "modes": true,
+		"heat": 2.0, "soften": 0.15,
+		"tip": "Lean on the owner with threats, no fists. Softens a little for very little heat. Loud, it unsettles the neighbours too."},
 	"assault": {"name": "Assault", "category": "muscle", "icon": "assault", "target": "business", "modes": true,
 		"heat": 5.0, "soften": 0.25,
 		"tip": "Rough up the owner and staff. Softens the target; done loud it scares the rest of the block and the blocks around."},
-	"trash": {"name": "Trash", "category": "muscle", "icon": "intimidate", "target": "business", "modes": true,
+	"trash": {"name": "Trash", "category": "muscle", "icon": "crate", "target": "business", "modes": true,
 		"heat": 8.0, "soften": 0.35,
 		"tip": "Wreck the place. Softens harder and halves its takings for 3 weeks."},
 	"torch": {"name": "Torch", "category": "muscle", "icon": "torch", "target": "business", "modes": true,
@@ -62,9 +65,9 @@ const ACTIONS := {
 	"open_business": {"name": "Buy business", "category": "business", "icon": "business", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Buy a business legally (or rebuild a burnt-out lot) as a front you run. Fronts earn clean money, give you a foothold in the block and can hide a racket."},
-	"open_racket": {"name": "Open racket", "category": "business", "icon": "crate", "target": "business", "modes": false,
+	"open_racket": {"name": "Open racket", "category": "business", "icon": "safe", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
-		"tip": "Hide an illegal operation inside one of your fronts. Weekly income and weekly heat; rivals can't see it unless they scout."},
+		"tip": "Hide an illegal operation inside one of your fronts (your office works too, or a business you're buying this week). Weekly income and weekly heat; rivals can't see it unless they scout."},
 }
 
 ## Shown greyed in the menu so the plan stays visible.
@@ -165,11 +168,11 @@ static func heat_for(id: String, mode: String) -> float:
 ## Short cost line under an action's name in the menu.
 static func cost_line(id: String, mode: String) -> String:
 	match id:
-		"donate": return "from $200"
-		"bribe": return "$40-$500"
+		"donate": return "$200+"
+		"bribe": return "$40+"
 		"extort": return "low heat"
-		"open_business": return "buy price"
-		"open_racket": return "$250-$2,000"
+		"open_business": return "price"
+		"open_racket": return "$250+"
 		"defend", "patrol":
 			return "no heat" if heat_for(id, mode) < 0.5 else "+%d heat" % int(round(heat_for(id, mode)))
 	var h := heat_for(id, mode)

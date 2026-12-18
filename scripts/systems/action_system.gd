@@ -27,18 +27,18 @@ static func _turn() -> int:
 ## Why `gang` can't aim `action` at this business ("" when it can).
 ## reach: CrewSystem.reachable_blocks() for the crew (vehicles reach further);
 ## empty means the usual expansion rule.
-static func business_problem(action: String, block: Block, slot: int, gang: GangData, reach_map: Dictionary = {}) -> String:
+## buying: an open_business order for this lot is already queued (so a
+## racket can go in the same week).
+static func business_problem(action: String, block: Block, slot: int, gang: GangData, reach_map: Dictionary = {}, buying := false) -> String:
 	if block == null or slot < 0 or slot >= block.businesses.size():
 		return "Pick a building."
 	var b: Business = block.businesses[slot]
 	var mine := b.owner_gang_id == gang.gang_id and b.owner_gang_id != ""
 	var reach: bool = reach_map.has(block.block_id) if not reach_map.is_empty() else TerritorySystem.can_operate_in(block, gang, _grid())
 	match action:
-		"assault", "trash", "torch", "kill":
+		"intimidate", "assault", "trash", "torch", "kill":
 			if b.status == Business.Status.DESTROYED:
 				return "Nothing left there."
-			if b.is_residence():
-				return "That's a home, not a business."
 			if b.is_front():
 				return "A gang's front: Attack it instead." if not mine else "That's your own front."
 			if mine:
@@ -46,7 +46,7 @@ static func business_problem(action: String, block: Block, slot: int, gang: Gang
 			if not reach:
 				return "Too far: work a block you're in, or next to one you fully hold."
 		"raid":
-			if b.status == Business.Status.DESTROYED or b.is_residence():
+			if b.status == Business.Status.DESTROYED:
 				return "Nothing worth robbing."
 			if b.is_front():
 				return "A gang's front: Attack it instead." if not mine else "That's your own front."
@@ -74,8 +74,8 @@ static func business_problem(action: String, block: Block, slot: int, gang: Gang
 			if b.status == Business.Status.RESISTING:
 				return "The owner won't sell while holding out."
 		"open_racket":
-			if not (mine and b.is_front()):
-				return "Rackets hide inside one of your fronts: open a business first."
+			if not (mine and b.is_front()) and not buying:
+				return "Rackets hide inside one of your fronts (your office counts): buy a business first, then open the racket in it."
 			if b.racket_id != "":
 				return "Already runs a %s." % RacketDefs.racket_name(b.racket_id).to_lower()
 			if RacketDefs.fitting(b.econ_type).is_empty():
@@ -262,6 +262,10 @@ static func _r(ok: bool, text: String, block_id: String) -> Dictionary:
 
 
 static func _label(b: Business) -> String:
+	if b.is_residence():
+		var pop = GameState.get("population")
+		if pop != null:
+			return str(pop.home_kind_by_business.get(b.business_id, "residence")).to_lower()
 	return BusinessDefs.display_name(b.econ_type).to_lower()
 
 
@@ -343,6 +347,7 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 			return _r(false, "%s at %s called off: %s" % [ActionCatalog.action_name(action), bid, why.to_lower()], bid)
 		var b: Business = block.businesses[slot]
 		match action:
+			"intimidate": return _intimidate(gang, mode, block, b)
 			"assault": return _assault(gang, mode, block, b)
 			"trash": return _trash(gang, mode, block, b)
 			"torch": return _torch(gang, mode, block, b, rng)
@@ -363,6 +368,15 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 			"bribe": return _bribe(gang, block, order.get("option", ""))
 			"defend": return _defend(gang, mode, block)
 	return _r(false, "didn't understand an order (%s)." % action, bid)
+
+
+static func _intimidate(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
+	_soften(b, _soften_amount("intimidate", mode, b, gang))
+	_violence(gang, "intimidate", mode, block, b)
+	var who := _owner(b)
+	var name := who.full_name() if who != null else "the owner"
+	return _r(true, "leaned on %s at the %s on %s%s. Resistance now %d%%." % [name, _label(b), block.block_id,
+		", where the whole street could see" if mode == "loud" else " with a quiet word at closing", int(round(b.resistance * 100))], block.block_id)
 
 
 static func _assault(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
