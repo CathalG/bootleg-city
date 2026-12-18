@@ -25,6 +25,7 @@ const BEDS := {
 	"traffic_mid": ["ambience", 0.7, "Ambience"],
 	"street_ambience": ["ambience", 0.8, "Ambience"],
 	"music_zoomed_out": ["music", 0.35, "Music"],
+	"rain_loop": ["ambience", 0.8, "Ambience"],
 }
 
 ## Business.EconType key -> shop sounds to try, first found wins.
@@ -94,7 +95,7 @@ func _ready() -> void:
 			_shop_streams[s] = stream
 		else:
 			_missing.append("shop_" + s)
-	for s: String in ["tram_pass", "car_horn"]:
+	for s: String in ["tram_pass", "car_horn", "thunder"]:
 		var stream := _load("sfx", s, false)
 		if stream != null:
 			_oneshots[s] = stream
@@ -113,12 +114,14 @@ func _process(delta: float) -> void:
 	var far := 1.0 - smoothstep(0.15, 0.5, t)
 	var near := smoothstep(0.5, 0.85, t)
 	var night := clampf(float(view.mood.get("lights", 0.0)), 0.0, 1.0)
+	var rain := clampf(float(view.mood.get("rain", 0.0)), 0.0, 1.0)
 	var want := {
 		"wind_high": far,
 		"city_distant_hum": maxf(0.25, 1.0 - smoothstep(0.3, 0.7, t)),   ## a little always underneath
 		"music_zoomed_out": far,
 		"traffic_mid": smoothstep(0.1, 0.45, t) * (1.0 - 0.55 * near),
-		"street_ambience": near * (1.0 - 0.35 * night),
+		"street_ambience": near * (1.0 - 0.35 * night) * (1.0 - 0.4 * rain),   ## fewer people out in the rain
+		"rain_loop": rain * (0.45 + 0.55 * t),   ## at every zoom, fuller close up
 	}
 	var k := 1.0 - exp(-FADE_RATE * delta)
 	for bed_name: String in _beds:
@@ -127,6 +130,7 @@ func _process(delta: float) -> void:
 		_set_gain(bed["player"], bed["gain"] * bed["level"])
 	_step_shops(delta, near, night, k)
 	_step_oneshots(delta, t)
+	_step_thunder(delta)
 	if _overlay.visible:
 		_overlay.text = _status()
 
@@ -262,6 +266,45 @@ func _step_oneshots(delta: float, t: float) -> void:
 	if _horn_left <= 0.0:
 		_horn_left = _rng.randf_range(6.0, 20.0)
 		_play_on_car("car_horn", false, 0.5 * smoothstep(0.3, 0.6, t))
+
+
+## Thunder follows the weather shader's lightning (same hash on the same clock),
+## a second or few after the flash, as sound lags light.
+var _beat := -1
+var _thunder_in := -1.0
+var _thunder: AudioStreamPlayer
+
+
+func _step_thunder(delta: float) -> void:
+	if not _oneshots.has("thunder"):
+		return
+	var storm := float(view.mood.get("storm", 0.0))
+	var now := fmod(Time.get_ticks_msec() / 1000.0, float(ProjectSettings.get_setting("rendering/limits/time/time_rollover_secs", 3600.0)))
+	var beat := int(floor(now * 6.0))
+	if beat != _beat:
+		_beat = beat
+		if storm > 0.3 and _thunder_in < 0.0 and _shader_hash(float(beat), 7.0) >= 0.993:
+			_thunder_in = _rng.randf_range(0.8, 3.5)
+	if _thunder_in >= 0.0:
+		_thunder_in -= delta
+		if _thunder_in < 0.0:
+			if _thunder == null:
+				_thunder = AudioStreamPlayer.new()
+				_thunder.stream = _oneshots["thunder"]
+				_thunder.bus = "Ambience"
+				add_child(_thunder)
+			_thunder.pitch_scale = _rng.randf_range(0.85, 1.1)   ## no two rolls quite alike
+			_set_gain(_thunder, _rng.randf_range(0.5, 0.9) * storm)
+			_thunder.stream_paused = false
+			_thunder.play()
+
+
+## city_weather.gdshader's hash(), for matching its lightning.
+static func _shader_hash(x: float, y: float) -> float:
+	var p3 := Vector3(x, y, x) * 0.1031
+	p3 = Vector3(fposmod(p3.x, 1.0), fposmod(p3.y, 1.0), fposmod(p3.z, 1.0))
+	p3 += Vector3.ONE * p3.dot(Vector3(p3.y, p3.z, p3.x) + Vector3.ONE * 33.33)
+	return fposmod((p3.x + p3.y) * p3.z, 1.0)
 
 
 ## Play a one-shot on a random car (or tram) that is on screen.
