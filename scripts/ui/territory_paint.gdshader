@@ -5,7 +5,8 @@ shader_type canvas_item;
 // field rises past THRESHOLD the ground is that gang's: the contour gives
 // rounded borders that wrap the buildings, merge across narrow streets and
 // fill a block in as more of it falls. Two gangs close in strength = hatched
-// contested ground; holdouts (resisting) = an orange pulsing patch.
+// contested ground; holdouts (resisting) = a brown patch of their own that bites out of the
+// turf round them.
 //
 // mode 0: the fill, drawn on the ground under the buildings.
 // mode 1: just the border lines, drawn over the buildings so they never hide.
@@ -24,7 +25,8 @@ uniform vec4 col3 : source_color = vec4(0.9, 0.35, 1.0, 1.0);
 uniform float fill_alpha = 1.0; // dims the fill (e.g. by mood)
 
 const float THRESHOLD = 0.5;
-const vec3 UNREST = vec3(1.0, 0.55, 0.12);
+const float BITE = 6.0;
+const vec3 UNREST = vec3(0.62, 0.40, 0.20);   // holdouts: a brown turf of their own
 
 varying vec2 wpos;
 
@@ -75,6 +77,13 @@ void fragment() {
 	// Settled (the usual case): skip the old field, a third fewer samples.
 	vec4 fo = (blend < 1.0 || flash > 0.0) ? smooth_sample(field_old, UV) : fn;
 	vec4 f = mix(fo, fn, blend);
+	// Holdouts: a field of their own, carved out of every gang's turf so the
+	// gang's border runs round the outside of the brown patch.
+	float r = smooth_sample(unrest, UV).r;
+	vec4 bite = vec4(max(r - 0.2, 0.0) * BITE);
+	f = max(f - bite, vec4(0.0));
+	fn = max(fn - bite, vec4(0.0));
+	fo = max(fo - bite, vec4(0.0));
 
 	// Strongest and second-strongest gang here.
 	int i1 = 0;
@@ -114,14 +123,12 @@ void fragment() {
 	// Fresh ground: what this gang gained since the last change glows briefly.
 	float gained = clamp((fn[i1] - fo[i1]) * 1.5, 0.0, 1.0) * flash;
 
-	// Holdouts.
-	float r = smooth_sample(unrest, UV).r;
 	float r_slope = max(fwidth(r), 1e-5);
 	float d_r = (r - THRESHOLD) / r_slope;
 	float in_r = clamp(d_r + 0.5, 0.0, 1.0);
 	float pulse = 0.5 + 0.5 * sin(TIME * 3.0);
-	float dash = step(0.5, fract((wpos.x - 2.0 * wpos.y) / 18.0 + TIME * 0.4));
-	float r_line = (1.0 - smoothstep(0.8, 1.8, abs(d_r - 1.2))) * dash;
+	float r_line = 1.0 - smoothstep(1.0, 2.2, abs(d_r - 1.6));
+	float r_glow = exp(-max(d_r, 0.0) / 9.0);
 
 	vec4 outc = vec4(0.0);
 	if (mode < 0.5) {
@@ -136,17 +143,18 @@ void fragment() {
 		outc = vec4(c, a * inside);
 		outc = mix(outc, vec4(c1 * 1.25, 0.9), line * inside);
 		// Holdout patch on top.
-		float ra = in_r * (0.22 + 0.16 * pulse) * (0.55 + 0.45 * stripe);
-		outc = mix(outc, vec4(UNREST, 1.0), ra);
-		outc = mix(outc, vec4(UNREST, 0.95), r_line * in_r);
+		// Holdout: its own brown turf, cut out of everyone's (the field has
+		// a bite taken round it), with a slow pulse so it nags.
+		float ra = (0.24 + 0.30 * r_glow + 0.08 * pulse) * fill_alpha;
+		outc = mix(outc, vec4(UNREST, ra), in_r);
+		outc = mix(outc, vec4(UNREST * 1.3, 0.95), r_line * in_r);
 	} else {
 		// Over the buildings: a thin, slightly faded copy of the border.
 		float thin = 1.0 - smoothstep(0.6, 1.4, abs(d_edge - 1.2));
 		outc = vec4(c1 * 1.3 + 0.1, 0.55 * thin * inside);
 		outc.a = max(outc.a, 0.5 * gained * thin);
-		// Holdouts pulse through the buildings too, so a block slipping away is never missed.
-		outc = mix(outc, vec4(UNREST, 0.16 + 0.12 * pulse), in_r * (1.0 - outc.a));
-		outc = mix(outc, vec4(UNREST, 0.85), r_line * in_r);
+		float r_thin = 1.0 - smoothstep(0.6, 1.4, abs(d_r - 1.2));
+		outc = mix(outc, vec4(UNREST * 1.4 + 0.08, 0.7), r_thin * in_r);
 	}
 	COLOR = outc;
 }

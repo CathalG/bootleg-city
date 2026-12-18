@@ -18,6 +18,9 @@ const W_PAYING := 1.0
 const W_FRONT := 1.5      ## a front (and the HQ) holds its ground harder
 const W_RACKET := 0.4     ## a racket in a front adds to it
 const W_HOME := 0.8       ## a home that pays is a little lighter than a shop
+const GAP_LEVEL := 0.5    ## below this a texel is outside the turf (the shader's threshold)
+const GAP_FILL := 1.0     ## what an enclosed gap is raised to
+const W_HOLDOUT := 1.6    ## size of a holdout's brown patch; the shader cuts it out of every gang's turf
 const EASE := 0.9         ## seconds for a change to spread
 const FLASH := 1.8        ## seconds freshly taken ground glows
 
@@ -33,6 +36,7 @@ var build_ms := 0.0
 var _tex_new: ImageTexture
 var _tex_old: ImageTexture
 var _tex_unrest: ImageTexture
+var _acc := PackedFloat32Array()    ## working field while building (helpers edit it in place)
 
 
 func _init() -> void:
@@ -128,19 +132,24 @@ func draw(canvas: CanvasItem, view: IsoCityView) -> void:
 	canvas.draw_colored_polygon(q[0], Color.WHITE, q[1], _tex_new)
 
 
-## Splat a blob for every controlled lot. Returns [field image, unrest image].
+## Splat a blob for every controlled lot and fill enclosed gaps; holdouts go
+## in their own field (the shader cuts them out of everyone's turf).
+## Returns [field, unrest].
 func _build(view: IsoCityView, grid: CityGrid) -> Array:
 	extent = view.city_span() + PAD * 2.0
 	var n := int(ceil(extent * RES))
 	size = Vector2i(n, n)
 	# One flat array, five values per texel: four gangs, then holdouts.
-	var acc := PackedFloat32Array()
-	acc.resize(n * n * 5)
-	var reach := int(ceil(RADIUS * RES))
-	var r2 := RADIUS * RADIUS
+	_acc = PackedFloat32Array()
+	_acc.resize(n * n * 5)
+	var boxes: Array[Rect2i] = []           ## texels each gang touches, for the gap fill
+	for g in GANGS.size():
+		boxes.append(Rect2i())
+	var blockers: Array[Vector2i] = []      ## (texel, owner channel or -1) of every lot not held
 	for block: Block in grid.blocks.values():
 		for i in range(mini(block.businesses.size(), IsoCityView.RING.size())):
 			var b: Business = block.businesses[i]
+			var c := (view.lot_centre_units(block, i) + Vector2(PAD, PAD)) * RES
 			var ch := -1
 			var w := 0.0
 			match b.status:
@@ -152,23 +161,21 @@ func _build(view: IsoCityView, grid: CityGrid) -> Array:
 						w = W_HOME if b.econ_type == Business.EconType.RESIDENCE else W_PAYING
 				Business.Status.RESISTING:
 					ch = 4
-					w = 1.0
+					w = W_HOLDOUT
+			if b.status == Business.Status.DESTROYED:
+				continue                    ## rubble doesn't hold a gap open
+			var texel := clampi(int(c.y), 0, n - 1) * n + clampi(int(c.x), 0, n - 1)
+			blockers.append(Vector2i(texel, ch if ch < 4 else -1))
 			if ch < 0:
 				continue
-			var c := view.lot_centre_units(block, i) + Vector2(PAD, PAD)
-			var cx := c.x * RES
-			var cy := c.y * RES
-			var x0 := maxi(0, int(cx) - reach)
-			var x1 := mini(n - 1, int(cx) + reach)
-			var y0 := maxi(0, int(cy) - reach)
-			var y1 := mini(n - 1, int(cy) + reach)
-			for y in range(y0, y1 + 1):
-				var dy := (y + 0.5 - cy) / RES
-				for x in range(x0, x1 + 1):
-					var dx := (x + 0.5 - cx) / RES
-					var q := 1.0 - (dx * dx + dy * dy) / r2
-					if q > 0.0:
-						acc[(y * n + x) * 5 + ch] += w * q * q
+			var area := _splat(n, c, ch, w, RADIUS)
+			if ch < 4:
+				boxes[ch] = area if boxes[ch].size == Vector2i.ZERO else boxes[ch].merge(area)
+	for g in GANGS.size():
+		if boxes[g].size != Vector2i.ZERO:
+			_fill_gaps(n, g, boxes[g], blockers)
+	var acc := _acc
+	_acc = PackedFloat32Array()
 	# Half floats: an 8-bit field left grain in the lines (their width comes
 	# from the field's slope), and RGBAH still filters on any GLES3 GPU.
 	var rgba := PackedFloat32Array()
@@ -187,3 +194,79 @@ func _build(view: IsoCityView, grid: CityGrid) -> Array:
 	var unrest_img := Image.create_from_data(n, n, false, Image.FORMAT_RGBAF, holdouts.to_byte_array())
 	unrest_img.convert(Image.FORMAT_RGBAH)
 	return [field_img, unrest_img]
+
+
+## Add w * (1 - d²/r²)² round c (texels) to channel ch. Returns the texels touched.
+func _splat(n: int, c: Vector2, ch: int, w: float, radius: float) -> Rect2i:
+	var reach := int(ceil(radius * RES))
+	var r2 := radius * radius
+	var x0 := maxi(0, int(c.x) - reach)
+	var x1 := mini(n - 1, int(c.x) + reach)
+	var y0 := maxi(0, int(c.y) - reach)
+	var y1 := mini(n - 1, int(c.y) + reach)
+	for y in range(y0, y1 + 1):
+		var dy := (y + 0.5 - c.y) / RES
+		for x in range(x0, x1 + 1):
+			var dx := (x + 0.5 - c.x) / RES
+			var q := 1.0 - (dx * dx + dy * dy) / r2
+			if q <= 0.0:
+				continue
+			var k := (y * n + x) * 5
+			_acc[k + ch] += w * q * q
+	return Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+
+
+## Turf that rings a patch of ground (a junction where four held blocks meet)
+## fills it in, unless the patch holds a building the gang doesn't control:
+## a neutral shop, a rival's, or a holdout stays a hole you can see.
+func _fill_gaps(n: int, g: int, box: Rect2i, blockers: Array[Vector2i]) -> void:
+	box = box.grow(1).intersection(Rect2i(0, 0, n, n))
+	var bw := box.size.x
+	var bh := box.size.y
+	var comp := PackedInt32Array()          ## 0 unvisited, -1 held, else component id
+	comp.resize(bw * bh)
+	for y in bh:
+		for x in bw:
+			if _acc[((box.position.y + y) * n + box.position.x + x) * 5 + g] >= GAP_LEVEL:
+				comp[y * bw + x] = -1
+	var open := {}                          ## component id -> true if it reaches the box edge or a blocker
+	var next_id := 0
+	var queue := PackedInt32Array()
+	for start in bw * bh:
+		if comp[start] != 0:
+			continue
+		next_id += 1
+		comp[start] = next_id
+		queue.clear()
+		queue.append(start)
+		var head := 0
+		var reaches_edge := false
+		while head < queue.size():
+			var t := queue[head]
+			head += 1
+			var x := t % bw
+			var y := t / bw
+			if x == 0 or y == 0 or x == bw - 1 or y == bh - 1:
+				reaches_edge = true
+			for d in [-1, 1, -bw, bw]:
+				var o: int = t + d
+				if o < 0 or o >= bw * bh or (d == -1 and x == 0) or (d == 1 and x == bw - 1):
+					continue
+				if comp[o] == 0:
+					comp[o] = next_id
+					queue.append(o)
+		if reaches_edge:
+			open[next_id] = true
+	for blk in blockers:
+		if blk.y == g:
+			continue
+		var x := blk.x % n - box.position.x
+		var y := blk.x / n - box.position.y
+		if x >= 0 and y >= 0 and x < bw and y < bh and comp[y * bw + x] > 0:
+			open[comp[y * bw + x]] = true
+	for y in bh:
+		for x in bw:
+			var id := comp[y * bw + x]
+			if id > 0 and not open.has(id):
+				var k := ((box.position.y + y) * n + box.position.x + x) * 5 + g
+				_acc[k] = maxf(_acc[k], GAP_FILL)

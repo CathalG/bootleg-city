@@ -21,16 +21,18 @@ func _ready() -> void:
 	var gx := home.grid_x
 	var gy := home.grid_y
 	var rival := "ai_0"
-	# Player: all of home block, most of the east block, a couple to the south.
-	_take(grid, gx, gy, [0, 1, 2, 3, 4, 5, 6, 7], "player")
-	_take(grid, gx + 1, gy, [0, 1, 6, 7, 5], "player")
-	_take(grid, gx, gy + 1, [0, 1], "player")
+	# Player: four blocks round one junction (the gap there must fill in),
+	# with a holdout biting into one of them and a neutral shop left in another.
+	var all8 := [0, 1, 2, 3, 4, 5, 6, 7]
+	_take(grid, gx, gy, all8, "player")
+	_take(grid, gx + 1, gy, [0, 1, 4, 5, 6, 7], "player")
+	_take(grid, gx, gy + 1, [0, 1, 2, 3, 4, 5, 6], "player")
+	_take(grid, gx + 1, gy + 1, [1, 2, 3, 4, 5, 6, 7], "player")
 	# Rival pushing in from further east, meeting the player in that block.
 	_take(grid, gx + 1, gy, [2, 3], rival)
-	_take(grid, gx + 2, gy, [0, 1, 2, 3, 4, 5, 6, 7], rival)
+	_take(grid, gx + 2, gy, all8, rival)
 	_take(grid, gx + 2, gy + 1, [0, 1, 7], rival)
-	# A holdout in the player's south block.
-	_resist(grid, gx, gy + 1, 7, "player")
+	_resist(grid, gx + 1, gy + 1, 0, "player")
 	view.redraw_all()
 	view.set_mood("Clear day", true)
 	await _frames(20)
@@ -40,11 +42,11 @@ func _ready() -> void:
 	view.look_at_units(view.block_centre_units(grid.get_block(gx + 1, gy)), 0.4)
 	await _frames(30)
 	_shot("paint-far")
-	view.look_at_units(view.block_centre_units(grid.get_block(gx, gy + 1)), 0.8)
+	view.look_at_units(view.block_centre_units(grid.get_block(gx + 1, gy + 1)), 0.8)
 	await _frames(30)
 	_shot("paint-holdout")
 	# Take the rest of the south block: watch it spread.
-	_take(grid, gx, gy + 1, [2, 3, 4, 5, 6], "player")
+	_take(grid, gx, gy + 1, [7], "player")
 	view.redraw_all()
 	await _frames(12)
 	_shot("paint-spreading")

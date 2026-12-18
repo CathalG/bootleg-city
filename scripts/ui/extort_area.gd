@@ -108,14 +108,28 @@ func _is_valid(block_id: String, slot: int) -> bool:
 	return valid.get(block_id, []).has(slot)
 
 
+## The drag box on the ground, in lots: a square of the city's own grid
+## (a diamond on screen), so it lines up with the streets and blocks.
+func _unit_box() -> Rect2:
+	return Rect2(city_view.units_at(_start), Vector2.ZERO).expand(city_view.units_at(_now))
+
+
+func _box_points() -> PackedVector2Array:
+	var b := _unit_box()
+	var out := PackedVector2Array()
+	for c in [b.position, Vector2(b.end.x, b.position.y), b.end, Vector2(b.position.x, b.end.y)]:
+		out.append(city_view.to_screen(IsoCityView.world(c.x, c.y)))
+	return out
+
+
 ## Every valid business whose lot lies inside the drag box.
 func _in_box() -> Array:
-	var box := Rect2(_start, Vector2.ZERO).expand(_now)
+	var box := _unit_box()
 	var out: Array = []
 	for block_id in valid:
 		var block: Block = GameState.grid.blocks.get(block_id)
 		for slot in valid[block_id]:
-			if box.has_point(city_view.lot_screen(block, slot)):
+			if box.has_point(city_view.lot_centre_units(block, slot)):
 				out.append({"block_id": block_id, "slot": slot})
 	return out
 
@@ -176,11 +190,15 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	var preview := {}
 	if _dragging and _start.distance_to(_now) >= MIN_DRAG:
-		var box := Rect2(_start, Vector2.ZERO).expand(_now)
+		var box := _box_points()
 		var fill := Color(0.98, 0.86, 0.56, 0.10) if not _removing else Color(0.9, 0.3, 0.2, 0.10)
 		var edge := HudBrass.BRASS_HI if not _removing else HudBrass.DOWN
-		draw_rect(box, fill)
-		draw_rect(box, edge, false, 2.0)
+		var ub := _unit_box()
+		if ub.size.x > 0.02 and ub.size.y > 0.02:
+			draw_colored_polygon(box, fill)
+		var outline := box.duplicate()
+		outline.append(box[0])
+		draw_polyline(outline, edge, 2.0, true)
 		for t in _in_box():
 			preview["%s|%d" % [t["block_id"], t["slot"]]] = true
 	var r := clampf(14.0 * city_view.zoom / 0.5, 7.0, 22.0)
