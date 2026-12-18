@@ -1457,14 +1457,9 @@ func _on_extort_pressed() -> void:
 	if valid.is_empty():
 		_on_turn_log("Nothing within reach to extort. Take a block completely, or get the crew a car.")
 		return
-	## Blocks already selected start picked, as many as the crew can manage.
+	## Nothing starts picked: you paint what you want (up to what the crew can manage).
 	var room: int = (crew.actions_left if crew != null else me.actions_remaining()) * CrewDefs.EXTORT_PER_ACTION
-	var pre: Array = []
-	for block in _targets():
-		for i in valid.get(block.block_id, []):
-			if pre.size() < room:
-				pre.append({"block_id": block.block_id, "slot": i})
-	extort_area.begin(valid, pre, room)
+	extort_area.begin(valid, [], room)
 	action_menu.set_active("extort")
 	city_view.mouse_default_cursor_shape = Control.CURSOR_CROSS
 	_on_turn_log("Extort: paint over the businesses to lean on (right-click de-paints), then tick.")
