@@ -1,0 +1,116 @@
+# AI content log
+
+Every piece of AI-generated content in Bootleg City, kept for Steam's AI disclosure
+(the "AI Generated Content" section of the Content Survey). Started 2026-12-17 and
+backfilled from git history, the project files and the asset prompts.
+
+**Rule:** anyone (person or Claude thread) who adds AI-generated content of any kind
+(art, UI, sound, music, voice, text, code, data) appends a row to the matching table
+in the same commit. Derived files (cuts, light masks, outlines, re-grades) inherit
+their source's entry; list the folder, not every file.
+
+Columns: **What** (file or folder, repo paths unless noted), **Tool / model**,
+**Date** (first added), **Prompt ref** (where the prompt is kept), **Branch / status**.
+
+Tool names used below:
+- **Gemini (Nano Banana)**: Google Gemini image generation, run by Cathal in the Gemini app.
+- **ChatGPT image gen**: OpenAI image generation in ChatGPT, run by Cathal.
+- **ElevenLabs**: ElevenLabs Sound Effects / Music.
+- **Claude**: Anthropic Claude (Claude Code / claude.ai, Claude Opus 5.5 and earlier models).
+
+---
+
+## 1. Art: city, vehicles, people (player-facing)
+
+| What | Tool / model | Date | Prompt ref | Branch / status |
+|---|---|---|---|---|
+| `assets/art/reference/sheet-01.jpg` (city style master: buildings, streets, cars, props) | Gemini (Nano Banana) | 2026-12-15 | Prompt not saved (first sheet); README "Prompt template" describes the style | main |
+| `assets/art/sprites/sheet-01/` (+ `lights/`, `outline/`) cut from sheet-01 | Gemini source, cut by Claude-written `assets/art/tools/slice_sheet.py`, `make_lights.py` | 2026-12-16 | as sheet-01 | main |
+| `assets/art/reference/gangster-01.png` (gangster, 8 standing facings) | Gemini (Nano Banana) | 2026-12-16 | Prompt not saved | main |
+| `assets/art/sprites/people/gangster-a_*.png` (standing) | Gemini source, cut by slice_sheet.py | 2026-12-16 | as gangster-01 | main |
+| `assets/art/reference/gangster-01-8dir-standing.png`, `gangster-02-walk-cycle-strip.png`, `gangster-03-walk-cycle-2x4.png` | Gemini (Nano Banana) | 2026-12-17 | `assets/art/PROMPTS.md` #1 (walk cycle) | iso-city-view, perf-smooth |
+| `assets/art/sprites/people/gangster-a_walk_*` (walk frames, re-cut in a7ae8de) | Gemini source, cut/aligned by Claude scripts | 2026-12-17 | PROMPTS.md #1 | iso-city-view, perf-smooth |
+| `assets/art/reference/sheet-02-trees-parks-greenery.png` → `sprites/sheet-02/` | Gemini (Nano Banana) | 2026-12-17 | PROMPTS.md #2 | iso-city-view, perf-smooth |
+| `assets/art/reference/sheet-03-hospitality-businesses.png` → `sprites/sheet-03/` | Gemini (Nano Banana) | 2026-12-17 | PROMPTS.md #3 | iso-city-view, perf-smooth |
+| `assets/art/reference/sheet-04-service-businesses.png` → `sprites/sheet-04/` | Gemini (Nano Banana) | 2026-12-17 | PROMPTS.md #4 | iso-city-view, perf-smooth |
+| `assets/art/reference/sheet-05-construction-trade-finance.png` → `sprites/sheet-05/` | Gemini (Nano Banana) | 2026-12-17 | PROMPTS.md #5 | iso-city-view, perf-smooth |
+| `assets/art/reference/sheet-06-residences-gang-office.png` → `sprites/sheet-06/` | Gemini (Nano Banana) | 2026-12-17 | PROMPTS.md #6 | iso-city-view, perf-smooth |
+| `assets/art/reference/new/greenery.jpg` → `sprites/sheet-07/` (trees, lawns, park pieces) | Gemini (Nano Banana) | 2026-12-17 | Prompt pasted in chat, not saved; style as PROMPTS.md #2 | iso-city-view, perf-smooth |
+| `assets/art/reference/new/tenements.jpg` → `sprites/sheet-08/` | Gemini (Nano Banana) | 2026-12-17 | Prompt pasted in chat, not saved; style as PROMPTS.md #6 | iso-city-view, perf-smooth |
+| `assets/art/reference/new/veh-*.jpg` (sedan-black, sedan-green, pickup, truck, police, taxi, tram) → `sprites/vehicles/*/` (8 headings each; tram `along-u/v`) | Gemini (Nano Banana) | 2026-12-17 | project files `city-assets/PROMPTS-vehicles.md`; PROMPTS.md #8, #9 | iso-city-view, perf-smooth |
+| `assets/art/reference/new/roads.jpg`, `junctions.png`, `kerbs.png` → `assets/art/ground/` (road, setts, tram, junctions, footpaths, plaza, slabs, grass, cinder, flags) | Gemini (Nano Banana) source, unskewed and re-graded by Claude-written `assets/art/tools/make_ground.py` | 2026-12-17 | Prompts pasted in chat, not saved | iso-city-view, perf-smooth |
+| `assets/art/ground/yard.png` | Painted procedurally by Claude-written code | 2026-12-17 | n/a (code) | iso-city-view, perf-smooth |
+| `assets/art/fx/cloud-noise.png` (weather shader noise) | Generated procedurally by Claude-written code | 2026-12-17 | n/a (code) | iso-city-view, perf-smooth |
+| Street trees tinted for soot, traffic-light sprites | Code-drawn / tinted in Claude-written `iso_city_view.gd` | 2026-12-17 | n/a (code) | perf-smooth |
+
+## 2. Art: UI / HUD (player-facing)
+
+| What | Tool / model | Date | Prompt ref | Branch / status |
+|---|---|---|---|---|
+| `assets/art/ui/reference/hud-mockup-chatgpt.png` (approved HUD style target) | ChatGPT image gen | 2026-12-17 | Cathal's ChatGPT chat, prompt not saved | claude/project-thread-jok61j, ydr5pp |
+| `assets/art/ui/reference/chatgpt-2026-12-17/` (UI sprite atlases + JSON, desk props atlas, strategy UI sheets) | ChatGPT image gen | 2026-12-17 | Drafts from `assets/art/ui/PROMPTS.md` wording; exact prompts in Cathal's ChatGPT chats | claude/project-thread-ydr5pp (HUD) |
+| `assets/art/ui/icons/`, `frame-*.png`, `compass.png`, `clock.png` | ChatGPT source, cut by Claude-written `tools/make_ui_sprites.py` | 2026-12-17 | `assets/art/ui/PROMPTS.md` #1-4 | claude/project-thread-ydr5pp |
+| `assets/art/ui/props/` (ashtray, pen, pocket watch, wax seal), folder/tab/photo-frame art | ChatGPT source, cut by make_ui_sprites.py | 2026-12-17 | as above | claude/project-thread-ydr5pp |
+| Project files `ui/hud-v1..v4-*.png`, `ui/hud-folder-ledger.png` (HUD screenshots/mockups) | Mixed: game renders of Claude-written HUD code, plus ChatGPT art in v4+ | 2026-12-17 | n/a | Not shipped (reference only) |
+| HUD panels drawn in code (`scripts/ui/hud_style.gd`, `hud_brass.gd`) | Claude | 2026-12-17 | n/a (code) | HUD branch |
+
+Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; log them here when they land.
+
+## 3. Sound and music (player-facing)
+
+| What | Tool / model | Date | Prompt ref | Branch / status |
+|---|---|---|---|---|
+| `assets/audio/{ambience,shops,sfx,music}/*.ogg` (city beds, shop loops, horns, tram, zoomed-out music) | ElevenLabs Sound Effects / Music | Not generated yet | `assets/audio/PROMPTS.md` (= project files `audio/ELEVENLABS-PROMPTS.md`) | Planned. Add a row per file as each lands |
+| Placeholder noise beds (`scripts/ui/city_audio_placeholder.gd`) | Synthesised at runtime by Claude-written code (not generative AI) | 2026-12-17 | n/a | claude/project-thread-godlw7 (PR #3) |
+
+## 4. Text and data seen by players
+
+| What | Tool / model | Date | Prompt ref | Branch / status |
+|---|---|---|---|---|
+| Citizen name lists, ethnic groups, neighbourhoods, jobs, traits, attribute rules (`scripts/data/population_defs.gd`) | Claude | 2026-12-16 | Thread "population" (PR #2), Cathal's brief in project memory | main |
+| Generated roster: ~10,000 named citizens, families, homes, jobs, attributes (built at game start from a seed) | Procedural code written by Claude, no AI at runtime | 2026-12-16 | PR #2 | main |
+| Business names and descriptions, action names and texts, gang data (`scripts/data/business_defs.gd`, `action_defs.gd`, `gang_data.gd`) | Claude (with Cathal's direction) | 2026-09 to 2026-12 | Original "Gangsters successor" claude.ai chat | main |
+| UI strings: building cards, week review, toasts, HUD labels (`scenes/main/main.gd`, `scripts/ui/*`) | Claude | 2026-12-16 onward | Project threads | main + branches |
+| `README.md`, `assets/art/README.md`, `ASSET-LIST.md`, `PROMPTS*.md` | Claude | 2026-12-15 onward | n/a | main + branches (internal, not shipped) |
+| Game vision doc and mechanics spec (claude.ai artifacts, see project memory `game-vision.md`) | Claude | 2026-12-16 onward | Project chat and threads | Internal design docs, not shipped |
+
+## 5. Code (internal; see Steam notes)
+
+| What | Tool / model | Date | Prompt ref | Branch / status |
+|---|---|---|---|---|
+| Original prototype imported from the Desktop (`autoload/`, `scripts/`, `scenes/`, `project.godot`) | Claude (AI-assisted coding in the original claude.ai project) | 2026-09-02 to 2026-12-16 | Original "Gangsters successor" claude.ai chat | main (commit 7ce47bf) |
+| All later commits authored "Claude" (iso view, traffic, moods/shaders, population, HUD, audio, perf) | Claude Code (Claude Opus 5.5) | 2026-12-16 onward | Commit messages carry `Claude-Session` links | main + all `claude/*`, `perf-smooth`, `iso-city-view` |
+| Asset tools: `assets/art/tools/slice_sheet.py`, `make_lights.py`, `make_ground.py`, `tools/make_ui_sprites.py`, builder page `assets/art/builder/index.html` | Claude | 2026-12-15 onward | n/a | main + branches |
+| Tests (`tests/`) | Claude | 2026-12-16 onward | n/a | main |
+
+---
+
+## Steam disclosure mapping
+
+Steam's Content Survey asks about AI content in two buckets. Since Valve's January
+2026 revision, the form covers content players consume (in-game art, sound, text,
+store page and marketing) and does not cover efficiency tools used behind the
+scenes, such as code assistants. ([PC Gamer](https://www.pcgamer.com/software/ai/steam-updates-ai-disclosure-form-to-specify-that-its-focused-on-ai-generated-content-that-is-consumed-by-players-not-efficiency-tools-used-behind-the-scenes/), [GamingOnLinux](https://gamingonlinux.com/2026/01/valve-tweak-steam-ai-disclosure-form-for-developers-to-clarify-its-for-content-consumed-by-players)). Re-check Steamworks before submitting, since the form changes.
+
+**Pre-generated (made during development, shipped in the build): YES**
+- Art: all city buildings, ground, greenery, vehicles and people (Gemini), section 1.
+- UI art: HUD frames, icons, desk props (ChatGPT now, Gemini finals planned), section 2.
+- Sound and music: ElevenLabs, once the files land, section 3.
+- Text: citizen name lists and other in-game text written with Claude, section 4.
+- Store page and marketing: none yet. Log capsule art, trailers and store text here when made.
+
+**Live-generated (AI generating content while the game runs): NO, currently.**
+- The citizen roster is procedural (seeded random code), not AI at runtime.
+- Watch item: the original plan mentions AI-generated events/storytelling as a later
+  feature. If any model is called at runtime, this becomes YES and Steam also requires
+  describing the guardrails that stop it producing illegal or infringing content.
+
+**Not disclosable under the current form, logged for completeness:** code, tools,
+tests, internal docs, prompts and reference mockups (section 5, and internal rows above).
+
+Draft wording for the Steam field (edit before use):
+> Bootleg City uses AI-generated art (city buildings, vehicles, characters, UI) made
+> with Google Gemini and OpenAI ChatGPT image generation, then cut, cleaned and
+> curated by the developer; sound effects and music made with ElevenLabs; and some
+> in-game text (citizen names, business and action descriptions) drafted with
+> Anthropic's Claude. No content is generated by AI while the game is running.
