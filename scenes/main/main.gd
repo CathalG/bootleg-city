@@ -96,6 +96,7 @@ func _ready() -> void:
 	_build_bottom_bar()
 	_build_drawer()
 	_build_overlays()
+	_build_props()
 	_mark_week_start()
 	_set_drawer_open(true)
 	_refresh_all()
@@ -270,10 +271,24 @@ func _build_top_bar() -> void:
 	row.add_child(_stat("rivals", "Rivals", rivals_box))
 
 	var week_card := PanelContainer.new()
+	week_card.custom_minimum_size.x = WEEK_W + 30
 	var parch := HudBrass.frame_box("parchment", 8)
 	week_card.add_theme_stylebox_override("panel", parch)
-	week_card.custom_minimum_size.x = WEEK_W
+	var card_row := HBoxContainer.new()
+	card_row.add_theme_constant_override("separation", 6)
+	var clock_tex := HudBrass.art("props/pocket-watch.png")
+	if clock_tex == null:
+		clock_tex = HudBrass.art("clock.png")
+	if clock_tex != null:
+		var clock := TextureRect.new()
+		clock.texture = clock_tex
+		clock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		clock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		clock.custom_minimum_size = Vector2(40, 40)
+		clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		card_row.add_child(clock)
 	var when := VBoxContainer.new()
+	when.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	when.alignment = BoxContainer.ALIGNMENT_CENTER
 	when.add_theme_constant_override("separation", -2)
 	week_label = HudBrass.value(22)
@@ -285,7 +300,8 @@ func _build_top_bar() -> void:
 	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	when.add_child(week_label)
 	when.add_child(date_label)
-	week_card.add_child(when)
+	card_row.add_child(when)
+	week_card.add_child(card_row)
 	bar.add_child(week_card)
 
 	btn_details = _hud_button("Ledger", "Open or close the ledger: block, last week, rivals (Tab)")
@@ -552,8 +568,57 @@ func _build_overlays() -> void:
 	city_view.add_child(summary_panel)
 
 
+## Desk dressing from the props sheet: an ashtray and a pen lying on the
+## ledger's bottom corner, and a wax seal on the week's telegram. Purely
+## decorative; they never take the mouse.
+var _props: Array[Control] = []
+
+func _prop(path: String, w: float, rot := 0.0) -> TextureRect:
+	var tex := HudBrass.art(path)
+	if tex == null:
+		return null
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.size = Vector2(w, w * tex.get_size().y / tex.get_size().x)
+	r.pivot_offset = r.size * 0.5
+	r.rotation = rot
+	return r
+
+
+func _build_props() -> void:
+	var ash := _prop("props/ashtray.png", 150, 0.05)
+	if ash != null:
+		add_child(ash)
+		_props.append(ash)
+	var pen := _prop("props/pen.png", 230, -0.12)
+	if pen != null:
+		add_child(pen)
+		_props.append(pen)
+	var seal := _prop("props/wax-seal.png", 56, 0.2)
+	if seal != null:
+		summary_label.add_child(seal)   ## a label lays out no children, so it stays where put
+		summary_label.resized.connect(func(): seal.position = summary_label.size - Vector2(20, 30))
+	get_viewport().size_changed.connect(_place_props)
+	_place_props()
+
+
+func _place_props() -> void:
+	var vp := get_viewport_rect().size
+	if _props.size() > 0:
+		var ash := _props[0]
+		ash.position = Vector2(vp.x - ash.size.x + 14, vp.y - BOTTOM_H - GAP - ash.size.y + 8)
+	if _props.size() > 1:
+		var pen := _props[1]
+		pen.position = Vector2(vp.x - DRAWER_W - GAP + 16, vp.y - BOTTOM_H - GAP - 54)
+
+
 func _set_drawer_open(open: bool) -> void:
 	drawer.visible = open
+	for p in _props:
+		p.visible = open
 	btn_details.set_pressed_no_signal(open)
 	## The map takes the desk between the bars and (when open) the ledger;
 	## the city sits inside the bezel.
@@ -561,7 +626,7 @@ func _set_drawer_open(open: bool) -> void:
 	map_frame.offset_top = GAP + TOP_H + GAP
 	map_frame.offset_right = -GAP - (DRAWER_W + GAP if open else 0.0)
 	map_frame.offset_bottom = -GAP - BOTTOM_H - GAP
-	var b := 17.0
+	var b := HudBrass.bezel_inset()
 	city_view.offset_left = map_frame.offset_left + b
 	city_view.offset_top = map_frame.offset_top + b
 	city_view.offset_right = map_frame.offset_right - b

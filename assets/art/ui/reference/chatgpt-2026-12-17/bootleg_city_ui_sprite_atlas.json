@@ -1,0 +1,104 @@
+{
+  "image": "bootleg_city_ui_sprite_atlas.png",
+  "width": 2048,
+  "height": 764,
+  "format": "RGBA PNG",
+  "sprites": {
+    "block_dossier_panel": {
+      "x": 18,
+      "y": 18,
+      "width": 317,
+      "height": 574
+    },
+    "envelope": {
+      "x": 353,
+      "y": 18,
+      "width": 121,
+      "height": 123
+    },
+    "pinned_note": {
+      "x": 492,
+      "y": 18,
+      "width": 79,
+      "height": 114
+    },
+    "action_escort": {
+      "x": 589,
+      "y": 18,
+      "width": 135,
+      "height": 95
+    },
+    "action_bribe": {
+      "x": 742,
+      "y": 18,
+      "width": 123,
+      "height": 95
+    },
+    "action_intimidate": {
+      "x": 883,
+      "y": 18,
+      "width": 131,
+      "height": 93
+    },
+    "action_attack": {
+      "x": 1032,
+      "y": 18,
+      "width": 130,
+      "height": 93
+    },
+    "action_assault": {
+      "x": 1180,
+      "y": 18,
+      "width": 125,
+      "height": 93
+    },
+    "action_torch": {
+      "x": 1323,
+      "y": 18,
+      "width": 120,
+      "height": 93
+    },
+    "status_header": {
+      "x": 18,
+      "y": 610,
+      "width": 1256,
+      "height": 80
+    },
+    "small_leather_panel": {
+      "x": 1292,
+      "y": 610,
+      "width": 155,
+      "height": 79
+    },
+    "clock": {
+      "x": 1465,
+      "y": 610,
+      "width": 73,
+      "height": 76
+    },
+    "compass": {
+      "x": 1556,
+      "y": 610,
+      "width": 57,
+      "height": 59
+    },
+    "folder_tab_block": {
+      "x": 1631,
+      "y": 610,
+      "width": 120,
+      "height": 56
+    },
+    "folder_tab_intel": {
+      "x": 1769,
+      "y": 610,
+      "width": 101,
+      "height": 55
+    },
+    "brass_slider": {
+      "x": 18,
+      "y": 708,
+      "width": 174,
+      "height": 38
+    }
+  }
+}
