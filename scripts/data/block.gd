@@ -11,6 +11,13 @@ class_name Block
 
 @export var businesses: Array[Business] = []
 
+## Local feeling toward each gang (ActionSystem). fear: loud violence nearby;
+## goodwill: donations. Both 0-1, drift back each week, and ease hostility.
+@export var fear: Dictionary = {}       ## gang_id -> float
+@export var goodwill: Dictionary = {}   ## gang_id -> float
+## Men posted here by Defend / Patrol: gang_id -> {"guard": 0-1, "until": turn}
+@export var guards: Dictionary = {}
+
 
 func get_front_owner() -> String:
 	for b in businesses:
@@ -46,10 +53,15 @@ func revenue_split_for(gang_id: String) -> Dictionary:
 	for b in businesses:
 		if not b.is_controlled_by(gang_id):
 			continue
+		var takings := b.base_protection_revenue
+		if b.damaged_until >= GameState.current_turn:
+			takings = int(takings * 0.5)
 		if b.status == Business.Status.FRONT:
-			legal += b.base_protection_revenue
+			legal += takings
 		else:
-			illegal += b.base_protection_revenue
+			illegal += takings
+		if b.racket_id != "":
+			illegal += RacketDefs.weekly_income(b, self, GameState.grid)
 	return {"legal": legal, "illegal": illegal}
 
 

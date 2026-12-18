@@ -1042,6 +1042,13 @@ func _lot_units(block: Block, slot: int) -> Vector2:
 	return _origin(block) + Vector2(c.x, c.y)
 
 
+## Screen position (this view's coordinates) of the middle of a lot's ground,
+## for overlays the HUD draws (extort picks).
+func lot_screen(block: Block, slot: int) -> Vector2:
+	var lot := _lot_units(block, slot)
+	return to_screen(world(lot.x + 0.5, lot.y + 0.5))
+
+
 func _diamond(u: float, v: float, w: float, h: float) -> PackedVector2Array:
 	return PackedVector2Array([world(u, v), world(u + w, v), world(u + w, v + h), world(u, v + h)])
 

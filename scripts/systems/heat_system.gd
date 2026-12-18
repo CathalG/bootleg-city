@@ -21,6 +21,7 @@ static func add_heat(gang: GangData, base_amount: float, business: Business = nu
 
 	if block != null and gang.payroll_block_ids.has(block.block_id):
 		multiplier *= ActionDefs.PAYROLL_BLOCK_HEAT_DAMPENER
+		multiplier *= ActionSystem.extra_dampener(gang, block)   ## dirty cops cool it further
 
 	gang.heat = clamp(gang.heat + (base_amount * multiplier), 0.0, 150.0)
 
@@ -65,7 +66,7 @@ static func resolve_turn(gang: GangData, rng: RandomNumberGenerator) -> Dictiona
 		# Business loss is resolved by TurnManager, which has grid access to
 		# pick which of the gang's businesses gets raided.
 
-	if gang.heat >= ActionDefs.HEAT_LOW_THRESHOLD:
+	if gang.heat >= ActionDefs.HEAT_LOW_THRESHOLD and not gang.has_crews():   ## crews: CrewSystem.heat_arrests
 		var excess := gang.heat - ActionDefs.HEAT_LOW_THRESHOLD
 		var loss_fraction: float = excess * ActionDefs.ATTRITION_RATE_PER_EXCESS_HEAT
 		var lost := int(ceil(gang.total_strength * loss_fraction))
