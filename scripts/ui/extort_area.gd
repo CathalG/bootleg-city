@@ -1,24 +1,30 @@
 extends Control
 class_name ExtortArea
-## Extort mode on the map: drag a box over the city to pick every business
-## inside it that you can lean on, click one to toggle it, right-drag to take
-## some out; then tick to queue the order or X to drop it. Lives over the
-## IsoCityView (same coordinates); main.gd feeds it mouse events.
+## Extort mode on the map: paint the order onto businesses. Drag over the
+## city and every business the brush passes over is picked, until the crew's
+## actions run out (then the remaining targets go dim and the brush stops);
+## right-click or right-drag de-paints. Tick queues the order, X drops it.
+## Lives over the IsoCityView (same coordinates); main.gd feeds it mouse events.
 
 signal picks_changed
 signal confirmed
 signal cancelled
 
 const MIN_DRAG := 6.0
+const BRUSH := 0.45         ## brush radius, in lot widths on screen
 
 var city_view: IsoCityView
 var valid := {}             ## block_id -> Array[int]: businesses this crew can extort
 var picks: Array = []       ## [{block_id, slot}] in pick order
+var room := 999             ## most businesses this crew can take on (actions left x EXTORT_PER_ACTION)
 var _dragging := false
 var _removing := false
+var _moved := false         ## this press became a drag (paint), not a click (toggle)
 var _start := Vector2.ZERO
 var _now := Vector2.ZERO
+var _last := Vector2.ZERO   ## last painted point: the stroke fills in between, so fast drags leave no gaps
 var _button := 0
+var _blocked := 0.0         ## > 0 just after the brush hit the action limit: flash the brush
 
 var bar: PanelContainer
 var bar_label: Label
@@ -46,7 +52,7 @@ func _init(view: IsoCityView) -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 0)
 	bar_label = HudBrass.value(18)
-	hint_label = HudBrass.caption("Drag to pick  ·  click one to toggle  ·  right-drag removes  ·  Enter confirms  ·  Esc cancels")
+	hint_label = HudBrass.caption("Paint over businesses to pick them  ·  right-click or right-drag de-paints  ·  Enter confirms  ·  Esc cancels")
 	col.add_child(bar_label)
 	col.add_child(hint_label)
 	row.add_child(col)
@@ -71,11 +77,12 @@ func _round_button(glyph: String, col: Color, tip: String) -> Button:
 	return b
 
 
-func begin(valid_slots: Dictionary, preselect: Array = []) -> void:
+func begin(valid_slots: Dictionary, preselect: Array = [], max_picks := 999) -> void:
 	valid = valid_slots
+	room = max_picks
 	picks.clear()
 	for t in preselect:
-		if _is_valid(t["block_id"], t["slot"]):
+		if _is_valid(t["block_id"], t["slot"]) and picks.size() < room:
 			picks.append(t)
 	_dragging = false
 	visible = true
@@ -93,6 +100,11 @@ func set_summary(text: String, ok: bool) -> void:
 	btn_ok.disabled = not ok
 
 
+## No actions left for more: the other targets go dim and the brush stops.
+func is_full() -> bool:
+	return picks.size() >= room
+
+
 func is_picked(block_id: String, slot: int) -> bool:
 	return _index_of(block_id, slot) >= 0
 
@@ -108,29 +120,47 @@ func _is_valid(block_id: String, slot: int) -> bool:
 	return valid.get(block_id, []).has(slot)
 
 
-## The drag box on the ground, in lots: a square of the city's own grid
-## (a diamond on screen), so it lines up with the streets and blocks.
-func _unit_box() -> Rect2:
-	return Rect2(city_view.units_at(_start), Vector2.ZERO).expand(city_view.units_at(_now))
+func _brush_px() -> float:
+	return maxf(10.0, IsoCityView.UNIT_W * city_view.zoom * BRUSH)
 
 
-func _box_points() -> PackedVector2Array:
-	var b := _unit_box()
-	var out := PackedVector2Array()
-	for c in [b.position, Vector2(b.end.x, b.position.y), b.end, Vector2(b.position.x, b.end.y)]:
-		out.append(city_view.to_screen(IsoCityView.world(c.x, c.y)))
-	return out
+## Paint (or erase) every business the brush touches between _last and p.
+## Returns true if the picks changed.
+func _stroke(p: Vector2) -> bool:
+	var r := _brush_px()
+	var steps := maxi(1, int(ceil(_last.distance_to(p) / (r * 0.5))))
+	var changed := false
+	for k in range(1, steps + 1):
+		var at := _last.lerp(p, float(k) / steps)
+		for t in _under(at, r):
+			var i := _index_of(t["block_id"], t["slot"])
+			if _removing:
+				if i >= 0:
+					picks.remove_at(i)
+					changed = true
+			elif i < 0:
+				if is_full():
+					_blocked = 0.6
+				else:
+					picks.append(t)
+					changed = true
+	_last = p
+	return changed
 
 
-## Every valid business whose lot lies inside the drag box.
-func _in_box() -> Array:
-	var box := _unit_box()
+## Valid businesses whose lot is within r pixels of `at`, or under it.
+func _under(at: Vector2, r: float) -> Array:
 	var out: Array = []
+	var hit := city_view.pick(at)
+	var hb: Block = hit.get("block")
+	if hb != null and hit.get("slot", -1) >= 0 and _is_valid(hb.block_id, hit["slot"]):
+		out.append({"block_id": hb.block_id, "slot": hit["slot"]})
 	for block_id in valid:
 		var block: Block = GameState.grid.blocks.get(block_id)
 		for slot in valid[block_id]:
-			if box.has_point(city_view.lot_centre_units(block, slot)):
-				out.append({"block_id": block_id, "slot": slot})
+			if city_view.lot_screen(block, slot).distance_to(at) <= r:
+				if not (hb != null and hb.block_id == block_id and hit.get("slot", -1) == slot):
+					out.append({"block_id": block_id, "slot": slot})
 	return out
 
 
@@ -139,79 +169,61 @@ func handle_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton and (event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT):
 		if event.pressed and not _dragging:
 			_dragging = true
+			_moved = false
 			_removing = event.button_index == MOUSE_BUTTON_RIGHT
 			_button = event.button_index
 			_start = event.position
 			_now = event.position
+			_last = event.position
 			queue_redraw()
 			return true
 		if not event.pressed and _dragging and event.button_index == _button:
 			_dragging = false
 			_now = event.position
-			if _start.distance_to(_now) < MIN_DRAG:
-				if _removing:
-					cancelled.emit()        ## a right-click without a drag backs out
-				else:
-					_toggle_at(event.position)
+			if not _moved:
+				_last = event.position
+				_stroke(event.position)     ## a click paints (or, right button, de-paints) what's under it
 			else:
-				for t in _in_box():
-					var i := _index_of(t["block_id"], t["slot"])
-					if _removing and i >= 0:
-						picks.remove_at(i)
-					elif not _removing and i < 0:
-						picks.append(t)
+				_stroke(event.position)
 			picks_changed.emit()
 			queue_redraw()
 			return true
-	elif event is InputEventMouseMotion and _dragging:
+	elif event is InputEventMouseMotion:
 		_now = event.position
+		if _dragging:
+			if not _moved and _start.distance_to(_now) >= MIN_DRAG:
+				_moved = true
+				_last = _start
+			if _moved and _stroke(_now):
+				picks_changed.emit()
 		queue_redraw()
 		return false    ## let the hover tag follow the mouse too
 	return false
 
 
-func _toggle_at(pos: Vector2) -> void:
-	var hit := city_view.pick(pos)
-	var block: Block = hit["block"]
-	if block == null or hit["slot"] < 0:
-		return
-	var i := _index_of(block.block_id, hit["slot"])
-	if i >= 0:
-		picks.remove_at(i)
-	elif _is_valid(block.block_id, hit["slot"]):
-		picks.append({"block_id": block.block_id, "slot": hit["slot"]})
-
-
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if visible:
+		_blocked = maxf(0.0, _blocked - delta)
 		queue_redraw()    ## the camera may have moved under the rings
 
 
 func _draw() -> void:
-	var preview := {}
-	if _dragging and _start.distance_to(_now) >= MIN_DRAG:
-		var box := _box_points()
-		var fill := Color(0.98, 0.86, 0.56, 0.10) if not _removing else Color(0.9, 0.3, 0.2, 0.10)
-		var edge := HudBrass.BRASS_HI if not _removing else HudBrass.DOWN
-		var ub := _unit_box()
-		if ub.size.x > 0.02 and ub.size.y > 0.02:
-			draw_colored_polygon(box, fill)
-		var outline := box.duplicate()
-		outline.append(box[0])
-		draw_polyline(outline, edge, 2.0, true)
-		for t in _in_box():
-			preview["%s|%d" % [t["block_id"], t["slot"]]] = true
 	var r := clampf(14.0 * city_view.zoom / 0.5, 7.0, 22.0)
 	for t in picks:
 		var block: Block = GameState.grid.blocks.get(t["block_id"])
 		var p := city_view.lot_screen(block, t["slot"])
-		var gone := _removing and preview.has("%s|%d" % [t["block_id"], t["slot"]])
 		draw_arc(p, r, 0, TAU, 24, Color(0, 0, 0, 0.6), 4.0)
-		draw_arc(p, r, 0, TAU, 24, HudBrass.DOWN if gone else HudBrass.BRASS_HI, 2.5)
-	if not _removing:
-		for key in preview:
-			var parts: PackedStringArray = key.split("|")
-			if is_picked(parts[0], int(parts[1])):
-				continue
-			var block: Block = GameState.grid.blocks.get(parts[0])
-			draw_arc(city_view.lot_screen(block, int(parts[1])), r, 0, TAU, 24, Color(HudBrass.BRASS_HI, 0.55), 2.0)
+		draw_arc(p, r, 0, TAU, 24, HudBrass.BRASS_HI, 2.5)
+		draw_circle(p, r * 0.45, Color(HudBrass.BRASS_HI, 0.85))
+	# The brush under the cursor: brass to paint, red to erase or when the
+	# crew has no actions left for more.
+	var full := is_full() and not _removing
+	var col: Color = HudBrass.DOWN if (_removing or full) else HudBrass.BRASS_HI
+	var br := _brush_px()
+	var a := 0.9 if _dragging else 0.45
+	if _blocked > 0.0:
+		a = 0.6 + 0.4 * sin(_blocked * 30.0)
+	draw_circle(_now, br, Color(col, 0.08 if not _dragging else 0.14))
+	draw_arc(_now, br, 0, TAU, 32, Color(col, a), 2.0, true)
+	if full and _blocked > 0.0:
+		draw_string(get_theme_default_font(), _now + Vector2(br + 6, 5), "No actions left", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(col, a))

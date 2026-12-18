@@ -780,8 +780,15 @@ func _refresh_grid_colors() -> void:
 	city_view.target_mode = lot_aim or _extorting()
 	city_view.valid_slots.clear()
 	if _extorting():
-		for bid in extort_area.valid:
-			city_view.valid_slots[bid] = extort_area.valid[bid]
+		## Out of actions: only what's painted stays lit, the rest goes dim.
+		if not extort_area.is_full():
+			for bid in extort_area.valid:
+				city_view.valid_slots[bid] = extort_area.valid[bid]
+		else:
+			for t in extort_area.picks:
+				if not city_view.valid_slots.has(t["block_id"]):
+					city_view.valid_slots[t["block_id"]] = [] as Array[int]
+				city_view.valid_slots[t["block_id"]].append(t["slot"])
 		for t in extort_area.picks:
 			if not marked.has(t["block_id"]):
 				marked[t["block_id"]] = [] as Array[int]
@@ -1456,10 +1463,10 @@ func _on_extort_pressed() -> void:
 		for i in valid.get(block.block_id, []):
 			if pre.size() < room:
 				pre.append({"block_id": block.block_id, "slot": i})
-	extort_area.begin(valid, pre)
+	extort_area.begin(valid, pre, room)
 	action_menu.set_active("extort")
 	city_view.mouse_default_cursor_shape = Control.CURSOR_CROSS
-	_on_turn_log("Extort: drag over the businesses to lean on, then tick.")
+	_on_turn_log("Extort: paint over the businesses to lean on (right-click de-paints), then tick.")
 	_refresh_grid_colors()
 
 
@@ -1476,9 +1483,11 @@ func _extort_summary() -> void:
 	var who := crew.display_name() if crew != null else "You"
 	var text := "%s  ·  extort %d business%s  ·  %d of %d action%s" % [who, n, "" if n == 1 else "es", cost, left, "" if left == 1 else "s"]
 	if n == 0:
-		text = "%s  ·  drag over businesses to pick them" % who
+		text = "%s  ·  paint over businesses to pick them" % who
 	elif cost > left:
 		text += "  ·  too many for this crew"
+	elif extort_area.is_full():
+		text += "  ·  no actions left for more"
 	extort_area.set_summary(text, n > 0 and cost <= left)
 	_refresh_grid_colors()
 
