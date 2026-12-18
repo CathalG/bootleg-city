@@ -54,6 +54,7 @@ Tool names used below:
 | Project files `ui/hud-v1..v4-*.png`, `ui/hud-folder-ledger.png` (HUD screenshots/mockups) | Mixed: game renders of Claude-written HUD code, plus ChatGPT art in v4+ | 2026-12-17 | n/a | Not shipped (reference only) |
 | HUD panels drawn in code (`scripts/ui/hud_style.gd`, `hud_brass.gd`) | Claude | 2026-12-17 | n/a (code) | HUD branch |
 | Placeholder person portraits (code-drawn sepia silhouettes), person cards, crew action meters, Personnel screen, extort pick rings and tick/X bar (`scripts/ui/person_card.gd`, `personnel_screen.gd`, `extort_area.gd`) | Claude | 2026-12-18 | n/a (code); real portraits planned for the asset pass | claude/project-thread-5pcn4q |
+| Painted territory overlay: per-gang fill, curved borders, contested stripes, holdout pulse (`scripts/ui/territory_paint.gd`, `territory_paint.gdshader`) | Claude (code-drawn, no generated images) | 2026-12-18 | n/a (code) | claude/project-thread-kaesvg |
 
 Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; log them here when they land.
 

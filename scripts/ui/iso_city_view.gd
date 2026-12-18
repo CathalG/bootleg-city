@@ -239,14 +239,13 @@ var _block_sig := {}               ## block_id -> hash of what its item was last
 var _block_data := {}              ## block_id -> hash of its buildings alone (not hover or selection)
 var _tail_layer: Node2D            ## props in front of the last diagonal
 var _bands_for: CityGrid = null
-var _wash_layer: Node2D            ## territory wash: redrawn only when territory changes
-var _wash_sig := []
-var _edges_sig := []
+var _wash_layer: Node2D            ## painted territory fill (TerritoryPaint): one quad, rebuilt only when control changes
+var _turf := TerritoryPaint.new()
 var _in_band := false              ## drawing into a band: colours are flagged for _band_mat
 var _shadow_layer: Node2D         ## building shadows: faded by modulate, re-recorded only when they lengthen
 var _lamp_layer: Node2D           ## pools of lamp light: faded by modulate
 var _shade_sig := []               ## what the shadow and lamp layers were last drawn from
-var _edges_layer: Node2D          ## neon territory borders, over everything
+var _edges_layer: Node2D          ## territory border lines, over the buildings (same paint, edge mode)
 var _ground_dirty := true          ## streets only change with mood, zoom or a new grid
 var _screen_layer: Control         ## markers, toast, cursor badge: screen space, cheap
 var _drawn_zoom := 0.0             ## zoom the world layers' line widths were drawn for
@@ -303,6 +302,7 @@ func _ready() -> void:
 	_lamp_layer = _make_layer(_draw_lamp_layer)
 	_lamp_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_wash_layer = _make_layer(_draw_wash_layer)
+	_wash_layer.material = _turf.fill_mat
 	_marks_layer = _make_layer(_draw_marks_layer)
 	_marks_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_band_mat = ShaderMaterial.new()
@@ -313,6 +313,7 @@ func _ready() -> void:
 	_bands_holder.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_bands_holder)
 	_edges_layer = _make_layer(_draw_edges_layer)
+	_edges_layer.material = _turf.edge_mat
 	_screen_layer = _make_screen_layer(_draw_screen_layer)
 	_build_weather()
 	_build_perf()
@@ -716,22 +717,13 @@ func _redraw_all() -> void:
 		_update_shade()
 		for layer in _gap_layers:
 			layer.queue_redraw()
-		var owners := _territory_sig()
-		if _wash_sig != [owners]:
-			_wash_sig = [owners]
+		# Painted territory: rebuilt (and eased in) only when control changes;
+		# its lines are sized in the shader, so zooming needs no redraw.
+		var first := _turf.sig == 0
+		if _turf.update(self, grid, not first) or first:
 			_wash_layer.queue_redraw()
-		var edges := [owners, snappedf(log(zoom), 0.2)]
-		if _edges_sig != edges:
-			_edges_sig = edges
 			_edges_layer.queue_redraw()
 		_apply_camera()
-
-
-func _territory_sig() -> int:
-	var owners := []
-	for block: Block in grid.blocks.values():
-		owners.append(block.territory_owner_id())
-	return hash(owners)
 
 
 ## Everything a block's buildings are drawn from, hashed.
@@ -1217,6 +1209,16 @@ func _cell_of(t: float, n: int) -> int:
 	return i
 
 
+## The whole city's side, in lots (outer street included).
+func city_span() -> float:
+	return _span()
+
+
+## Middle of a lot, in lots.
+func lot_centre_units(block: Block, slot: int) -> Vector2:
+	return _lot_units(block, slot) + Vector2(0.5, 0.5)
+
+
 func _lot_units(block: Block, slot: int) -> Vector2:
 	var c: Vector2i = RING[slot]
 	return _origin(block) + Vector2(c.x, c.y)
@@ -1429,6 +1431,7 @@ func _process(delta: float) -> void:
 	_step_perf(delta)
 	_step_zoom(delta)
 	_step_moved(delta)
+	_turf.step(delta)                 ## a change of territory spreading (shader parameters only)
 	if traffic and grid != null:
 		_ensure_bands()
 		if _cars.is_empty():
@@ -1950,19 +1953,10 @@ func _block_poly(block: Block, grow: float) -> PackedVector2Array:
 	return _diamond(u0, v0, 3 + grow * 2.0, 3 + grow * 2.0)
 
 
-## Owned ground gets a faint wash of the gang's colour, reaching to the middle
-## of the street so neighbouring blocks of one gang read as a single territory.
+## Owned ground is painted in the gang's colour with rounded borders that wrap
+## the buildings it controls (TerritoryPaint + territory_paint.gdshader).
 func _draw_territory_wash() -> void:
-	for block: Block in grid.blocks.values():
-		var owner_id := block.territory_owner_id()
-		if owner_id == "":
-			continue
-		var c := gang_color(owner_id)
-		var u0 := _street_mid(block.grid_x)
-		var v0 := _street_mid(block.grid_y)
-		_quad_add("wash", null, _diamond(u0, v0, _street_mid(block.grid_x + 1) - u0, _street_mid(block.grid_y + 1) - v0),
-				_cols4(Color(c.r, c.g, c.b, 0.16)), PackedVector2Array())
-	_batch_flush()
+	_turf.draw(_c, self)
 
 
 func _draw_block_highlights() -> void:
@@ -2839,38 +2833,9 @@ func _draw_rubble(lot: Vector2) -> void:
 	_c.draw_circle(c + Vector2(4, -6), 7.0, _unlit(Color(0.9, 0.35, 0.1, 0.55)))
 
 
-## The neon border: a glowing line on each side of a block where its owner's
-## territory ends, drawn over the buildings so it is never hidden.
+## The border lines again, thin, over the buildings so they are never hidden.
 func _draw_territory_edges() -> void:
-	var px := 1.0 / zoom
-	for block: Block in grid.blocks.values():
-		var owner_id := block.territory_owner_id()
-		if owner_id == "":
-			continue
-		var c := gang_color(owner_id)
-		var inset := 0.12
-		var u0 := _street_mid(block.grid_x) + inset
-		var v0 := _street_mid(block.grid_y) + inset
-		var u1 := _street_mid(block.grid_x + 1) - inset
-		var v1 := _street_mid(block.grid_y + 1) - inset
-		var sides := []
-		if _neighbour_owner(block, 0, -1) != owner_id:
-			sides.append([world(u0, v0), world(u1, v0)])
-		if _neighbour_owner(block, 0, 1) != owner_id:
-			sides.append([world(u0, v1), world(u1, v1)])
-		if _neighbour_owner(block, -1, 0) != owner_id:
-			sides.append([world(u0, v0), world(u0, v1)])
-		if _neighbour_owner(block, 1, 0) != owner_id:
-			sides.append([world(u1, v0), world(u1, v1)])
-		for s in sides:
-			_c.draw_line(s[0], s[1], Color(c.r, c.g, c.b, 0.12), 14.0 * px)
-			_c.draw_line(s[0], s[1], Color(c.r, c.g, c.b, 0.30), 7.0 * px)
-			_c.draw_line(s[0], s[1], c.lightened(0.45), 2.5 * px)
-
-
-func _neighbour_owner(block: Block, dx: int, dy: int) -> String:
-	var other := grid.get_block(block.grid_x + dx, block.grid_y + dy)
-	return other.territory_owner_id() if other != null else ""
+	_turf.draw(_c, self)
 
 
 ## Status pins above each building, drawn at a fixed screen size.
