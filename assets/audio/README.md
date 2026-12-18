@@ -2,6 +2,8 @@
 
 Played by `scripts/ui/city_audio.gd` (a child of IsoCityView). Drop files in with exactly these names; `.ogg` preferred, `.mp3` and `.wav` also work. Any file that is missing is silent. In game, F9 lists what loaded and how loud each layer is playing. Prompts for every file: [PROMPTS.md](PROMPTS.md).
 
+**Variants:** save extra takes as `<name>_1`, `<name>_2`, ... (up to `_9`; the plain `<name>` counts too). All are used: each ambience bed picks one take per 2x2-block part of town and crossfades when you pan to another area; shop loops, horns, trams and thunder pick a random take each time. F9 shows which take each bed is on.
+
 | Folder | File | When it plays |
 |---|---|---|
 | ambience | `city_distant_hum` | loud zoomed out, a quiet floor when zoomed in (real ElevenLabs loop, `.mp3`) |

@@ -10,7 +10,9 @@ extends Node
 ##
 ## Drop sound files into res://assets/audio/<folder>/<name>.ogg (.mp3 and .wav
 ## work too); see assets/audio/README.md for the full list. A file that is not
-## there is silent. F9 shows what loaded and how loud each layer is playing.
+## there is silent. Variants <name>_1, <name>_2, ... are all used: beds pick one
+## per part of town (crossfading as the camera moves between areas), shops and
+## one-shots pick one at random each time. F9 shows what loaded and how loud each layer is playing.
 ##
 ## Add as a child of an IsoCityView. Everything here reads the view; nothing in
 ## the view depends on this script.
@@ -52,11 +54,15 @@ const FADE_RATE := 3.0             ## how fast levels follow the camera (per sec
 
 var view: IsoCityView
 var closeness := 0.0               ## 0 zoomed out .. 1 zoomed in (read by tests and the perf overlay)
-var _beds := {}                    ## name -> {player, level, gain}
-var _shop_streams := {}            ## sound name -> AudioStream
+var _beds := {}                    ## name -> {players, mix, pick, level, gain}
+const AREA_BLOCKS := 2             ## beds keep one variant across an area this many blocks square
+const VARIANT_FADE := 0.8          ## crossfade rate between a bed's variants (per second)
+var _area := Vector2i(-999, -999)
+var _area_left := 0.0
+var _shop_streams := {}            ## sound name -> Array[AudioStream] (variants)
 var _shops := {}                   ## business_id -> {player, gain, want, sound, lot}
 var _pick_left := 0.0
-var _oneshots := {}                ## "tram_pass" / "car_horn" -> AudioStream
+var _oneshots := {}                ## "tram_pass" / "car_horn" / "thunder" -> Array[AudioStream]
 var _tram_left := 20.0
 var _horn_left := 8.0
 var _followers: Array[Dictionary] = []   ## {player, car}: one-shots that track a moving car
@@ -72,36 +78,49 @@ func _ready() -> void:
 	_ensure_bus("Music")
 	for bed_name: String in BEDS:
 		var spec: Array = BEDS[bed_name]
-		var stream := _load(spec[0], bed_name, true)
-		if stream == null:
+		var streams := _load_variants(spec[0], bed_name, true)
+		if streams.is_empty():
 			_missing.append(bed_name)
 			continue
-		var p := AudioStreamPlayer.new()
-		p.stream = stream
-		p.bus = spec[2]
-		p.volume_db = -80.0
-		add_child(p)
-		p.play(_rng.randf() * maxf(stream.get_length() - 0.5, 0.0))
-		p.stream_paused = true
-		_beds[bed_name] = {"player": p, "level": spec[1], "gain": 0.0}
+		var players := []
+		var mix := []
+		for stream: AudioStream in streams:
+			var p := AudioStreamPlayer.new()
+			p.stream = stream
+			p.bus = spec[2]
+			p.volume_db = -80.0
+			add_child(p)
+			p.play(_rng.randf() * maxf(stream.get_length() - 0.5, 0.0))
+			p.stream_paused = true
+			players.append(p)
+			mix.append(0.0)
+		var pick := _rng.randi() % players.size()
+		mix[pick] = 1.0
+		_beds[bed_name] = {"players": players, "mix": mix, "pick": pick, "level": spec[1], "gain": 0.0}
 	var shop_names := ["speakeasy"]
 	for list: Array in SHOP_SOUNDS.values():
 		for s: String in list:
 			if not shop_names.has(s):
 				shop_names.append(s)
 	for s: String in shop_names:
-		var stream := _load("shops", "shop_" + s, true)
-		if stream != null:
-			_shop_streams[s] = stream
+		var streams := _load_variants("shops", "shop_" + s, true)
+		if not streams.is_empty():
+			_shop_streams[s] = streams
 		else:
 			_missing.append("shop_" + s)
 	for s: String in ["tram_pass", "car_horn", "thunder"]:
-		var stream := _load("sfx", s, false)
-		if stream != null:
-			_oneshots[s] = stream
+		var streams := _load_variants("sfx", s, false)
+		if not streams.is_empty():
+			_oneshots[s] = streams
 		else:
 			_missing.append(s)
-	print("CityAudio: loaded ", _beds.keys() + _shop_streams.keys() + _oneshots.keys(), "; missing ", _missing)
+	var loaded := []
+	for d: Dictionary in [_shop_streams, _oneshots]:
+		for key: String in d:
+			loaded.append("%s x%d" % [key, d[key].size()])
+	for key: String in _beds:
+		loaded.append("%s x%d" % [key, _beds[key]["players"].size()])
+	print("CityAudio: loaded ", loaded, "; missing ", _missing)
 	_build_overlay()
 
 
@@ -124,10 +143,15 @@ func _process(delta: float) -> void:
 		"rain_loop": rain * (0.45 + 0.55 * t),   ## at every zoom, fuller close up
 	}
 	var k := 1.0 - exp(-FADE_RATE * delta)
+	var kv := 1.0 - exp(-VARIANT_FADE * delta)
+	_step_area(delta, t)
 	for bed_name: String in _beds:
 		var bed: Dictionary = _beds[bed_name]
 		bed["gain"] = lerpf(bed["gain"], want.get(bed_name, 0.0), k)
-		_set_gain(bed["player"], bed["gain"] * bed["level"])
+		var mix: Array = bed["mix"]
+		for i in mix.size():
+			mix[i] = lerpf(mix[i], 1.0 if i == bed["pick"] else 0.0, kv)
+			_set_gain(bed["players"][i], bed["gain"] * bed["level"] * mix[i])
 	_step_shops(delta, near, night, k)
 	_step_oneshots(delta, t)
 	_step_thunder(delta)
@@ -159,15 +183,36 @@ func _status() -> String:
 			"muted" if AudioServer.is_bus_mute(0) else "%.0f dB" % AudioServer.get_bus_volume_db(0)]]
 	for bed_name: String in _beds:
 		var bed: Dictionary = _beds[bed_name]
-		var p: AudioStreamPlayer = bed["player"]
+		var p: AudioStreamPlayer = bed["players"][bed["pick"]]
 		var state := "paused" if p.stream_paused else ("PLAYING" if p.playing else "stopped")
-		lines.append("  %-18s %3d%%  %s" % [bed_name, roundi(bed["gain"] * bed["level"] * 100.0), state])
+		lines.append("  %-18s %3d%%  %s  take %d of %d" % [bed_name, roundi(bed["gain"] * bed["level"] * 100.0), state,
+				bed["pick"] + 1, bed["players"].size()])
 	for id: String in _shops:
 		var e: Dictionary = _shops[id]
 		lines.append("  shop_%-13s %3d%%" % [e["sound"], roundi(e["gain"] * SHOP_LEVEL * 100.0)])
 	if not _missing.is_empty():
 		lines.append("  no file yet: " + ", ".join(_missing))
 	return "\n".join(lines)
+
+
+## Each part of town keeps its own take of every bed, so panning across the
+## city changes the street's character a little (zoomed out, the city is one
+## place and nothing changes).
+func _step_area(delta: float, t: float) -> void:
+	_area_left -= delta
+	if _area_left > 0.0 or t < 0.3:
+		return
+	_area_left = 1.0
+	var count := maxi(view.grid.width, view.grid.height)
+	var pitch := view._span() / float(maxi(count, 1)) * AREA_BLOCKS
+	var at := view.units_at(view.size * 0.5)
+	var area := Vector2i(floori(at.x / pitch), floori(at.y / pitch))
+	if area == _area:
+		return
+	_area = area
+	for bed_name: String in _beds:
+		var bed: Dictionary = _beds[bed_name]
+		bed["pick"] = absi(hash([bed_name, area.x, area.y])) % bed["players"].size()
 
 
 # ---------------------------------------------------------------- shops
@@ -226,7 +271,7 @@ func _pick_shops(audible: bool) -> void:
 		if _shops.has(id):
 			continue
 		var f: Array = chosen[id]
-		var p := _player_2d(_shop_streams[f[2]], "Ambience")
+		var p := _player_2d(_any(_shop_streams[f[2]]), "Ambience")
 		var stream: AudioStream = p.stream
 		p.play(_rng.randf() * maxf(stream.get_length() - 0.5, 0.0))
 		_shops[id] = {"player": p, "gain": 0.0, "want": true, "sound": f[2], "lot": f[3]}
@@ -290,9 +335,9 @@ func _step_thunder(delta: float) -> void:
 		if _thunder_in < 0.0:
 			if _thunder == null:
 				_thunder = AudioStreamPlayer.new()
-				_thunder.stream = _oneshots["thunder"]
 				_thunder.bus = "Ambience"
 				add_child(_thunder)
+			_thunder.stream = _any(_oneshots["thunder"])
 			_thunder.pitch_scale = _rng.randf_range(0.85, 1.1)   ## no two rolls quite alike
 			_set_gain(_thunder, _rng.randf_range(0.5, 0.9) * storm)
 			_thunder.stream_paused = false
@@ -321,7 +366,7 @@ func _play_on_car(sound: String, tram: bool, gain: float) -> void:
 			pool.append(car)
 	if pool.is_empty():
 		return
-	var p := _player_2d(_oneshots[sound], "Ambience")
+	var p := _player_2d(_any(_oneshots[sound]), "Ambience")
 	_set_gain(p, gain)
 	p.play()
 	_followers.append({"player": p, "car": pool[_rng.randi() % pool.size()]})
@@ -356,6 +401,20 @@ func _ensure_bus(bus_name: String) -> void:
 	var i := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(i, bus_name)
 	AudioServer.set_bus_send(i, "Master")
+
+
+func _any(streams: Array) -> AudioStream:
+	return streams[_rng.randi() % streams.size()]
+
+
+## <name> and its variants <name>_1 .. <name>_9, whichever exist.
+static func _load_variants(folder: String, file: String, loop: bool) -> Array[AudioStream]:
+	var out: Array[AudioStream] = []
+	for suffix: String in [""] + range(1, 10).map(func(i): return "_%d" % i):
+		var stream := _load(folder, file + suffix, loop)
+		if stream != null:
+			out.append(stream)
+	return out
 
 
 ## res://assets/audio/<folder>/<name>.<ogg|mp3|wav>, or null. Files the editor
