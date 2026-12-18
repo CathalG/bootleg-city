@@ -4,7 +4,7 @@ Played by `scripts/ui/city_audio.gd` (a child of IsoCityView). Drop files in wit
 
 | Folder | File | When it plays |
 |---|---|---|
-| ambience | `city_distant_hum` | zoomed out to mid (placeholder) |
+| ambience | `city_distant_hum` | zoomed out to mid (real ElevenLabs loop, `.mp3`) |
 | ambience | `wind_high` | zoomed out (placeholder) |
 | ambience | `traffic_mid` | mid zoom, lower when zoomed in (placeholder) |
 | ambience | `street_ambience` | zoomed in (quieter at night) |
