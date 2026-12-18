@@ -20,9 +20,22 @@ var last_results: Array = []
 
 
 func queue_order(order: Dictionary) -> bool:
-	## Costs 1 action. Returns false when the player has none left.
-	if not GameState.get_player().spend_action():
-		return false
+	## Costs order["cost"] actions (default 1), taken from the crew named by
+	## order["crew_id"], or the active crew when that is blank. Returns false
+	## when that crew has too few left.
+	var player := GameState.get_player()
+	var cost: int = order.get("cost", 1)
+	if player.has_crews():
+		var crew: Crew = CrewSystem.find_crew(player, order.get("crew_id", ""))
+		if crew == null:
+			crew = player.active_crew()
+		if not CrewSystem.spend(crew, cost):
+			return false
+		order["crew_id"] = crew.crew_id
+	else:
+		if player.actions_left < cost:
+			return false
+		player.actions_left -= cost
 	pending_orders.append(order)
 	return true
 
@@ -30,8 +43,21 @@ func queue_order(order: Dictionary) -> bool:
 func cancel_order(index: int) -> void:
 	if index < 0 or index >= pending_orders.size():
 		return
+	var o: Dictionary = pending_orders[index]
 	pending_orders.remove_at(index)
-	GameState.get_player().actions_left += 1
+	var player := GameState.get_player()
+	if player.has_crews():
+		CrewSystem.refund(CrewSystem.find_crew(player, o.get("crew_id", "")), o.get("cost", 1))
+	else:
+		player.actions_left += o.get("cost", 1)
+
+
+## The crew an order was given to (null for gangs without crews).
+static func order_crew(gang: GangData, order: Dictionary) -> Crew:
+	if not gang.has_crews():
+		return null
+	var c := CrewSystem.find_crew(gang, order.get("crew_id", ""))
+	return c if c != null else gang.active_crew()
 
 
 ## Every business an extort order on this block will go after: anything that
@@ -46,6 +72,27 @@ static func extort_targets(block: Block, gang_id: String) -> Array:
 		if b.status == Business.Status.NEUTRAL or b.status == Business.Status.PAYING or b.status == Business.Status.RESISTING:
 			targets.append(b)
 	return targets
+
+
+## Can this one business be extorted? reachable: CrewSystem.reachable_blocks()
+## for the crew doing it (block_id -> true); empty means the usual rule.
+static func extort_valid(block: Block, slot: int, gang_id: String, reachable: Dictionary = {}) -> bool:
+	if block == null or slot < 0 or slot >= block.businesses.size():
+		return false
+	if reachable.is_empty():
+		if not TerritorySystem.can_operate_in(block, GameState.get_gang(gang_id), GameState.grid):
+			return false
+	elif not reachable.has(block.block_id):
+		return false
+	var b: Business = block.businesses[slot]
+	if b.owner_gang_id == gang_id and b.status != Business.Status.RESISTING:
+		return false
+	return b.status == Business.Status.NEUTRAL or b.status == Business.Status.PAYING or b.status == Business.Status.RESISTING
+
+
+## Actions an extort order on n businesses costs.
+static func extort_cost(n: int) -> int:
+	return int(ceil(n / float(CrewDefs.EXTORT_PER_ACTION)))
 
 
 ## Can this single slot be targeted by a soften ("soften") or siege ("siege") order?
@@ -77,7 +124,10 @@ func end_turn() -> void:
 	GameState.grid.tick_respawns(GameState.current_turn)
 
 	for g in GameState.gangs.values():
-		g.actions_left = g.max_actions()
+		if g.has_crews():
+			CrewSystem.new_week(g, GameState.rng)
+		else:
+			g.actions_left = g.max_actions()
 		g.reputation = maxf(0.0, g.reputation - 0.01)
 
 	GameState.current_turn += 1
@@ -115,6 +165,43 @@ func _do_extort_block(gang: GangData, block: Block) -> void:
 	if refused > 0:
 		text += " (%d holdouts refused)" % refused
 	_log_result(gang, text + ".", block.block_id, won > 0)
+
+
+## Per-business extortion (the player's drag-select order): each target is
+## leaned on by the crew; its captain shifts the odds.
+func _do_extort_list(gang: GangData, crew: Crew, targets: Array) -> void:
+	var bonus := CrewSystem.extort_bonus(crew) if crew != null else 0.0
+	var reachable := CrewSystem.reachable_blocks(gang, crew) if crew != null else {}
+	var won := 0
+	var hostile := 0
+	var refused := 0
+	var gone := 0
+	var where := {}
+	for t in targets:
+		var block: Block = GameState.grid.blocks.get(t.get("block_id", ""))
+		var slot: int = t.get("slot", -1)
+		if not extort_valid(block, slot, gang.gang_id, reachable):
+			gone += 1
+			continue
+		where[block.block_id] = true
+		var result := TerritorySystem.attempt_extort(block.businesses[slot], gang, block, GameState.rng, bonus)
+		if result["success"]:
+			won += 1
+		elif result.get("reason", "") == "hostile":
+			hostile += 1
+		else:
+			refused += 1
+	var who := crew.display_name() if crew != null else "Your men"
+	var blocks: Array = where.keys()
+	var place: String = (blocks[0] if blocks.size() == 1 else "%d blocks" % blocks.size()) if not blocks.is_empty() else "nowhere"
+	var text := "%s extorted %d of %d businesses (%s)" % [who, won, targets.size(), place]
+	if hostile > 0:
+		text += ", %d turned hostile" % hostile
+	if refused > 0:
+		text += ", %d holdouts refused" % refused
+	if gone > 0:
+		text += ", %d no longer worth the trip" % gone
+	_log_result(gang, text + ".", blocks[0] if not blocks.is_empty() else "", won > 0)
 
 
 func _do_siege(gang: GangData, block: Block, biz: Business, committed: int) -> void:
@@ -158,13 +245,20 @@ func _resolve_player_orders() -> void:
 		var block: Block = GameState.grid.blocks.get(o.get("block_id", ""))
 		match o["type"]:
 			"extort":
-				_do_extort_block(player, block)
+				if o.has("targets"):
+					_do_extort_list(player, order_crew(player, o), o["targets"])
+				else:
+					_do_extort_block(player, block)
 			"siege":
 				var slot: int = o.get("slot", -1)
 				if not target_valid(block, slot, player.gang_id, "siege"):
 					_log_result(player, "the front you targeted at %s is gone." % block.block_id, block.block_id, false)
 				else:
-					_do_siege(player, block, block.businesses[slot], int(player.total_strength * 0.5))
+					var crew := order_crew(player, o)
+					var committed := int(player.total_strength * 0.5)
+					if crew != null:
+						committed = int(round(CrewSystem.strength(crew) * CrewSystem.action_modifier(crew, "siege")))
+					_do_siege(player, block, block.businesses[slot], committed)
 			"soften":
 				var slot: int = o.get("slot", -1)
 				if not target_valid(block, slot, player.gang_id, "soften"):
@@ -248,6 +342,11 @@ func _resolve_heat_consequences() -> void:
 			continue
 
 		var heat_log := HeatSystem.resolve_turn(gang, GameState.rng)
+		if gang.has_crews():
+			## Crews lose people, not abstract muscle (HeatSystem skips them).
+			var arrested := CrewSystem.heat_arrests(gang, GameState.rng)
+			heat_log["attrition_lost"] = arrested.size()
+			heat_log["arrested"] = arrested
 
 		if heat_log["raided"]:
 			_apply_raid_business_loss(gang)

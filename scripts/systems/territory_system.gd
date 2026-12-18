@@ -66,7 +66,9 @@ static func hostility_for(block: Block, gang: GangData, grid: CityGrid) -> float
 ## Extort/claim a NEUTRAL or rival-PAYING business - a resistance check,
 ## no combat. Succeeding on a rival-paid business "annoys" them but does
 ## NOT fight their garrison (paying businesses are diplomatic friction only).
-static func attempt_extort(business: Business, acting_gang: GangData, owner_block: Block, rng: RandomNumberGenerator) -> Dictionary:
+## bonus (about -0.2..0.2, from the crew's captain): lowers the chance a fresh
+## target turns hostile and raises the chance a holdout folds.
+static func attempt_extort(business: Business, acting_gang: GangData, owner_block: Block, rng: RandomNumberGenerator, bonus: float = 0.0) -> Dictionary:
 	if business.status == Business.Status.FRONT:
 		push_warning("attempt_extort called on a FRONT business - use attempt_siege instead")
 		return {"success": false, "reason": "is_front"}
@@ -80,8 +82,8 @@ static func attempt_extort(business: Business, acting_gang: GangData, owner_bloc
 	# block hostility. A hostile response turns the business into a holdout,
 	# which then needs softening (its stubbornness is business.resistance).
 	if business.status != Business.Status.RESISTING:
-		## Softened owners (low resistance) are less likely to turn hostile.
-		if rng.randf() < hostility_for(owner_block, acting_gang, GameState.grid) * (0.5 + business.resistance * 1.5):
+		## Softened owners (low resistance) are less likely to turn hostile; a strong crew helps too.
+		if rng.randf() < hostility_for(owner_block, acting_gang, GameState.grid) * (0.5 + business.resistance * 1.5) * (1.0 - bonus):
 			business.status = Business.Status.RESISTING
 			business.resisting_against_gang_id = acting_gang.gang_id
 			return {"success": false, "reason": "hostile"}
@@ -98,7 +100,7 @@ static func attempt_extort(business: Business, acting_gang: GangData, owner_bloc
 
 	var home_bonus := 0.1 if owner_block.has_any_presence_of(acting_gang.gang_id) else 0.0
 
-	var success_chance: float = clamp(EXTORT_BASE_SUCCESS - resistance_modifier + home_bonus, 0.05, 0.95)
+	var success_chance: float = clamp(EXTORT_BASE_SUCCESS - resistance_modifier + home_bonus + bonus * 0.5, 0.05, 0.95)
 	var success := rng.randf() <= success_chance
 
 	if success:
