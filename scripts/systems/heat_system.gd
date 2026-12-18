@@ -65,7 +65,7 @@ static func resolve_turn(gang: GangData, rng: RandomNumberGenerator) -> Dictiona
 		# Business loss is resolved by TurnManager, which has grid access to
 		# pick which of the gang's businesses gets raided.
 
-	if gang.heat >= ActionDefs.HEAT_LOW_THRESHOLD:
+	if gang.heat >= ActionDefs.HEAT_LOW_THRESHOLD and not gang.has_crews():   ## crews: CrewSystem.heat_arrests
 		var excess := gang.heat - ActionDefs.HEAT_LOW_THRESHOLD
 		var loss_fraction: float = excess * ActionDefs.ATTRITION_RATE_PER_EXCESS_HEAT
 		var lost := int(ceil(gang.total_strength * loss_fraction))
