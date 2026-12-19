@@ -11,12 +11,28 @@ class_name Block
 
 @export var businesses: Array[Business] = []
 
+## What stands on the block. STREET: the usual ring of lots. LANDMARK: one big
+## building fills it (a church, a works). DOUBLE: one building spans this block
+## and its partner (an ANNEX beside it, which holds nothing; the street between
+## them is built over). PARK: railed grass, no businesses.
+enum Shape { STREET, LANDMARK, DOUBLE, ANNEX, PARK }
+@export var shape: Shape = Shape.STREET
+## The kind of neighbourhood it leans to (BusinessDefs.ZONE_MIX): tenement,
+## offices, nightlife or docks. Separate from Population's ethnic districts.
+@export var zone: String = "tenement"
+@export var partner_id: String = ""   ## DOUBLE <-> ANNEX
+
 ## Local feeling toward each gang (ActionSystem). fear: loud violence nearby;
 ## goodwill: donations. Both 0-1, drift back each week, and ease hostility.
 @export var fear: Dictionary = {}       ## gang_id -> float
 @export var goodwill: Dictionary = {}   ## gang_id -> float
 ## Men posted here by Defend / Patrol: gang_id -> {"guard": 0-1, "until": turn}
 @export var guards: Dictionary = {}
+
+
+## One building on the whole block (or across two blocks).
+func is_big() -> bool:
+	return shape == Shape.LANDMARK or shape == Shape.DOUBLE
 
 
 func get_front_owner() -> String:

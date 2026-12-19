@@ -34,7 +34,13 @@ const ECON_ART := {
 	"VENDING_SUPPLIER": "sheet-05/vending-supplier", "HOLDING_COMPANY": "sheet-05/holding-tower",
 	"PROPERTY_INVESTMENTS": "sheet-05/property-investments", "FINANCIAL_SERVICES": "sheet-05/financial-services",
 	"OFFICE": "sheet-06/gang-hq-social-club",
+	"WAREHOUSE": "sheet-05/wholesale-warehouse",
+	"CHURCH": "landmarks/church", "FACTORY": "landmarks/factory", "DOCK_SHED": "landmarks/pier-warehouse",
 }
+## Big buildings painted in code (CityPlaceholders) until their PNG exists.
+const BIG_STANDINS := ["landmarks/church", "landmarks/factory", "landmarks/pier-warehouse"]
+const MOTOR_W := 2.6                ## the street under the elevated motorway
+const MOTOR_H := 74.0               ## world px from the street to the motorway's road surface
 ## Homes vary: picked per lot from these.
 const RESIDENCE_ART := [
 	"sheet-06/tenement-washing-lines", "sheet-06/brownstone-pair", "sheet-06/rooming-house",
@@ -49,8 +55,27 @@ const FALLBACK_ART := "sheet-01/tenement-fire-escapes"
 ## scraggly volunteers (bare-branched, standing in for ailanthus) on the poorer streets.
 const PLAZA_TREES := ["sheet-02/tree-plane", "sheet-07/tree-elm", "sheet-02/tree-elm", "sheet-02/tree-bare-wide"]
 const PARKS := ["sheet-07/park-statue", "sheet-07/park-fountain", "sheet-07/park-bandstand"]
+## Park trees: broad, leafy and kept (the parks are greener than the streets).
+const PARK_TREES := ["sheet-07/tree-oak", "sheet-07/tree-lime", "sheet-07/tree-elm", "sheet-02/tree-plane", "sheet-07/tree-blossom", "sheet-02/tree-oak"]
 const LAMP := "sheet-02/lamp-post"
 const TRACK_OFFSET := 0.24          ## each tram track this far either side of an avenue's middle
+## Overhead tram wires: a contact wire over each track, hung from span wires
+## strung across the avenue between poles on both kerbs. Heights are world px
+## at zoom 1; WIRE_H matches where the tram sprite's trolley shoe touches.
+const WIRE_H := 48.0
+const SPAN_H := 55.0                ## where the span wire meets the poles
+const SPAN_SAG := 5.0               ## how far the span wire dips mid-avenue
+const POLE_INSET := 0.22            ## poles stand this far in from the avenue's edge, by the kerb
+const POLE_SPOTS := [0.3, 1.5, 2.7] ## along each block's side (avenue trees stand at 0.75 and 2.25)
+const WIRE_PIECE := 0.5             ## contact wire drawn in pieces this long, so each sorts with what's near it
+## The pole: a sprite of its own if there is one (PLACEHOLDERS.md), else the
+## telephone pole. POLE_W is its width in lots; POLE_FOOT how far down the
+## sprite its foot is; sized so the span meets it at the crossarm. The
+## crossarm runs down-right on the sprite: mirrored, it runs down-left.
+const POLE_ART := "tram/catenary-pole"
+const POLE_FALLBACK := "sheet-01/telephone-pole"
+const POLE_W := 0.184
+const POLE_FOOT := 0.952
 const STREET_TREES := ["sheet-07/tree-bare", "sheet-02/tree-bare-thin", "sheet-07/tree-bare-young", "sheet-07/tree-elm", "sheet-02/tree-sapling"]
 const AVENUE_TREE := "sheet-02/tree-plane"  ## boulevards are planted with London planes, evenly
 const ALLEY_STEPS := 5
@@ -155,6 +180,7 @@ var _font: Font
 ## Key Vector3i(axis, line, seg): axis 0 = street running along u on line v = line,
 ## axis 1 = along v on line u = line; seg = which block it passes.
 var _closed := {}
+var _built_over := {}              ## closed streets a building stands on (no square, no props)
 var _closed_for: CityGrid = null
 ## Street line k (same for u and v) starts at _ls[k] and is _lw[k] wide; block i starts at _ls[i] + _lw[i].
 var _ls := PackedFloat32Array()
@@ -225,6 +251,10 @@ const WALKER_HEIGHT := 24.0        ## px at zoom 1: about the roof of a 1920s se
 var _walkers: Array[Dictionary] = []
 var _walk_clock := 0.0
 var citizens: CityCitizens         ## real citizens walking their day (scripts/ui/city_citizens.gd)
+var motorway: CityMotorway         ## the elevated motorway and its traffic (scripts/ui/city_motorway.gd)
+var harbour: CityHarbour           ## boats on the water behind the docks (scripts/ui/city_harbour.gd)
+var _harbour_layer: Node2D
+var _harbour_shown := false
 var _gang_looks := []              ## gangster walk sheets (6-frame walks); hoods use these when present
 var _hover_citizen := {}           ## the citizen under the mouse, for the name label
 var _hover_wait := 0.0
@@ -277,8 +307,10 @@ func _ready() -> void:
 	_font = get_theme_default_font()
 	var wanted: Array = ECON_ART.values() + RESIDENCE_ART + [FALLBACK_ART]
 	for art_name in wanted:
-		_load_art(art_name)
-	for art_name in PLAZA_TREES + PLAZA_BITS + PARKS + STREET_TREES + YARD_BITS:
+		if not BIG_STANDINS.has(art_name) or ResourceLoader.exists(ART + art_name + ".png"):
+			_load_art(art_name)
+	_build_big_standins()
+	for art_name in PLAZA_TREES + PLAZA_BITS + PARKS + STREET_TREES + YARD_BITS + PARK_TREES:
 		var prop_path: String = ART + art_name + ".png"
 		if ResourceLoader.exists(prop_path):
 			_tex[art_name] = _sprite(prop_path)
@@ -303,6 +335,17 @@ func _ready() -> void:
 			_gang_looks.append(look)
 	_build_glow()
 	_build_signal_sprites()
+	_build_wire_sprites()
+	_build_park_sprites()
+	motorway = CityMotorway.new()
+	motorway.view = self
+	motorway.build_sprites()
+	harbour = CityHarbour.new()
+	harbour.view = self
+	for art_name in [POLE_ART, POLE_FALLBACK]:
+		if ResourceLoader.exists(ART + art_name + ".png"):
+			_tex["pole"] = _sprite(ART + art_name + ".png")
+			break
 	_pack_atlas()
 	_load_ground()
 	_grade_mat = ShaderMaterial.new()
@@ -313,6 +356,8 @@ func _ready() -> void:
 	# don't shimmer when zoomed out.
 	_ground_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_ground_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_harbour_layer = _make_layer(_draw_harbour_layer)    ## boats: over the water, under every building
+	_harbour_layer.material = _grade_mat
 	_shadow_layer = _make_layer(_draw_shadow_layer)
 	_lamp_layer = _make_layer(_draw_lamp_layer)
 	_lamp_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -335,6 +380,26 @@ func _ready() -> void:
 	resized.connect(_on_resized)
 	_build_card()
 	add_child(CityAudio.new())   ## zoom-layered city sound (scripts/ui/city_audio.gd)
+
+
+## Big buildings with no PNG yet are painted in code (CityPlaceholders), with
+## their silhouette and lit windows, into the atlas like any other sprite.
+func _build_big_standins() -> void:
+	for art_name: String in BIG_STANDINS:
+		if _tex.has(art_name):
+			continue
+		var pt: CityPlaceholders.Painter
+		match art_name:
+			"landmarks/church":
+				pt = CityPlaceholders.church()
+			"landmarks/factory":
+				pt = CityPlaceholders.factory()
+			_:
+				pt = CityPlaceholders.dock_shed(3.0 + SIDE_W + 3.0, 3.0)
+		_img[art_name] = pt.img.duplicate()
+		_tex[art_name] = _sprite_from(pt.img)
+		_sil[art_name] = _sprite_from(pt.sil)
+		_lights[art_name] = _sprite_from(pt.lit)
 
 
 ## A building sprite, its hit-test image, outline silhouette and night lights.
@@ -702,7 +767,7 @@ func _mover_gap(at: Vector2) -> int:
 
 
 func _world_layers() -> Array[Node2D]:
-	var out: Array[Node2D] = [_ground_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer]
+	var out: Array[Node2D] = [_ground_layer, _harbour_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer]
 	out.append_array(_band_layers)
 	out.append_array(_gap_layers)
 	out.append(_edges_layer)
@@ -759,6 +824,9 @@ func _redraw_all() -> void:
 ## Everything a block's buildings are drawn from, hashed.
 func _block_signature(block: Block, lights_on: bool) -> int:
 	var id := block.block_id
+	if block.shape == Block.Shape.ANNEX and grid.blocks.has(block.partner_id):
+		var anchor: Block = grid.blocks[block.partner_id]
+		return hash([_block_signature(anchor, lights_on), id])
 	var hl := [selected_ids.has(id), hot_slot if id == hot_block_id else -9,
 			focus_slot if id == focus_block_id else -9, valid_slots.get(id, []),
 			inspect_slot if inspect_block == block else -9]
@@ -847,12 +915,28 @@ func _build_glow() -> void:
 	_glow = _sprite_from(img)
 
 
-## Traffic-light sprites, painted here: a post with a three-lamp head, one per
-## state (0 green, 1 amber, 2 red), packed into the atlas like everything else.
+## Traffic-light sprites, one per state (0 green, 1 amber, 2 red), packed into
+## the atlas like everything else. Real art in sprites/signals/ (PLACEHOLDERS.md)
+## is used when all three are there; until then they are painted here.
 var _signal_tex: Array[Texture2D] = []
+const SIGNAL_ART := ["signals/traffic-light-green", "signals/traffic-light-amber", "signals/traffic-light-red"]
+## Rubble of a destroyed building: sprites/rubble/rubble-1.png, -2... drawn like a building on its lot.
+var _rubble_art: Array[String] = []
 
 
 func _build_signal_sprites() -> void:
+	for n in range(1, 10):
+		var path := "%srubble/rubble-%d.png" % [ART, n]
+		if ResourceLoader.exists(path):
+			_tex["rubble-%d" % n] = _sprite(path)
+			_rubble_art.append("rubble-%d" % n)
+	var have := true
+	for art_name: String in SIGNAL_ART:
+		have = have and ResourceLoader.exists(ART + art_name + ".png")
+	if have:
+		for art_name: String in SIGNAL_ART:
+			_signal_tex.append(_sprite(ART + art_name + ".png"))
+		return
 	const R := 3                           ## painted at 3x, so it stays crisp zoomed in
 	var lamp_cols := [Color(0.95, 0.18, 0.12), Color(1.0, 0.72, 0.15), Color(0.25, 0.95, 0.45)]   ## top to bottom
 	for state in 3:
@@ -871,6 +955,155 @@ func _build_signal_sprites() -> void:
 					if Vector2(x + 0.5, y + 0.5).distance_to(centre) <= 2.4 * R:
 						img.set_pixel(x, y, c)
 		_signal_tex.append(_sprite_from(img))
+
+
+## Wire sprites, painted here (thin anti-aliased lines need no art): a straight
+## piece of contact wire WIRE_PIECE lots long running down-right on screen
+## (mirrored for the other axis), and a sagging span wire from kerb pole to kerb
+## pole with a hanger over each track. Painted at 4x and mipmapped in the atlas.
+var _wire_tex := {}
+const WIRE_PAD := 2.0             ## world px of margin round a wire sprite
+const WIRE_COL := Color(0.09, 0.085, 0.08)
+
+
+func _build_wire_sprites() -> void:
+	const R := 4.0
+	var pad := WIRE_PAD * R
+	# contact wire piece
+	var dx := WIRE_PIECE * UNIT_W * 0.5 * R
+	var dy := WIRE_PIECE * UNIT_H * 0.5 * R
+	var img := Image.create(int(ceil(dx + pad * 2.0)), int(ceil(dy + pad * 2.0)), false, Image.FORMAT_RGBA8)
+	_wire_line(img, PackedVector2Array([Vector2(pad, pad), Vector2(pad + dx, pad + dy)]), 0.55 * R)
+	_wire_tex["run"] = _sprite_from(img)
+	# span wire across an avenue, pole to pole
+	var d := AVENUE_W - POLE_INSET * 2.0
+	var sx := d * UNIT_W * 0.5 * R
+	var sy := d * UNIT_H * 0.5 * R
+	var sag := SPAN_SAG * R
+	img = Image.create(int(ceil(sx + pad * 2.0)), int(ceil(sy + sag + (SPAN_H - WIRE_H) * R + pad * 2.0)), false, Image.FORMAT_RGBA8)
+	var pts := PackedVector2Array()
+	for i in 25:
+		var x := i / 24.0
+		pts.append(Vector2(pad + x * sx, pad + x * sy + sag * 4.0 * x * (1.0 - x)))
+	_wire_line(img, pts, 0.4 * R)
+	for side in [-1.0, 1.0]:
+		var x: float = 0.5 + side * TRACK_OFFSET / d
+		var top := Vector2(pad + x * sx, pad + x * sy + sag * 4.0 * x * (1.0 - x))
+		var drop := (SPAN_H - WIRE_H) * R - sag * 4.0 * x * (1.0 - x)
+		_wire_line(img, PackedVector2Array([top, top + Vector2(0, drop)]), 0.35 * R)
+		_wire_dot(img, top + Vector2(0, drop * 0.35), 0.9 * R)     ## insulator
+	_wire_tex["span"] = _sprite_from(img)
+	_wire_tex["span_lots"] = d
+
+
+## Anti-aliased polyline of half-width hw into img (coverage kept per pixel).
+func _wire_line(img: Image, pts: PackedVector2Array, hw: float) -> void:
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var ab := b - a
+		var len2 := maxf(ab.length_squared(), 0.0001)
+		var lo := Vector2i(int(floor(minf(a.x, b.x) - hw - 1.0)), int(floor(minf(a.y, b.y) - hw - 1.0)))
+		var hi := Vector2i(int(ceil(maxf(a.x, b.x) + hw + 1.0)), int(ceil(maxf(a.y, b.y) + hw + 1.0)))
+		for y in range(maxi(lo.y, 0), mini(hi.y, img.get_height())):
+			for x in range(maxi(lo.x, 0), mini(hi.x, img.get_width())):
+				var q := Vector2(x + 0.5, y + 0.5)
+				var t := clampf((q - a).dot(ab) / len2, 0.0, 1.0)
+				var cover := clampf(hw + 0.5 - q.distance_to(a + ab * t), 0.0, 1.0)
+				if cover > img.get_pixel(x, y).a:
+					img.set_pixel(x, y, Color(WIRE_COL, cover))
+
+
+func _wire_dot(img: Image, c: Vector2, r: float) -> void:
+	for y in range(int(c.y - r - 1.0), int(c.y + r + 2.0)):
+		for x in range(int(c.x - r - 1.0), int(c.x + r + 2.0)):
+			if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+				var cover := clampf(r + 0.5 - Vector2(x + 0.5, y + 0.5).distance_to(c), 0.0, 1.0)
+				if cover > img.get_pixel(x, y).a:
+					img.set_pixel(x, y, Color(0.2, 0.17, 0.12, cover))
+
+
+var _overhead_list := []          ## [gap, depth, item, screen rect]: poles (prop dicts) and wire pieces
+var _overhead_for: CityGrid = null
+
+
+## Poles on both kerbs of every avenue that trams run along, a span wire across
+## between each pair, and a contact wire over each track from end to end of
+## the run (city edge to city edge, or first pole to last on a closed-off run).
+func _overhead() -> Array:
+	if _overhead_for == grid or _gap_layers.is_empty() or not _wire_tex.has("run"):
+		return _overhead_list
+	_overhead_for = grid
+	_overhead_list.clear()
+	_plan_streets()
+	var count := maxi(grid.width, grid.height)
+	var n := _span()
+	var run_tex: Texture2D = _wire_tex["run"]
+	var span_tex: Texture2D = _wire_tex["span"]
+	var span_d: float = _wire_tex["span_lots"]
+	var px := 1.0 / 4.0                          ## sprites were painted at 4x
+	for axis in 2:
+		for k in range(count + 1):
+			if not is_avenue(k):
+				continue
+			var mid := _street_mid(k)
+			var c0 := _ls[k] + POLE_INSET
+			var c1 := _ls[k] + _lw[k] - POLE_INSET
+			var seg := 0
+			while seg < count:
+				if not street_open(axis, k, seg):
+					seg += 1
+					continue
+				var first := seg
+				while seg < count and street_open(axis, k, seg):
+					seg += 1
+				if seg - first < 3:
+					continue              ## too short for a tram (_spawn_trams), so no wires
+				var spots: Array[float] = []
+				for b in range(first, seg):
+					for f: float in POLE_SPOTS:
+						spots.append(_bs(b) + f)
+				var whole := first == 0 and seg == count
+				var t0: float = 0.0 if whole else spots[0]
+				var t1: float = n if whole else spots[-1]
+				var gp := func(t: float, c: float) -> Vector2: return Vector2(t, c) if axis == 0 else Vector2(c, t)
+				# poles and span wires
+				for t in spots:
+					for c in [c0, c1]:
+						var at: Vector2 = gp.call(t, c)
+						if _tex.has("pole"):
+							var tex: Texture2D = _tex["pole"]
+							var w := UNIT_W * POLE_W
+							var h := tex.get_height() * w / tex.get_width()
+							var p := world(at.x, at.y)
+							var prop := {"art": "pole", "at": at, "flip": axis == 0, "width": POLE_W, "foot": POLE_FOOT}
+							_overhead_list.append([_mover_gap(at), at.x + at.y, prop, Rect2(p.x - w * 0.5, p.y - h, w, h)])
+					var a: Vector2 = gp.call(t, c0)
+					var b2: Vector2 = gp.call(t, c0 + span_d)
+					var pa := world(a.x, a.y) - Vector2(0, SPAN_H)
+					var pb := world(b2.x, b2.y) - Vector2(0, SPAN_H)
+					var sz := span_tex.get_size() * px
+					var left := minf(pa.x, pb.x) - WIRE_PAD
+					var centre: Vector2 = gp.call(t, mid)
+					_overhead_list.append([_mover_gap(centre), centre.x + centre.y,
+							{"tex": span_tex, "rect": Rect2(left, pa.y - WIRE_PAD, sz.x, sz.y), "flip": pb.x < pa.x},
+							Rect2(left, pa.y - WIRE_PAD, sz.x, sz.y)])
+				# contact wires, in pieces
+				var pieces := maxi(1, int(ceil((t1 - t0) / WIRE_PIECE)))
+				var l := (t1 - t0) / pieces
+				var s := l / WIRE_PIECE
+				var sz := run_tex.get_size() * px * s
+				for c in [mid - TRACK_OFFSET, mid + TRACK_OFFSET]:
+					for i in pieces:
+						var a: Vector2 = gp.call(t0 + i * l, c)
+						var b2: Vector2 = gp.call(t0 + (i + 1) * l, c)
+						var pa := world(a.x, a.y) - Vector2(0, WIRE_H)
+						var pb := world(b2.x, b2.y) - Vector2(0, WIRE_H)
+						var r := Rect2(minf(pa.x, pb.x) - WIRE_PAD * s, pa.y - WIRE_PAD * s, sz.x, sz.y)
+						var centre := (a + b2) * 0.5
+						_overhead_list.append([_mover_gap(centre), centre.x + centre.y,
+								{"tex": run_tex, "rect": r, "flip": pb.x < pa.x}, r])
+	return _overhead_list
 
 
 func _build_weather() -> void:
@@ -1140,17 +1373,18 @@ func close_card() -> void:
 func _place_card() -> void:
 	if inspect_block == null:
 		return
-	var lot := _lot_units(inspect_block, inspect_slot)
+	var lot := lot_centre_units(inspect_block, inspect_slot)
 	var b: Business = inspect_block.businesses[inspect_slot]
 	var art := _art_for(b)
-	var top := world(lot.x + 0.5, lot.y + 0.5)
+	var top := world(lot.x, lot.y)
 	if b.status != Business.Status.DESTROYED and _tex.has(art):
-		top = _sprite_rect(art, lot).position + Vector2(UNIT_W * 0.5, 0)
+		var sr := _lot_rect(inspect_block, inspect_slot, art)
+		top = sr.position + Vector2(sr.size.x * 0.5, 0)
 	var anchor := to_screen(top)
 	var cs := _card_size                ## measured once in inspect(): re-laying out the text every frame of a pan was slow
 	var pos := anchor + Vector2(-cs.x * 0.5, -cs.y - 22)
 	if pos.y < hud_top + 6:
-		pos.y = anchor.y + 40 + (_sprite_rect(art, lot).size.y * zoom if _tex.has(art) else 0.0)
+		pos.y = anchor.y + 40 + (_lot_rect(inspect_block, inspect_slot, art).size.y * zoom if _tex.has(art) else 0.0)
 	pos.x = clampf(pos.x, 6, maxf(6, size.x - hud_right - cs.x - 6))
 	pos.y = clampf(pos.y, hud_top + 6, maxf(hud_top + 6, size.y - hud_bottom - cs.y - 6))
 	_card.position = pos
@@ -1184,12 +1418,12 @@ func _plan_lines() -> void:
 		return
 	_lines_for = grid
 	var count := maxi(grid.width, grid.height)
-	var avenues := [0, count, int(round(count * 0.3)), int(round(count * 0.7))]
+	var avenues := grid.avenue_lines()
 	_ls.clear()
 	_lw.clear()
 	var pos := 0.0
 	for k in range(count + 1):
-		var w := AVENUE_W if avenues.has(k) else SIDE_W
+		var w := AVENUE_W if avenues.has(k) else (MOTOR_W if k == grid.motorway_line else SIDE_W)
 		_ls.append(pos)
 		_lw.append(w)
 		pos += w + 3.0
@@ -1207,7 +1441,7 @@ func _plan_lines() -> void:
 
 func is_avenue(k: int) -> bool:
 	_plan_lines()
-	return _lw[k] > SIDE_W + 0.01
+	return _lw[k] > SIDE_W + 0.01 and k != grid.motorway_line
 
 
 func _bs(i: int) -> float:
@@ -1249,19 +1483,44 @@ func city_span() -> float:
 
 ## Middle of a lot, in lots.
 func lot_centre_units(block: Block, slot: int) -> Vector2:
-	return _lot_units(block, slot) + Vector2(0.5, 0.5)
+	return _lot_units(block, slot) + _lot_size(block, slot) * 0.5
 
 
+## The top corner of a lot's footprint, in lots. A landmark's one building
+## fills its block; the double block's spans it, the built-over street and its
+## annex (so its footprint starts at the annex).
 func _lot_units(block: Block, slot: int) -> Vector2:
+	if block.shape == Block.Shape.LANDMARK:
+		return _origin(block)
+	if block.shape == Block.Shape.DOUBLE:
+		var annex: Block = grid.blocks.get(block.partner_id)
+		return _origin(annex) if annex != null else _origin(block)
 	var c: Vector2i = RING[slot]
 	return _origin(block) + Vector2(c.x, c.y)
+
+
+## A lot's footprint size, in lots (1 x 1 for a street block's lots).
+func _lot_size(block: Block, slot: int) -> Vector2:
+	if block.shape == Block.Shape.LANDMARK:
+		return Vector2(3, 3)
+	if block.shape == Block.Shape.DOUBLE:
+		return _origin(block) + Vector2(3, 3) - _lot_units(block, slot)
+	return Vector2.ONE
+
+
+## Which ring cell a lot counts as for facing the street (doors, alley shade):
+## a big building's door is in the middle of its near (+v) side.
+func lot_cell(block: Block, slot: int) -> Vector2i:
+	if block.is_big():
+		return Vector2i(1, 2)
+	return RING[slot]
 
 
 ## Screen position (this view's coordinates) of the middle of a lot's ground,
 ## for overlays the HUD draws (extort picks).
 func lot_screen(block: Block, slot: int) -> Vector2:
-	var lot := _lot_units(block, slot)
-	return to_screen(world(lot.x + 0.5, lot.y + 0.5))
+	var c := lot_centre_units(block, slot)
+	return to_screen(world(c.x, c.y))
 
 
 func _diamond(u: float, v: float, w: float, h: float) -> PackedVector2Array:
@@ -1287,13 +1546,24 @@ func _flipped(block: Block, slot: int) -> bool:
 	return ((block.grid_x * 7 + block.grid_y * 13 + slot * 5) % 3) == 0
 
 
-func _sprite_rect(art_name: String, lot: Vector2) -> Rect2:
+func _sprite_rect(art_name: String, lot: Vector2, fp := Vector2.ONE) -> Rect2:
 	var tex: Texture2D = _tex[art_name]
+	if fp != Vector2.ONE:
+		## big buildings: framed on their whole footprint, no inset (they fill it)
+		var fw := (fp.x + fp.y) * UNIT_W * 0.5
+		var fh := tex.get_height() * fw / tex.get_width()
+		var bottom := world(lot.x + fp.x, lot.y + fp.y)
+		return Rect2(Vector2(world(lot.x, lot.y + fp.y).x, bottom.y - fh), Vector2(fw, fh))
 	var w := UNIT_W * BUILDING_SCALE
 	var h := tex.get_height() * w / tex.get_width()
 	var centre := world(lot.x + 0.5, lot.y + 0.5)
 	var base := centre.y + UNIT_H * (0.5 + BASE_DROP) * BUILDING_SCALE
 	return Rect2(Vector2(centre.x - w * 0.5, base - h), Vector2(w, h))
+
+
+## Where a business's sprite is drawn (world px), whatever its footprint.
+func _lot_rect(block: Block, slot: int, art: String) -> Rect2:
+	return _sprite_rect(art, _lot_units(block, slot), _lot_size(block, slot))
 
 
 # ---------------------------------------------------------------- picking
@@ -1323,6 +1593,10 @@ func _pick(s: Vector2) -> Dictionary:
 		var o := _origin(block)
 		var left := world(o.x, o.y + 3.0).x
 		var right := world(o.x + 3.0, o.y).x
+		if block.shape == Block.Shape.DOUBLE and not block.businesses.is_empty():
+			var fo := _lot_units(block, 0)
+			left = minf(left, world(fo.x, fo.y + 3.0).x)
+			right = maxf(right, world(fo.x + 3.0, fo.y).x)
 		if p.x < left - 8.0 or p.x > right + 8.0:
 			continue
 		if p.y > world(o.x + 3.0, o.y + 3.0).y + UNIT_H or p.y < world(o.x, o.y).y - PICK_RISE:
@@ -1335,12 +1609,12 @@ func _pick(s: Vector2) -> Dictionary:
 			if not _tex.has(art):
 				continue
 			var lot := _lot_units(block, i)
-			var r := _sprite_rect(art, lot)
+			var r := _lot_rect(block, i, art)
 			if not r.has_point(p) or lot.x + lot.y <= best_depth:
 				continue
 			var img: Image = _img[art]
 			var fx := (p.x - r.position.x) / r.size.x
-			if _flipped(block, i):
+			if _flipped(block, i) and not block.is_big():
 				fx = 1.0 - fx
 			var px := clampi(int(fx * img.get_width()), 0, img.get_width() - 1)
 			var py := clampi(int((p.y - r.position.y) / r.size.y * img.get_height()), 0, img.get_height() - 1)
@@ -1362,6 +1636,12 @@ func _pick(s: Vector2) -> Dictionary:
 	var local := uv - _origin(block)
 	if local.x < 0.0 or local.y < 0.0 or local.x >= 3.0 or local.y >= 3.0:
 		return {"block": block, "slot": -1}   ## street or pavement
+	if block.shape == Block.Shape.ANNEX:
+		var anchor: Block = grid.blocks.get(block.partner_id)
+		if anchor != null and not anchor.businesses.is_empty():
+			return {"block": anchor, "slot": 0}
+	if block.shape != Block.Shape.STREET:
+		return {"block": block, "slot": 0 if block.is_big() else -1}
 	var slot := RING.find(Vector2i(int(local.x), int(local.y)))
 	return {"block": block, "slot": slot}
 
@@ -1471,6 +1751,7 @@ func _process(delta: float) -> void:
 			_spawn_cars()
 			_spawn_trams()
 			_spawn_walkers()
+			motorway.spawn()
 		if citizens.grid != grid:
 			var game := get_node_or_null("/root/GameState")
 			if game != null and game.population != null:
@@ -1479,6 +1760,14 @@ func _process(delta: float) -> void:
 		for w in _walkers:
 			w["p"] = fposmod(w["p"] + w["dir"] * WALK_SPEED * delta, 4.0 * _ring_side())
 		_drive(delta)
+		motorway.step(delta)
+		harbour.step(delta)
+		if harbour.any_visible(Rect2(to_world(Vector2.ZERO), size / zoom)):
+			_harbour_layer.queue_redraw()
+			_harbour_shown = true
+		elif _harbour_shown:
+			_harbour_shown = false
+			_harbour_layer.queue_redraw()
 		citizens.step(delta)
 		_step_hover(delta)
 		_sort_movers()
@@ -1549,6 +1838,12 @@ func _draw_ground_layer() -> void:
 
 
 ## Territory wash and block highlights: change with play, so kept off the streets layer.
+func _draw_harbour_layer() -> void:
+	_c = _harbour_layer
+	if grid != null and traffic and harbour != null and _harbour_shown:
+		harbour.draw(_harbour_layer)
+
+
 func _draw_marks_layer() -> void:
 	_c = _marks_layer
 	if grid == null:
@@ -1610,6 +1905,21 @@ func _sort_movers() -> void:
 		var at: Vector2 = prop["at"]
 		if tall.has_point(world(at.x, at.y)):
 			_gap_movers[mini(g, gaps - 1)].append([at.x + at.y, prop, 2])
+	# Overhead tram wires and their poles (static, like the props).
+	for item: Array in _overhead():
+		var r: Rect2 = item[3]
+		if tall.intersects(r):
+			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5 if item[2].has("tex") else 2])
+	# The elevated motorway: deck pieces and piers (static), and the cars on it.
+	for item: Array in motorway.items():
+		var r: Rect2 = item[3]
+		if tall.intersects(r):
+			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5])
+	for car in motorway.cars:
+		var at := motorway.car_units(car)
+		if seen.has_point(world(at.x, at.y)):
+			var srt := motorway.car_sort(car)
+			_gap_movers[mini(srt[0], gaps - 1)].append([srt[1], car, 6])
 	# Traffic lights: a post on two corners of each lit junction, one for each direction.
 	for j: Vector2i in _signal_list():
 		for axis in 2:
@@ -1627,7 +1937,7 @@ func _sort_movers() -> void:
 			list.sort_custom(func(a, b): return a[0] < b[0])
 		var live := moved
 		for m in list:
-			if m[2] != 2:
+			if m[2] != 2 and m[2] != 5:
 				live = true
 				break
 		# busy: true while a car or walker is in it, false for props alone. A gap
@@ -1673,7 +1983,7 @@ func _draw_signal(item: Array) -> void:
 
 static func _has_mover(list: Array) -> bool:
 	for m in list:
-		if m[2] != 2:
+		if m[2] != 2 and m[2] != 5:
 			return true
 	return false
 
@@ -1687,7 +1997,9 @@ func _draw_gap(i: int) -> void:
 			0: _draw_car(m[1])
 			1: _draw_walker(m[1])
 			4: citizens.draw_walker(m[1])
+			6: motorway.draw_car(m[1])
 			3: _draw_signal(m[1])
+			5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(Color.WHITE))
 			_: _draw_prop(m[1])
 
 
@@ -1711,7 +2023,7 @@ func _draw_block_item(block: Block) -> void:
 	var lots := []
 	for prop in _props():
 		if prop.get("block") == block:
-			lots.append([prop["depth"] - 2.0, null, prop])   ## courtyard: before the front lots
+			lots.append([prop["depth"] - (0.0 if prop.get("park", false) else 2.0), null, prop])   ## courtyard: before the front lots
 	for k in range(mini(RING.size(), block.businesses.size())):
 		var lot := _lot_units(block, k)
 		lots.append([lot.x + lot.y, block, k])
@@ -1720,8 +2032,34 @@ func _draw_block_item(block: Block) -> void:
 		if e[1] == null:
 			_draw_prop(e[2])
 		else:
-			_draw_building(e[1], e[2])
+			_draw_building(e[1], e[2], _double_clip(e[1]), block)
+	if block.shape == Block.Shape.ANNEX:
+		var anchor: Block = grid.blocks.get(block.partner_id)
+		if anchor != null and not anchor.businesses.is_empty():
+			_draw_building(anchor, 0, _double_clip(block), block)
 	_in_band = false
+
+
+## The double block's building is drawn in two vertical slices, each in the
+## depth band of the block it stands on, so traffic in front of either half
+## sorts right. Returns the screen-x range (world px) this block draws.
+func _double_clip(block: Block) -> Vector2:
+	if block.shape != Block.Shape.DOUBLE and block.shape != Block.Shape.ANNEX:
+		return Vector2(-INF, INF)
+	var anchor: Block = block if block.shape == Block.Shape.DOUBLE else grid.blocks.get(block.partner_id)
+	var annex: Block = grid.blocks.get(anchor.partner_id) if anchor != null else null
+	if anchor == null or annex == null:
+		return Vector2(-INF, INF)
+	var cut: float
+	var anchor_right: bool
+	if anchor.grid_x != annex.grid_x:     ## side by side along u: the anchor is to the right
+		cut = world(_street_mid(anchor.grid_x), _origin(anchor).y + 3.0).x
+		anchor_right = true
+	else:                                  ## along v: the anchor (further +v) is to the left
+		cut = world(_origin(anchor).x + 3.0, _street_mid(anchor.grid_y)).x
+		anchor_right = false
+	var right := (block == anchor) == anchor_right
+	return Vector2(cut, INF) if right else Vector2(-INF, cut)
 
 
 func _draw_edges_layer() -> void:
@@ -1800,11 +2138,17 @@ func _draw_ground() -> void:
 	for ju in range(count + 1):
 		for jv in range(count + 1):
 			_paint(_ls[ju] - 0.1, _ls[jv] - 0.1, _lw[ju] + 0.2, _lw[jv] + 0.2, "flags", COBBLE)
+	_draw_harbour_ground()
 	# Pavements round every block, then the yard in the middle.
 	for block: Block in grid.blocks.values():
 		var o := _origin(block)
 		_pass = 1
 		_paint(o.x - WALK - 0.06, o.y - WALK - 0.06, 3 + (WALK + 0.06) * 2, 3 + (WALK + 0.06) * 2, "slabs", KERB)
+		if block.shape == Block.Shape.PARK:
+			_draw_park_ground(block)
+			continue
+		if block.shape != Block.Shape.STREET:
+			continue                    ## a big building's sprite brings its own ground
 		_pass = 2
 		var yard_mat := "grass" if _green_yard(block) else ("yard" if (block.grid_x + block.grid_y) % 2 == 0 else "cinder")
 		_quad(o.x + 1, o.y + 1, 1, 1, yard_mat, (block.grid_x * 3 + block.grid_y) % 4)
@@ -1903,6 +2247,111 @@ func _draw_ground() -> void:
 	_batch_flush()
 
 
+## A park: lawn edge to edge inside the railings, gravel paths from a gate in
+## the middle of each side to a round in the middle (where the statue,
+## fountain or bandstand stands).
+func _draw_park_ground(block: Block) -> void:
+	var o := _origin(block)
+	_pass = 2
+	_paint(o.x, o.y, 3, 3, "grass", GRASS)
+	_pass = 3
+	_paint(o.x + 1.32, o.y, 0.36, 3, "flags", COBBLE)
+	_paint(o.x, o.y + 1.32, 3, 0.36, "flags", COBBLE)
+	_paint(o.x + 0.95, o.y + 0.95, 1.1, 1.1, "flags", COBBLE)
+	_pass = 4
+	for c in [Vector2(0.95, 0.95), Vector2(1.83, 0.95), Vector2(0.95, 1.83), Vector2(1.83, 1.83)]:
+		_paint(o.x + c.x, o.y + c.y, 0.22, 0.22, "grass", GRASS)     ## round off the corners of the middle
+
+
+const WATER_DEEP := Color(0.10, 0.17, 0.21)
+const WATER_NEAR := Color(0.16, 0.25, 0.28)
+const WATER_REACH := 10.0           ## lots of open water beyond the quay
+const QUAY := 0.32                  ## stone quay between the water and the waterfront street
+const PIER_W := 0.62
+const PIER_LEN := 2.9
+
+
+## Piers along the waterfront: one off every dock block, and a long wharf along
+## the pier warehouse. [u0, u1, v0, v1] each (v0 is the far, water end).
+func harbour_piers() -> Array:
+	var out := []
+	for x in grid.width:
+		var b := grid.get_block(x, 0)
+		if b == null or b.zone != "docks":
+			continue
+		var o := _origin(b)
+		if b.shape == Block.Shape.DOUBLE and grid.blocks.has(b.partner_id):
+			var annex: Block = grid.blocks[b.partner_id]
+			out.append([_origin(annex).x + 0.2, o.x + 2.8, -QUAY - 1.15, -QUAY, "wharf"])
+		elif b.shape == Block.Shape.STREET or b.shape == Block.Shape.LANDMARK:
+			out.append([o.x + 1.5 - PIER_W * 0.5, o.x + 1.5 + PIER_W * 0.5, -QUAY - PIER_LEN, -QUAY, "pier"])
+	return out
+
+
+## Water behind the waterfront (the -v edge), the stone quay, and timber piers.
+func _draw_harbour_ground() -> void:
+	var n := _span()
+	var u0 := -14.0
+	var u1 := n + 14.0
+	_pass = 0
+	var steps := 5
+	for i in steps:
+		var a := -WATER_REACH + WATER_REACH * i / steps
+		var b := -WATER_REACH + WATER_REACH * (i + 1) / steps
+		var ca := WATER_DEEP.lerp(WATER_NEAR, float(i) / steps)
+		var cb := WATER_DEEP.lerp(WATER_NEAR, float(i + 1) / steps)
+		_quad_add("water", null, _diamond(u0, a, u1 - u0, b - a), PackedColorArray([ca, ca, cb, cb]), PackedVector2Array())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1919
+	for i in 140:                           ## a few lighter ripples on the swell
+		var u := rng.randf_range(u0, u1)
+		var v := rng.randf_range(-WATER_REACH + 0.3, -QUAY - 0.3)
+		var l := rng.randf_range(0.3, 0.9)
+		var c := Color(0.55, 0.65, 0.68, rng.randf_range(0.06, 0.14))
+		_quad_add("ripple", null, _diamond(u, v, l, 0.025), _cols4(c), PackedVector2Array())
+	# quay: a stone wall face dropping to the water, then its flagged top
+	_pass = 1
+	var wall := Color(0.30, 0.28, 0.26)
+	_quad_add("quay-wall", null, PackedVector2Array([world(u0, -QUAY), world(u1, -QUAY), world(u1, -QUAY) + Vector2(0, 9), world(u0, -QUAY) + Vector2(0, 9)]),
+			_cols4(wall), PackedVector2Array())
+	_pass = 2
+	_paint(u0, -QUAY, u1 - u0, QUAY, "flags", COBBLE)
+	# piers: timber decks on piles, side faces down to the water, planks across
+	for pier: Array in harbour_piers():
+		var a: float = pier[0]
+		var b: float = pier[1]
+		var v0: float = pier[2]
+		var v1: float = pier[3]
+		_pass = 1
+		var side := Color(0.22, 0.17, 0.12)
+		_quad_add("pier-side", null, PackedVector2Array([world(b, v0), world(b, v1), world(b, v1) + Vector2(0, 7), world(b, v0) + Vector2(0, 7)]),
+				_cols4(side), PackedVector2Array())
+		_quad_add("pier-side", null, PackedVector2Array([world(a, v0), world(b, v0), world(b, v0) + Vector2(0, 7), world(a, v0) + Vector2(0, 7)]),
+				_cols4(side.darkened(0.2)), PackedVector2Array())
+		var t := v0 + 0.35
+		while t < v1 - 0.1:                ## piles under the deck edge
+			_quad_add("pier-side", null, PackedVector2Array([world(b, t), world(b, t + 0.05), world(b, t + 0.05) + Vector2(0, 13), world(b, t) + Vector2(0, 13)]),
+					_cols4(Color(0.15, 0.12, 0.09)), PackedVector2Array())
+			t += 0.5
+		_pass = 3
+		_quad_add("pier", null, _diamond(a, v0, b - a, v1 - v0), _cols4(Color(0.43, 0.34, 0.25)), PackedVector2Array())
+		_pass = 4
+		if pier[4] == "pier":
+			var p := v0 + 0.06
+			while p < v1:
+				_quad_add("plank", null, _diamond(a, p, b - a, 0.018), _cols4(Color(0.3, 0.23, 0.17, 0.7)), PackedVector2Array())
+				p += 0.12
+		else:
+			var p := a + 0.06
+			while p < b:
+				_quad_add("plank", null, _diamond(p, v0, 0.018, v1 - v0), _cols4(Color(0.3, 0.23, 0.17, 0.7)), PackedVector2Array())
+				p += 0.12
+		for f in [0.15, 0.5, 0.85]:          ## bollards
+			var bu: float = lerpf(a, b, f) if pier[4] == "wharf" else b - 0.06
+			var bv: float = v0 + 0.08 if pier[4] == "wharf" else lerpf(v0, v1, f)
+			_quad_add("bollard", null, _diamond(bu - 0.035, bv - 0.035, 0.07, 0.07), _cols4(Color(0.08, 0.08, 0.08)), PackedVector2Array())
+
+
 func _foot(k: int) -> float:
 	return FOOT_AVENUE if is_avenue(k) else FOOT_SIDE
 
@@ -1985,13 +2434,27 @@ func _plan_streets() -> void:
 		return
 	_closed_for = grid
 	_closed.clear()
+	_built_over.clear()
 	var count := maxi(grid.width, grid.height)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1923
 	var taken := {}
+	# The double block's building stands on the street between its two halves.
+	for block: Block in grid.blocks.values():
+		if block.shape != Block.Shape.DOUBLE or not grid.blocks.has(block.partner_id):
+			continue
+		var annex: Block = grid.blocks[block.partner_id]
+		var key := Vector3i(1, block.grid_x, block.grid_y) if annex.grid_x != block.grid_x else Vector3i(0, block.grid_y, block.grid_x)
+		_closed[key] = true
+		_built_over[key] = true
+	for block: Block in grid.blocks.values():
+		if block.shape != Block.Shape.STREET:
+			taken[Vector2i(block.grid_x, block.grid_y)] = true    ## squares only among ordinary blocks
+	# One cobbled square (a cluster of blocks with its inner streets paved over);
+	# the parks are the city's green now.
 	var clusters := 0
 	var tries := 0
-	while clusters < maxi(2, count / 2) and tries < 200:
+	while clusters < 1 and tries < 200:
 		tries += 1
 		var cw := 2 + int(rng.randf() < 0.4)
 		var ch := 2 if cw == 3 else 2 + int(rng.randf() < 0.3)
@@ -2005,6 +2468,8 @@ func _plan_streets() -> void:
 		if not free:
 			continue
 		var keys: Array[Vector3i] = []
+		if y0 < grid.motorway_line and y0 + ch > grid.motorway_line:
+			continue                                 ## never pave over the street under the motorway
 		for x in range(x0, x0 + cw):
 			for y in range(y0 + 1, y0 + ch):
 				keys.append(Vector3i(0, y, x))       ## street along u between rows y-1 and y
@@ -2068,6 +2533,8 @@ func _props() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1929
 	for key: Vector3i in _closed:
+		if _built_over.has(key):
+			continue
 		var a := _street_mid(key.y)
 		var b := _bs(key.z)
 		# Two rows of trees along the square, with benches, lamps and planters between.
@@ -2110,9 +2577,12 @@ func _props() -> Array:
 				[gx + 1, func(t: float) -> Vector2: return Vector2(3.0 + edge, t)],
 				[gy + 1, func(t: float) -> Vector2: return Vector2(t, 3.0 + edge)],
 				[gx, func(t: float) -> Vector2: return Vector2(-edge, t)]]
-		for side: Array in sides:
+		for si in sides.size():
+			var side: Array = sides[si]
 			var line: int = side[0]
 			var spot: Callable = side[1]
+			if si % 2 == 0 and line == grid.motorway_line:
+				continue                    ## no trees under the motorway deck
 			if is_avenue(line):
 				for t in [0.75, 2.25]:
 					if rng.randf() < 0.75 and _tex.has(AVENUE_TREE):
@@ -2134,7 +2604,10 @@ func _props() -> Array:
 			for corner: Vector2 in [Vector2(-WALK * 0.5, -WALK * 0.5), Vector2(3.0 + WALK * 0.5, 3.0 + WALK * 0.5)]:
 				var lamp_at := o + corner
 				_prop_list.append({"art": LAMP, "at": lamp_at, "gap": _gap_of(lamp_at), "flip": false, "width": 0.11, "foot": 0.97})
-		if _green_yard(block):
+		if block.shape == Block.Shape.PARK:
+			_park_props(block, rng)
+			continue
+		if _green_yard(block) and block.shape == Block.Shape.STREET:
 			# a little shady garden: two to four trees round a bench or a hedge
 			var spots := [Vector2(1.25, 1.3), Vector2(1.75, 1.35), Vector2(1.3, 1.75), Vector2(1.72, 1.72)]
 			spots.shuffle()
@@ -2152,7 +2625,95 @@ func _props() -> Array:
 	return _prop_list
 
 
+var _rail_tex: Array = []          ## [piece texture, image px of its start, post texture, post px]
+const RAIL_K := 4.0
+
+
+func _build_park_sprites() -> void:
+	var piece := CityPlaceholders.railing()
+	var post := CityPlaceholders.railing(true)
+	_rail_tex = [_sprite_from(piece[0]), piece[1], _sprite_from(post[0]), post[1]]
+
+
+## A park's trees, benches, lamps and its centrepiece, and the wrought-iron
+## railing round it with a gate in the middle of each side.
+func _park_props(block: Block, rng: RandomNumberGenerator) -> void:
+	var o := _origin(block)
+	var band := block.grid_x + block.grid_y
+	var add := func(prop: Dictionary) -> void:
+		prop["block"] = block
+		prop["band"] = band
+		prop["park"] = true
+		prop["depth"] = prop["at"].x + prop["at"].y
+		_prop_list.append(prop)
+	var feature: String = PARKS[(block.grid_x * 7 + block.grid_y * 3) % PARKS.size()]
+	if _tex.has(feature):
+		add.call({"art": feature, "at": o + Vector2(1.5, 1.5), "flip": rng.randf() < 0.5, "width": 1.0, "foot": 0.5})
+	for q in [Vector2(0.62, 0.62), Vector2(2.38, 0.62), Vector2(0.62, 2.38), Vector2(2.38, 2.38)]:
+		var spots := [Vector2(-0.3, -0.25), Vector2(0.28, -0.3), Vector2(-0.25, 0.3), Vector2(0.3, 0.28), Vector2(0, 0)]
+		spots.shuffle()
+		for i in rng.randi_range(2, 3):
+			var tree: String = PARK_TREES[rng.randi() % PARK_TREES.size()]
+			if not _tex.has(tree):
+				continue
+			var at: Vector2 = o + q + spots[i] + Vector2(rng.randf_range(-0.06, 0.06), rng.randf_range(-0.06, 0.06))
+			add.call({"art": tree, "at": at, "flip": rng.randf() < 0.5, "width": 0.5 * rng.randf_range(0.85, 1.15),
+					"foot": 0.9, "shade": true, "lush": true})
+	for spot in [Vector2(1.5, 0.62), Vector2(2.38, 1.5), Vector2(1.5, 2.38), Vector2(0.62, 1.5)]:
+		if _tex.has("sheet-07/bench") and rng.randf() < 0.8:
+			var side := Vector2(0.27, 0) if spot.x == 1.5 else Vector2(0, 0.27)
+			add.call({"art": "sheet-07/bench", "at": o + spot + side, "flip": spot.x != 1.5, "width": 0.2, "foot": 0.8})
+	if _tex.has(LAMP):
+		for spot in [Vector2(1.18, 0.35), Vector2(1.82, 2.65), Vector2(2.65, 1.18), Vector2(0.35, 1.82)]:
+			add.call({"art": LAMP, "at": o + spot, "flip": false, "width": 0.11, "foot": 0.97})
+	# railings: 14 pieces a side, two left out for the gate in the middle
+	if _rail_tex.is_empty():
+		return
+	var tex: Texture2D = _rail_tex[0]
+	var start: Vector2 = _rail_tex[1]
+	var post: Texture2D = _rail_tex[2]
+	var post_at: Vector2 = _rail_tex[3]
+	var e := 0.07
+	var l := CityPlaceholders.RAIL_LEN
+	var size := tex.get_size() / RAIL_K
+	for side in 4:
+		for i in 14:
+			var t := 0.1 + i * l
+			if absf(t + l * 0.5 - 1.5) < 0.15:
+				continue
+			var a: Vector2
+			var along_v := side % 2 == 1
+			match side:
+				0: a = o + Vector2(t, e)                ## far edge, along u
+				1: a = o + Vector2(e, t)                ## far edge, along v
+				2: a = o + Vector2(t, 3.0 - e)          ## near edge, along u
+				_: a = o + Vector2(3.0 - e, t)          ## near edge, along v
+			var p := world(a.x, a.y)
+			var r: Rect2
+			if along_v:
+				r = Rect2(p - Vector2(size.x - start.x / RAIL_K, start.y / RAIL_K), size)
+			else:
+				r = Rect2(p - start / RAIL_K, size)
+			var mid := a + (Vector2(0, l * 0.5) if along_v else Vector2(l * 0.5, 0))
+			_prop_list.append({"tex": tex, "rect": r, "flip": along_v, "at": mid, "block": block, "band": band,
+					"park": true, "depth": mid.x + mid.y})
+		# posts at the corners and either side of the gate
+		for t in [0.1, 1.3, 1.7, 2.9]:
+			var a: Vector2
+			match side:
+				0: a = o + Vector2(t, e)
+				1: a = o + Vector2(e, t)
+				2: a = o + Vector2(t, 3.0 - e)
+				_: a = o + Vector2(3.0 - e, t)
+			var ps := post.get_size() / RAIL_K
+			_prop_list.append({"tex": post, "rect": Rect2(world(a.x, a.y) - post_at / RAIL_K, ps), "flip": false, "at": a,
+					"block": block, "band": band, "park": true, "depth": a.x + a.y + 0.001})
+
+
 func _draw_prop(prop: Dictionary) -> void:
+	if prop.has("rect"):
+		_blit(prop["tex"], prop["rect"], prop["flip"], _amb(Color.WHITE))   ## park railings
+		return
 	var tex: Texture2D = _tex[prop["art"]]
 	var w: float = UNIT_W * prop["width"]
 	var h := tex.get_height() * w / tex.get_width()
@@ -2169,7 +2730,7 @@ func _draw_prop(prop: Dictionary) -> void:
 		var sh := Vector2(w * 0.42, w * 0.2)
 		var c := p + Vector2(w * 0.12, w * 0.02)
 		_c.draw_texture_rect(_glow, Rect2(c - sh, sh * 2.0), false, Color(0.05, 0.07, 0.03, 0.45 * mood.get("shadow", 1.0)))
-	var tint := TREE_TINT if prop.get("shade", false) else Color.WHITE
+	var tint := (Color(0.95, 1.0, 0.9) if prop.get("lush", false) else TREE_TINT) if prop.get("shade", false) else Color.WHITE
 	_blit(tex, Rect2(Vector2(p.x - w * 0.5, p.y - h * foot), Vector2(w, h)), prop["flip"], _amb(tint))
 
 
@@ -2750,18 +3311,28 @@ func _draw_car(car: Dictionary) -> void:
 	_blit(tex, r, false, _amb(Color.WHITE))
 
 
-func _draw_building(block: Block, i: int) -> void:
+func _draw_building(block: Block, i: int, clip := Vector2(-INF, INF), drawer: Block = null) -> void:
 	var b: Business = block.businesses[i]
 	var lot := _lot_units(block, i)
 	if b.status == Business.Status.DESTROYED:
-		_draw_rubble(lot)
+		if block.is_big():
+			## a big building comes down as a block of rubble (each half by its own block)
+			var o := _origin(drawer if drawer != null else block)
+			for y in 3:
+				for x in 3:
+					_draw_rubble(o + Vector2(x, y))
+		else:
+			_draw_rubble(lot)
 		return
 	var art := _art_for(b)
 	if not _tex.has(art):
 		_c.draw_colored_polygon(_diamond(lot.x + 0.1, lot.y + 0.1, 0.8, 0.8), _amb(Color(0.5, 0.4, 0.35)))
 		return
-	var r := _sprite_rect(art, lot)
-	var flip := _flipped(block, i)
+	var r := _lot_rect(block, i, art)
+	var flip := _flipped(block, i) and not block.is_big()
+	if clip != Vector2(-INF, INF):
+		_draw_big_part(block, i, art, r, clip)
+		return
 
 	var outline := Color(0, 0, 0, 0)
 	var tint := Color.WHITE
@@ -2787,11 +3358,56 @@ func _draw_building(block: Block, i: int) -> void:
 		for off in [Vector2(-o, 0), Vector2(o, 0), Vector2(0, -o), Vector2(0, o), Vector2(-o, -o), Vector2(o, o), Vector2(-o, o), Vector2(o, -o)]:
 			_blit(_sil[art], Rect2(r.position + off, r.size), flip, _unlit(outline))
 	_blit(_tex[art], r, flip, tint * _amb(Color.WHITE))
-	if _sil.has(art):
+	if _sil.has(art) and not block.is_big():
 		var cell: Vector2i = RING[i]
 		_alley_wall(_sil[art], r, flip, cell.y < 2, cell.x < 2)
 	if mood["lights"] > 0.01 and _lights.has(art) and _lit(block, i):
 		_blit(_lights[art], r, flip, Color(5, 1, 1, 1))   ## lit windows: _band_mat fades them with the mood
+
+
+## One vertical slice (screen x in clip) of the double block's building, with
+## the same hover / target outline and night windows as a whole building.
+func _draw_big_part(block: Block, i: int, art: String, r: Rect2, clip: Vector2) -> void:
+	var here := block.block_id
+	var outline := Color(0, 0, 0, 0)
+	var tint := Color.WHITE
+	var valid: bool = valid_slots.get(here, []).has(i)
+	if target_mode:
+		if not valid:
+			tint = Color(0.35, 0.35, 0.42)
+		if here == hot_block_id and i == hot_slot:
+			outline = Color(1, 1, 0.3) if valid else Color(1, 0.3, 0.3)
+		elif valid:
+			outline = Color(1, 1, 1, 0.55)
+	elif here == hot_block_id and i == hot_slot:
+		outline = Color.WHITE
+	elif here == focus_block_id:
+		outline = Color(1, 1, 0.3, 0.85)
+	if inspect_block == block and i == inspect_slot and not target_mode:
+		outline = Color(0.95, 0.75, 0.35)
+	if outline.a > 0.0 and _sil.has(art):
+		var o := 2.5 / zoom
+		for off in [Vector2(-o, 0), Vector2(o, 0), Vector2(0, -o), Vector2(0, o)]:
+			_blit_part(_sil[art], Rect2(r.position + off, r.size), clip, _unlit(outline))
+	_blit_part(_tex[art], r, clip, tint * _amb(Color.WHITE))
+	if mood["lights"] > 0.01 and _lights.has(art):
+		_blit_part(_lights[art], r, clip, Color(5, 1, 1, 1))
+
+
+## The part of an atlas sprite drawn at r that lies between screen x clip.x and clip.y.
+func _blit_part(tex: Texture2D, r: Rect2, clip: Vector2, modulate_color: Color) -> void:
+	var f0 := clampf((clip.x - r.position.x) / r.size.x, 0.0, 1.0)
+	var f1 := clampf((clip.y - r.position.x) / r.size.x, 0.0, 1.0)
+	if f1 <= f0:
+		return
+	var dst := Rect2(r.position.x + f0 * r.size.x, r.position.y, (f1 - f0) * r.size.x, r.size.y)
+	if tex is AtlasTexture:
+		var reg: Rect2 = (tex as AtlasTexture).region
+		var src := Rect2(reg.position.x + f0 * reg.size.x, reg.position.y, (f1 - f0) * reg.size.x, reg.size.y)
+		_c.draw_texture_rect_region((tex as AtlasTexture).atlas, dst, src, modulate_color)
+	else:
+		var sz := tex.get_size()
+		_c.draw_texture_rect_region(tex, dst, Rect2(f0 * sz.x, 0, (f1 - f0) * sz.x, sz.y), modulate_color)
 
 
 ## Shade the lower walls that face into the block (onto the yard or a narrow
@@ -2855,12 +3471,16 @@ func _draw_shadows() -> void:
 				continue
 			var tall: float = _tex[art].get_height() / float(_tex[art].get_width())
 			var lot := _lot_units(block, i)
-			var l := reach * tall
-			var w := 1.0 - inset * 2.0
+			var fp := _lot_size(block, i)
+			var l := reach * tall * (fp.x + fp.y) * 0.5
+			if block.is_big():
+				l *= 0.6                  ## most of a big sprite's height is its roofs and churchyard, not wall
+			var wu := fp.x - inset * 2.0
+			var wv := fp.y - inset * 2.0
 			# one quad, fading towards its far end (cheaper than two stacked ones)
 			var near := Color(0, 0, 0.04, alpha * 0.95)
 			var far := Color(0, 0, 0.04, alpha * 0.4)
-			_quad_add("shadow", null, _diamond(lot.x + inset, lot.y + inset, w + l * 1.1, w + 0.03),
+			_quad_add("shadow", null, _diamond(lot.x + inset, lot.y + inset, wu + l * 1.1, wv + 0.03),
 					PackedColorArray([near, far, far, near]), PackedVector2Array())
 	_batch_flush()
 
@@ -2917,6 +3537,12 @@ func _blit(tex: Texture2D, r: Rect2, flip: bool, modulate_color: Color) -> void:
 
 
 func _draw_rubble(lot: Vector2) -> void:
+	if not _rubble_art.is_empty():
+		var art := _rubble_art[int(lot.x * 7.0 + lot.y * 13.0) % _rubble_art.size()]
+		_blit(_tex[art], _sprite_rect(art, lot), int(lot.x + lot.y) % 2 == 1, _amb(Color.WHITE))
+		var glow_at := world(lot.x + 0.5, lot.y + 0.5)
+		_c.draw_circle(glow_at + Vector2(4, -10), 7.0, _unlit(Color(0.9, 0.35, 0.1, 0.35)))
+		return
 	_c.draw_colored_polygon(_diamond(lot.x + 0.08, lot.y + 0.08, 0.84, 0.84), _amb(Color(0.16, 0.13, 0.12)))
 	var c := world(lot.x + 0.5, lot.y + 0.5)
 	for k in 6:
@@ -2937,11 +3563,12 @@ func _draw_markers() -> void:
 		var marks: Array = marked_slots.get(block.block_id, [])
 		for i in range(mini(RING.size(), block.businesses.size())):
 			var b: Business = block.businesses[i]
-			var lot := _lot_units(block, i)
-			var anchor := world(lot.x + 0.5, lot.y + 0.5)
+			var lot := lot_centre_units(block, i)
+			var anchor := world(lot.x, lot.y)
 			var art := _art_for(b)
 			if b.status != Business.Status.DESTROYED and _tex.has(art):
-				anchor = _sprite_rect(art, lot).position + Vector2(UNIT_W * 0.5, 0)
+				var sr := _lot_rect(block, i, art)
+				anchor = sr.position + Vector2(sr.size.x * 0.5, 0)
 			var s := to_screen(anchor) + Vector2(0, -r_px - 2)
 			match b.status:
 				Business.Status.PAYING:

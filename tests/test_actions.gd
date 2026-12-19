@@ -217,7 +217,8 @@ func _run() -> void:
 	var office := -1
 	for i in home.businesses.size():
 		if home.businesses[i].is_front() and home.businesses[i].owner_gang_id == me.gang_id:
-			office = i
+			if office < 0 or not home.businesses[i].is_residence():
+				office = i                ## a trading front if there is one (a home can't be upgraded)
 	_expect(office >= 0, "the player has a front to fortify")
 	var garrison := home.businesses[office].garrison_strength
 	r = _act("fortify", home, office, "quiet")
