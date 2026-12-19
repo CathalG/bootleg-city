@@ -386,7 +386,7 @@ func _build_doors() -> void:
 			var b: Business = block.businesses[i]
 			if i >= view.RING.size():
 				continue
-			var c: Vector2i = view.RING[i]
+			var c: Vector2i = view.lot_cell(block, i)
 			# The near sides first: shopfronts face the camera, so the door
 			# (and the crowd outside it) is in view, not behind the building.
 			var sides := []

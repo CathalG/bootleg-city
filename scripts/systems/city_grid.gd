@@ -16,6 +16,14 @@ func _init(w: int, h: int) -> void:
 	height = h
 
 
+## Street line numbers (0..max(width, height)) that are tram avenues: the
+## city's edges and two cross avenues. The view widens them; nothing is ever
+## built over them.
+func avenue_lines() -> Array:
+	var count := maxi(width, height)
+	return [0, count, int(round(count * 0.3)), int(round(count * 0.7))]
+
+
 static func key(x: int, y: int) -> String:
 	return "%d,%d" % [x, y]
 
@@ -121,6 +129,8 @@ func _plan_shapes(rng: RandomNumberGenerator) -> void:
 		var x := rng.randi_range(2, width - 4)
 		var back := Vector2i(x, 0)
 		var front := Vector2i(x + 1, 0)
+		if avenue_lines().has(x + 1) or x + 1 == motorway_line:
+			continue                      ## the street it builds over must be a side street
 		if is_free.call(back) and is_free.call(front):
 			var a := get_block(front.x, front.y)
 			var n := get_block(back.x, back.y)

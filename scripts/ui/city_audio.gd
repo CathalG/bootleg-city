@@ -159,7 +159,7 @@ func _pick_shops(audible: bool) -> void:
 				var sound := _shop_sound(b)
 				if sound == "":
 					continue
-				var lot := view._lot_units(block, slot) + Vector2(0.5, 0.5)
+				var lot := view.lot_centre_units(block, slot)
 				var s := view.to_screen(IsoCityView.world(lot.x, lot.y))
 				if not seen.has_point(s):
 					continue
