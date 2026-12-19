@@ -1,0 +1,1060 @@
+extends RefCounted
+class_name CityCitizens
+## Real citizens on the streets. A share of the Population (every Person has a
+## home and most have a job) is given a day: off to work in the morning, home
+## in the evening, out to the bars, restaurants and nightclubs at night, a
+## shopping trip or a coffee in between. Each trip is walked on the pavements,
+## round block corners and over the crossings, where people bunch up at the
+## kerb and cross together on the lights (or in a gap in the traffic), so the
+## streets move the way the cars do. They keep to the footpaths except on a
+## crossing. Long trips go by tram (wait at the stop on the avenue, step on
+## when one comes by) or, for the better off and nights out, by taxi (hail one
+## at the kerb outside). Indoors, people are unseen: they vanish at the door.
+## Visitors at night spots and cafes often stand about outside the door.
+##
+## IsoCityView owns one of these: it calls step() each frame, add_obstacles()
+## so cars stop for people on a crossing, collects visible walkers for its
+## depth-sorted gap layers and calls draw_walker() for each.
+
+const SHARE := 0.2                   ## share of the city that has a visible day
+const NIGHT_SHARE := 0.5             ## a bigger share can be seen on a night out (the rest of their day stays unseen)
+const MAX_ACTIVE := 900              ## most people on the streets at once (the rest just arrive)
+const SPEED := 0.38                  ## lots per second
+const CROSS_HURRY := 1.25            ## people walk a little faster over a road
+const RIDE_OVER := 13.0              ## trips longer than this (lots) go by tram
+const RIDE_SPEED := 1.6              ## lots per second, tram ride (unseen)
+const TAXI_SPEED := 1.4
+const CATCH := 1.3                   ## a tram or taxi this near (lots) picks them up
+const GIVE_UP := 20.0                ## seconds at a stop before they're taken to be on one we didn't see
+const CELL_H := 27.4                 ## sprite cell height in world px at zoom 1 (an adult is ~24 px, as tall as a sedan's roof)
+const SHEETS := "res://assets/art/sprites/citizens/"
+## Where on the clock each part of IsoCityView.CYCLE_DAY begins, and how long it lasts.
+const PART_START := [6.0, 10.0, 17.0, 20.0]
+const PART_HOURS := [4.0, 7.0, 3.0, 10.0]
+const DAY_BEGINS := 4.0              ## a citizen's day runs 4am to 4am, so a night out is one day
+const NIGHT_SPOTS := ["BAR", "NIGHTCLUB", "RESTAURANT", "POOL_HALL"]
+const DAY_SPOTS := ["CAFE", "DELI", "RESTAURANT"]
+const SHOPS := ["CONVENIENCE_STORE", "DELI", "BARBERSHOP", "SALON"]
+## Share of visitors who stand about outside rather than go straight in.
+const OUTSIDE := {"BAR": 0.55, "NIGHTCLUB": 0.65, "POOL_HALL": 0.45, "RESTAURANT": 0.25, "CAFE": 0.35, "DELI": 0.15,
+		"CONVENIENCE_STORE": 0.1, "BARBERSHOP": 0.3, "SALON": 0.1}
+const EVENING_SHIFT := ["BAR", "NIGHTCLUB", "RESTAURANT", "POOL_HALL"]
+const EARLY_SHIFT := ["CAFE", "DELI", "CONVENIENCE_STORE"]
+
+var view                             ## IsoCityView
+var pop: Population
+var grid: CityGrid
+var walkers: Array[Dictionary] = []  ## people out on the streets right now
+var hour := 13.0                     ## the city clock, 0-24
+var day := 0
+var _clock := 13.0                   ## hour on a 4am-to-4am day (4..28)
+var _free_clock := 12.0              ## the clock with the day cycle off: loops through the working day
+var _frame := 0
+var test_clock := -1.0               ## tests: run the clock from this hour at 20 s an hour, ignoring the cycle
+var step_ms := 0.0                   ## time the last step() took
+var _time := 0.0
+
+var _looks := []                     ## [{walk_dl, walk_ul, idle}] per sprite sheet
+var _looks_by_kind := {}             ## "businessman" etc -> {skin tone -> [look index]}
+var _people: Array[Dictionary] = []  ## the citizens with a day: {pid, home, look, at, busy}
+var _trips: Array = []               ## today's trips, by start time: [clock, citizen index, to place, linger hours]
+var _next_trip := 0
+var _active := 0
+
+## Places: a door ({"door": key}) or away off the map by tram ({"away": stop node}).
+var _doors := {}                     ## business_id -> {pos, a, b, side corners, block, type, name}
+var _venues := {}                    ## EconType name -> [business_id]
+var _stops: Array[int] = []          ## corner nodes on an avenue: tram stops
+
+## The pavement graph: four corners round every junction, joined along each
+## block side and across each street.
+var _n := 0                          ## junctions per side minus one
+var _node_pos := PackedVector2Array()
+var _node_ok := PackedByteArray()
+var _edges := []                     ## node -> [[other, length, crossing or null]]
+var _dist_cache := {}                ## target node -> [PackedFloat32Array dist, PackedInt32Array next]
+var _warm := 0                       ## routes worked out ahead of time, up to this corner
+var _crossing_go := {}               ## crossing key -> time the last person set off
+
+
+func setup(v, p: Population) -> void:
+	view = v
+	pop = p
+	grid = v.grid
+	walkers.clear()
+	_people.clear()
+	_trips.clear()
+	_dist_cache.clear()
+	_warm = 0
+	_active = 0
+	_load_looks()
+	_build_graph()
+	_build_doors()
+	_pick_people()
+	_plan_day()
+
+
+# ---------------------------------------------------------------- sprites
+
+func _load_looks() -> void:
+	if not _looks.is_empty():
+		return
+	var files: Array[String] = []
+	var dir := DirAccess.open(SHEETS)
+	if dir != null:
+		for f in dir.get_files():
+			if f.ends_with(".png"):
+				files.append(f)
+	files.sort()
+	for f in files:
+		var look := load_sheet(SHEETS + f)
+		if look.is_empty():
+			continue
+		# "<kind>-<n>-<skin>.png"
+		var parts := f.get_basename().rsplit("-", true, 2)
+		var kind: String = parts[0] if parts.size() == 3 else f.get_basename()
+		var skin: String = parts[2] if parts.size() == 3 else "any"
+		if not _looks_by_kind.has(kind):
+			_looks_by_kind[kind] = {}
+		if not _looks_by_kind[kind].has(skin):
+			_looks_by_kind[kind][skin] = []
+		_looks_by_kind[kind][skin].append(_looks.size())
+		_looks.append(look)
+
+
+## One walk sheet (6 x 3 cells, see assets/art/tools/slice_walk_sheet.py) cut
+## into atlas sprites: {walk_dl: 6, walk_ul: 6, idle: 4 (down-left, up-left, down, left)}.
+func load_sheet(path: String) -> Dictionary:
+	if not ResourceLoader.exists(path):
+		return {}
+	var tex := load(path) as Texture2D
+	if tex == null:
+		return {}
+	var img := tex.get_image()
+	if img.is_compressed():
+		img.decompress()
+	var cw := img.get_width() / 6
+	var ch := img.get_height() / 3
+	var look := {"walk_dl": [], "walk_ul": [], "idle": []}
+	for col in 6:
+		look["walk_dl"].append(view._sprite_from(img.get_region(Rect2i(col * cw, 0, cw, ch))))
+		look["walk_ul"].append(view._sprite_from(img.get_region(Rect2i(col * cw, ch, cw, ch))))
+	for col in 4:
+		look["idle"].append(view._sprite_from(img.get_region(Rect2i(col * cw, ch * 2, cw, ch))))
+	return look
+
+
+## Which sheet a person wears: by age, sex and work, skin tone from their roots.
+func _look_for(p: Person) -> int:
+	if _looks.is_empty():
+		return -1
+	var kind := "businessman"
+	if p.age < 16:
+		kind = "newsboy"
+	elif p.gender == "F":
+		kind = "older-woman" if p.age >= 55 else ("woman-evening" if p.age < 30 and p.id % 3 == 0 else "woman-day")
+	elif _manual(p):
+		kind = "workman"
+	if not _looks_by_kind.has(kind):
+		kind = _looks_by_kind.keys()[0]
+	var tones: Dictionary = _looks_by_kind[kind]
+	var skin := _skin_of(p)
+	var pool: Array = tones.get(skin, tones.get("any", tones.values()[0]))
+	return pool[p.id % pool.size()]
+
+
+func _manual(p: Person) -> bool:
+	var job := p.occupation.to_lower()
+	for w in ["labour", "docker", "porter", "driver", "mechanic", "hand", "worker", "cook", "butcher", "baker",
+			"carter", "builder", "carpenter", "mason", "plumber", "steel", "yard", "out of work", "delivery", "janitor"]:
+		if w in job:
+			return true
+	return p.id % 4 == 0 and not p.is_business_owner
+
+
+func _skin_of(p: Person) -> String:
+	match p.ethnicity:
+		"black":
+			return ["brown", "dark"][p.id % 2]
+		"chinese":
+			return "olive"
+		"italian", "russian", "jewish":
+			return ["light", "olive"][p.id % 2]
+	if "black" in p.ethnicity:
+		return ["brown", "dark"][p.id % 2]
+	return "light"
+
+
+# ---------------------------------------------------------------- clock
+
+## The city clock follows the day cycle: each part of the day (morning,
+## midday, dusk, night) runs its stretch of hours while its mood fades in and holds.
+func _step_clock(delta: float) -> void:
+	var h: float
+	if test_clock >= 0.0:
+		test_clock += delta / 20.0
+		h = test_clock
+	elif view.cycle_on:
+		var part: int = view._cycle_part
+		var prog: float = 0.5 * view._mood_t if view._mood_t < 1.0 else 0.5 + 0.5 * minf(1.0, view._cycle_hold / view.CYCLE_HOLD)
+		h = PART_START[part] + PART_HOURS[part] * prog
+		_free_clock = 12.0
+	else:
+		# Cycle off (a clear day): the clock loops through the working day.
+		_free_clock += delta / 17.0
+		if _free_clock >= 17.0:
+			_free_clock = 9.0
+		h = _free_clock
+	var c := h if h >= DAY_BEGINS else h + 24.0
+	if c < _clock - 3.0:
+		day += 1
+		_clock = c
+		_plan_day()
+	_clock = c
+	hour = fposmod(h, 24.0)
+
+
+## "7:45 am"
+func clock_text() -> String:
+	var hh := int(hour)
+	var mm := int((hour - hh) * 60.0) / 15 * 15
+	return "%d:%02d %s" % [12 if hh % 12 == 0 else hh % 12, mm, "am" if hh < 12 else "pm"]
+
+
+# ---------------------------------------------------------------- the pavement graph
+
+func _node(jx: int, jy: int, sx: int, sy: int) -> int:
+	return ((jy * (_n + 1) + jx) * 4) + (1 if sx > 0 else 0) + (2 if sy > 0 else 0)
+
+
+func _corner_block(jx: int, jy: int, sx: int, sy: int) -> Vector2i:
+	return Vector2i(jx if sx > 0 else jx - 1, jy if sy > 0 else jy - 1)
+
+
+func _has_block(c: Vector2i) -> bool:
+	return c.x >= 0 and c.y >= 0 and c.x < grid.width and c.y < grid.height
+
+
+## Middle of the footpath on corner (sx, sy) of junction (jx, jy).
+func _corner_at(jx: int, jy: int, sx: int, sy: int) -> Vector2:
+	var fu: float = view._foot(jx)
+	var fv: float = view._foot(jy)
+	var u: float = view._bs(jx) - fu * 0.5 if sx > 0 else view._ls[jx] + fu * 0.5
+	var v: float = view._bs(jy) - fv * 0.5 if sy > 0 else view._ls[jy] + fv * 0.5
+	return Vector2(u, v)
+
+
+func _build_graph() -> void:
+	_n = maxi(grid.width, grid.height)
+	var total := (_n + 1) * (_n + 1) * 4
+	_node_pos.resize(total)
+	_node_ok.resize(total)
+	_edges.resize(total)
+	_stops.clear()
+	for jy in range(_n + 1):
+		for jx in range(_n + 1):
+			for sy in [-1, 1]:
+				for sx in [-1, 1]:
+					var k := _node(jx, jy, sx, sy)
+					_node_pos[k] = _corner_at(jx, jy, sx, sy)
+					_node_ok[k] = 1 if _has_block(_corner_block(jx, jy, sx, sy)) else 0
+					_edges[k] = []
+					if _node_ok[k] == 1 and (view.is_avenue(jx) or view.is_avenue(jy)):
+						_stops.append(k)
+	for jy in range(_n + 1):
+		for jx in range(_n + 1):
+			for sy in [-1, 1]:
+				for sx in [-1, 1]:
+					var a := _node(jx, jy, sx, sy)
+					if _node_ok[a] == 0:
+						continue
+					# along the block side to the next junction
+					if sx > 0 and jx < _n:
+						_link(a, _node(jx + 1, jy, -1, sy), null)
+					if sy > 0 and jy < _n:
+						_link(a, _node(jx, jy + 1, sx, -1), null)
+					# over the street (to the corner on the other side)
+					var bx := _corner_block(jx, jy, sx, sy).x
+					var by := _corner_block(jx, jy, sx, sy).y
+					if sx < 0:
+						var open: bool = view.street_open(1, jx, by)
+						_link(a, _node(jx, jy, 1, sy), [Vector2i(jx, jy), 1, open] if open else null)
+					if sy < 0:
+						var open: bool = view.street_open(0, jy, bx)
+						_link(a, _node(jx, jy, sx, 1), [Vector2i(jx, jy), 0, open] if open else null)
+
+
+func _link(a: int, b: int, crossing) -> void:
+	if _node_ok[a] == 0 or _node_ok[b] == 0:
+		return
+	var l := _node_pos[a].distance_to(_node_pos[b])
+	_edges[a].append([b, l, crossing])
+	_edges[b].append([a, l, crossing])
+
+
+## Shortest walk to target from every corner (cached per target): crossings
+## cost a little extra, so people keep to one side of the street when they can.
+func _towards(target: int) -> Array:
+	if _dist_cache.has(target):
+		return _dist_cache[target]
+	var count := _node_pos.size()
+	var dist := PackedFloat32Array()
+	dist.resize(count)
+	dist.fill(INF)
+	var nxt := PackedInt32Array()
+	nxt.resize(count)
+	nxt.fill(-1)
+	dist[target] = 0.0
+	var heap: Array = [[0.0, target]]
+	while not heap.is_empty():
+		var top: Array = _heap_pop(heap)
+		var d: float = top[0]
+		var k: int = top[1]
+		if d > dist[k]:
+			continue
+		for e in _edges[k]:
+			var o: int = e[0]
+			var nd: float = d + e[1] + (0.5 if e[2] != null else 0.0)
+			if nd < dist[o]:
+				dist[o] = nd
+				nxt[o] = k
+				_heap_push(heap, [nd, o])
+	var r := [dist, nxt]
+	_dist_cache[target] = r
+	return r
+
+
+static func _heap_push(h: Array, item: Array) -> void:
+	h.append(item)
+	var i := h.size() - 1
+	while i > 0:
+		var p := (i - 1) / 2
+		if h[p][0] <= h[i][0]:
+			break
+		var t = h[p]
+		h[p] = h[i]
+		h[i] = t
+		i = p
+
+
+static func _heap_pop(h: Array) -> Array:
+	var top: Array = h[0]
+	var last: Array = h.pop_back()
+	if not h.is_empty():
+		h[0] = last
+		var i := 0
+		var n := h.size()
+		while true:
+			var l := i * 2 + 1
+			var r := l + 1
+			var m := i
+			if l < n and h[l][0] < h[m][0]:
+				m = l
+			if r < n and h[r][0] < h[m][0]:
+				m = r
+			if m == i:
+				break
+			var t = h[m]
+			h[m] = h[i]
+			h[i] = t
+			i = m
+	return top
+
+
+# ---------------------------------------------------------------- doors and venues
+
+## Every business's front door: on the footpath of a street its lot faces,
+## between the two corners of that side of the block.
+func _build_doors() -> void:
+	_doors.clear()
+	_venues.clear()
+	for block: Block in grid.blocks.values():
+		var gx := block.grid_x
+		var gy := block.grid_y
+		var o: Vector2 = view._origin(block)
+		for i in block.businesses.size():
+			var b: Business = block.businesses[i]
+			if i >= view.RING.size():
+				continue
+			var c: Vector2i = view.RING[i]
+			# The near sides first: shopfronts face the camera, so the door
+			# (and the crowd outside it) is in view, not behind the building.
+			var sides := []
+			if c.y == 2:
+				sides.append(["pv", view.street_open(0, gy + 1, gx)])
+			if c.x == 2:
+				sides.append(["pu", view.street_open(1, gx + 1, gy)])
+			if c.y == 0:
+				sides.append(["mv", view.street_open(0, gy, gx)])
+			if c.x == 0:
+				sides.append(["mu", view.street_open(1, gx, gy)])
+			var side: String = sides[0][0]
+			for s in sides:
+				if s[1]:
+					side = s[0]
+					break
+			var pos: Vector2
+			var a: int
+			var bb: int
+			match side:
+				"mv":
+					pos = Vector2(o.x + c.x + 0.5, o.y - view._foot(gy) * 0.5)
+					a = _node(gx, gy, 1, 1)
+					bb = _node(gx + 1, gy, -1, 1)
+				"pv":
+					pos = Vector2(o.x + c.x + 0.5, o.y + 3.0 + view._foot(gy + 1) * 0.5)
+					a = _node(gx, gy + 1, 1, -1)
+					bb = _node(gx + 1, gy + 1, -1, -1)
+				"mu":
+					pos = Vector2(o.x - view._foot(gx) * 0.5, o.y + c.y + 0.5)
+					a = _node(gx, gy, 1, 1)
+					bb = _node(gx, gy + 1, 1, -1)
+				_:
+					pos = Vector2(o.x + 3.0 + view._foot(gx + 1) * 0.5, o.y + c.y + 0.5)
+					a = _node(gx + 1, gy, -1, 1)
+					bb = _node(gx + 1, gy + 1, -1, -1)
+			var kind: String = Business.EconType.keys()[b.econ_type]
+			_doors[b.business_id] = {"pos": pos, "a": a, "b": bb, "block": block, "type": kind,
+					"name": b.display_name, "along": Vector2(1, 0) if side in ["mv", "pv"] else Vector2(0, 1),
+					"out": {"mv": Vector2(0, -1), "pv": Vector2(0, 1), "mu": Vector2(-1, 0), "pu": Vector2(1, 0)}[side],
+					"biz": b}
+			if not _venues.has(kind):
+				_venues[kind] = []
+			_venues[kind].append(b.business_id)
+
+
+# ---------------------------------------------------------------- who goes where
+
+func _pick_people() -> void:
+	if pop == null:
+		return
+	for p: Person in pop.people:
+		if p.deceased or p.home_business_id == "" or not _doors.has(p.home_business_id) or p.age < 7:
+			continue
+		var r := _hash01(p.id, 7)
+		if r >= NIGHT_SHARE or (r >= SHARE and (not p.is_adult() or p.age >= 62)):
+			continue
+		_people.append({"pid": p.id, "home": p.home_business_id, "look": _look_for(p), "at": {"door": p.home_business_id},
+				"busy": false, "doing": "", "day": r < SHARE})
+
+
+func _hash01(a: int, b: int) -> float:
+	var h := hash([a, b, pop.seed_value if pop != null else 0])
+	return float(h & 0xffffff) / float(0x1000000)
+
+
+## Today's trips for everyone, by when they set off. Each person is placed
+## where their day has them at the current hour.
+func _plan_day() -> void:
+	_trips.clear()
+	var rng := RandomNumberGenerator.new()
+	for i in _people.size():
+		var c: Dictionary = _people[i]
+		var p: Person = pop.people[c["pid"]]
+		rng.seed = hash([c["pid"], day, 31])
+		var home := {"door": c["home"]}
+		var plan := []                       ## [clock, to, linger hours, doing]
+		var job: String = p.job_business_id
+		var work = null
+		if not c["day"]:
+			pass                             ## only their nights out are seen
+		elif job != "" and _doors.has(job):
+			work = {"door": job}
+		elif p.is_working() or p.occupation == "School":
+			work = {"away": _nearest_stop(_doors[c["home"]]["pos"])}
+		if work != null:
+			var kind: String = _doors[job]["type"] if job != "" and _doors.has(job) else ""
+			var go := rng.randf_range(6.6, 8.6)
+			var back := rng.randf_range(17.0, 18.8)
+			if p.occupation == "School":
+				go = rng.randf_range(7.6, 8.4)
+				back = rng.randf_range(15.0, 15.8)
+			elif kind in EVENING_SHIFT:
+				go = rng.randf_range(16.0, 18.0)
+				back = rng.randf_range(24.6, 26.5)
+			elif kind in EARLY_SHIFT:
+				go = rng.randf_range(5.0, 6.6)
+				back = rng.randf_range(15.0, 17.0)
+			plan.append([go, work, 0.0, "going to work" if p.occupation != "School" else "off to school"])
+			# a lunchtime bite near work for some
+			if work.has("door") and back - go > 7.0 and rng.randf() < 0.12:
+				var lunch := _venue_near(_doors[job]["pos"], DAY_SPOTS, rng, 6.0)
+				if lunch != "":
+					var t := rng.randf_range(12.0, 13.2)
+					plan.append([t, {"door": lunch}, rng.randf_range(0.4, 0.8), "out for lunch"])
+					plan.append([t + 0.9, work, 0.0, "back to work"])
+			plan.append([back, home, 0.0, "heading home"])
+		elif p.is_adult() and c["day"]:
+			# home in the day: shopping, a coffee, the pool hall
+			if rng.randf() < 0.55:
+				var kinds: Array = SHOPS if p.occupation == "Homemaker" else DAY_SPOTS + ["POOL_HALL", "BAR"]
+				var spot := _venue_near(_doors[c["home"]]["pos"], kinds, rng, 9.0)
+				if spot != "":
+					var t := rng.randf_range(9.5, 15.5)
+					var stay := rng.randf_range(0.3, 1.5)
+					plan.append([t, {"door": spot}, stay, "out on errands" if p.occupation == "Homemaker" else "out for the afternoon"])
+					plan.append([t + stay + 0.05, home, 0.0, "heading home"])
+		# a night out
+		var free_evening: bool = work == null or plan[plan.size() - 1][0] < 20.0
+		var p_job: String = p.job_business_id
+		if not c["day"] and _doors.has(p_job) and _doors[p_job]["type"] in EVENING_SHIFT:
+			free_evening = false             ## working the bar themselves
+		if p.is_adult() and p.age < 62 and free_evening:
+			var keen := 0.32 if p.gender == "M" else 0.2
+			if p.age > 45:
+				keen *= 0.5
+			if rng.randf() < keen:
+				var spot := _venue_near(_doors[c["home"]]["pos"], NIGHT_SPOTS, rng, 16.0)
+				if spot != "":
+					var kind: String = _doors[spot]["type"]
+					var t := rng.randf_range(18.6, 20.5) if kind == "RESTAURANT" else rng.randf_range(19.8, 23.5)
+					var stay := rng.randf_range(1.0, 2.5) if kind == "RESTAURANT" else rng.randf_range(1.2, 3.5)
+					plan.append([t, {"door": spot}, stay, "out for the night"])
+					plan.append([t + stay, home, 0.0, "heading home"])
+		plan.sort_custom(func(x, y): return x[0] < y[0])
+		# where are they now?
+		c["at"] = home
+		c["doing"] = ""
+		c["until"] = 0.0
+		for step in plan:
+			if step[0] <= _clock:
+				c["at"] = step[1]
+				c["doing"] = step[3]
+			else:
+				_trips.append([step[0], i, step[1], step[2], step[3]])
+	_trips.sort_custom(func(x, y): return x[0] < y[0])
+	_next_trip = 0
+
+
+## A venue of one of these kinds near a point, nearer ones likelier
+## (nightclubs draw from further off).
+func _venue_near(at: Vector2, kinds: Array, rng: RandomNumberGenerator, reach: float) -> String:
+	var options: Array[String] = []
+	var weights: Array[float] = []
+	var total := 0.0
+	for k in kinds:
+		for id: String in _venues.get(k, []):
+			var d: float = at.distance_to(_doors[id]["pos"])
+			var r := reach * (2.0 if k == "NIGHTCLUB" else 1.0)
+			if d > r:
+				continue
+			var b: Business = _doors[id]["biz"]
+			if b.status == Business.Status.DESTROYED:
+				continue
+			var w := ((1.0 - d / r) + 0.15) * _draw(id)
+			if k == "NIGHTCLUB":
+				w *= 2.0
+			options.append(id)
+			weights.append(w)
+			total += w
+	if options.is_empty():
+		return ""
+	var pick := rng.randf() * total
+	for i in options.size():
+		pick -= weights[i]
+		if pick <= 0.0:
+			return options[i]
+	return options[-1]
+
+
+## How much a place pulls a crowd: a few are the places to be, most are quiet.
+func _draw(id: String) -> float:
+	var h := _hash01(hash(id), 3)
+	return 0.15 + h * h * h * 4.0
+
+
+func _nearest_stop(at: Vector2) -> int:
+	var best := -1
+	var bd := INF
+	for k in _stops:
+		var d := at.distance_squared_to(_node_pos[k])
+		if d < bd:
+			bd = d
+			best = k
+	return best
+
+
+# ---------------------------------------------------------------- trips
+
+## Send citizen i from where they are to place `to`. When the streets are
+## full, they just get there.
+func _start_trip(i: int, to: Dictionary, linger: float, doing: String) -> void:
+	var c: Dictionary = _people[i]
+	if c["busy"]:
+		# still out on the last trip (a long walk): drop it and start this one from there
+		for w in walkers:
+			if w["ci"] == i:
+				w["gone"] = true
+		_active -= 1
+		c["busy"] = false
+	var from: Dictionary = c["at"]
+	c["at"] = to
+	c["doing"] = doing
+	if _active >= MAX_ACTIVE or c["look"] < 0 or from == to:
+		return
+	var w := _walker_for(i, from, to, linger)
+	if w.is_empty():
+		return
+	w["doing"] = doing
+	walkers.append(w)
+	c["busy"] = true
+	_active += 1
+
+
+## A walker's route: [points], [crossing per leg], plus a tram ride in the
+## middle for a long trip (legs before "ride_at" are walked to the stop).
+func _walker_for(i: int, from: Dictionary, to: Dictionary, linger: float) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([i, _next_trip, day])
+	var start := _place_ends(from)
+	var finish := _place_ends(to)
+	if start.is_empty() or finish.is_empty():
+		return {}
+	var w := {"ci": i, "pid": _people[i]["pid"], "look": _people[i]["look"], "seg": 0, "s": 0.0,
+			"jit": Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), "phase": rng.randf() * 6.0,
+			"speed": SPEED * rng.randf_range(0.85, 1.15), "state": "walk", "t": 0.0, "linger": linger,
+			"head": Vector2(0, 1), "pos": start["pos"], "ped": true, "to": to, "gone": false}
+	var straight: float = start["pos"].distance_to(finish["pos"])
+	if from.has("away"):
+		# stepping off the tram at their stop
+		_route_into(w, finish, start["pos"], [start["node"]])
+	elif to.has("away"):
+		_route_into(w, finish, start["pos"], start["nodes"])
+		w["then"] = "board"
+	elif straight > RIDE_OVER * 0.7 and from.has("door") and _wants_taxi(i, to, rng):
+		# hail a cab at the kerb outside
+		var d: Dictionary = _doors[from["door"]]
+		w["pts"] = PackedVector2Array([start["pos"]])
+		w["cross"] = [null]
+		w["kerb"] = start["pos"] + d["out"] * 0.07
+		w["then"] = "hail"
+		w["after"] = [-1, finish, to]
+		w["ride"] = straight / TAXI_SPEED
+		return w
+	elif straight > RIDE_OVER and not _stops.is_empty():
+		var stop_a := _nearest_stop(start["pos"])
+		var stop_b := _nearest_stop(finish["pos"])
+		if stop_a != stop_b and _node_pos[stop_a].distance_to(_node_pos[stop_b]) > RIDE_OVER * 0.5:
+			_route_into(w, {"pos": _node_pos[stop_a], "nodes": [stop_a]}, start["pos"], start["nodes"])
+			w["then"] = "board"
+			w["after"] = [stop_b, finish]
+			w["ride"] = _node_pos[stop_a].distance_to(_node_pos[stop_b]) / RIDE_SPEED
+			return w
+		_route_into(w, finish, start["pos"], start["nodes"])
+	else:
+		_route_into(w, finish, start["pos"], start["nodes"])
+	if not w.has("then"):
+		w["then"] = "enter"
+		if to.has("door"):
+			var kind: String = _doors[to["door"]]["type"]
+			if linger > 0.0 and rng.randf() < OUTSIDE.get(kind, 0.0):
+				w["then"] = "loiter"
+	return w
+
+
+## Taxis: business owners and clerks often, others on a night out sometimes.
+func _wants_taxi(i: int, to: Dictionary, rng: RandomNumberGenerator) -> bool:
+	var p: Person = pop.people[_people[i]["pid"]]
+	var odds := 0.1
+	if p.is_business_owner or p.occupation in ["Clerk", "Bookkeeper", "Salesman", "Manager", "Proprietor", "Proprietress"]:
+		odds = 0.45
+	if to.has("door") and _doors.has(to["door"]) and _doors[to["door"]]["type"] in NIGHT_SPOTS and hour >= 18.0:
+		odds += 0.25
+	return rng.randf() < odds
+
+
+## A place's door point and the corners it can be reached from.
+func _place_ends(place: Dictionary) -> Dictionary:
+	if place.has("door"):
+		var d = _doors.get(place["door"])
+		if d == null:
+			return {}
+		return {"pos": d["pos"], "nodes": [d["a"], d["b"]]}
+	var k: int = place["away"]
+	if k < 0:
+		return {}
+	return {"pos": _node_pos[k], "nodes": [k], "node": k}
+
+
+## Fill in the walker's points: from `from` (reachable via from_nodes) to the
+## best of finish's corners, then on to finish.
+func _route_into(w: Dictionary, finish: Dictionary, from: Vector2, from_nodes: Array) -> void:
+	var best := INF
+	var pick_a := -1
+	var pick_b := -1
+	var pick_tbl := []
+	for b: int in finish["nodes"]:
+		var tbl := _towards(b)
+		var dist: PackedFloat32Array = tbl[0]
+		for a: int in from_nodes:
+			var cost := from.distance_to(_node_pos[a]) + dist[a] + _node_pos[b].distance_to(finish["pos"])
+			if cost < best:
+				best = cost
+				pick_a = a
+				pick_b = b
+				pick_tbl = tbl
+	var pts := PackedVector2Array([from])
+	var cross := [null]
+	if pick_a >= 0:
+		# Walking straight along one block side to a door on the same side: no corner needed.
+		var direct: bool = finish["nodes"].size() == 2 and from_nodes.size() == 2 and finish["nodes"][0] == from_nodes[0] and finish["nodes"][1] == from_nodes[1]
+		if not direct:
+			var k := pick_a
+			pts.append(_node_pos[k])
+			var guard := 0
+			while k != pick_b and guard < 2000:
+				guard += 1
+				var nk: int = pick_tbl[1][k]
+				if nk < 0:
+					break
+				cross.append(_crossing(k, nk))
+				pts.append(_node_pos[nk])
+				k = nk
+			cross.append(null)
+	pts.append(finish["pos"])
+	w["pts"] = pts
+	w["cross"] = cross
+	w["seg"] = 0
+	w["s"] = 0.0
+
+
+func _crossing(a: int, b: int):
+	for e in _edges[a]:
+		if e[0] == b:
+			return e[2]
+	return null
+
+
+# ---------------------------------------------------------------- moving
+
+func step(delta: float) -> void:
+	if grid == null or view.grid != grid:
+		return
+	var started := Time.get_ticks_usec()
+	_time += delta
+	_frame += 1
+	_step_clock(delta)
+	# work out a few more walking routes each frame, so a rush hour never stalls on them
+	if _warm < _node_pos.size():
+		for k in 3:
+			if _warm < _node_pos.size():
+				if _node_ok[_warm] == 1:
+					_towards(_warm)
+				_warm += 1
+	while _next_trip < _trips.size() and _trips[_next_trip][0] <= _clock:
+		var t: Array = _trips[_next_trip]
+		_next_trip += 1
+		_start_trip(t[1], t[2], t[3], t[4])
+	var seen: Rect2 = view._seen_last
+	var keep: Array[Dictionary] = []
+	for w in walkers:
+		if w["gone"]:
+			continue
+		# Off screen, a walker only moves every third frame (in bigger steps).
+		w["acc"] = w.get("acc", 0.0) + delta
+		var at: Vector2 = w["pos"]
+		var visible := seen.has_point(view.world(at.x, at.y))
+		w["seen"] = visible
+		if not visible and (_frame + int(w["ci"])) % 3 != 0:
+			keep.append(w)
+			continue
+		var dt: float = w["acc"]
+		w["acc"] = 0.0
+		if _move(w, dt):
+			keep.append(w)
+		else:
+			_active -= 1
+			_people[w["ci"]]["busy"] = false
+	walkers = keep
+	step_ms = (Time.get_ticks_usec() - started) / 1000.0
+
+
+## Move one walker on; false once they are indoors (or off on a tram).
+func _move(w: Dictionary, dt: float) -> bool:
+	match w["state"]:
+		"walk":
+			return _walk(w, dt)
+		"wait":                              ## at the kerb
+			var leg: int = w["seg"]
+			var cr = w["cross"][leg]
+			if _may_cross(cr, w["pts"][leg], w["pts"][leg + 1]):
+				w["state"] = "walk"
+				w["cleared"] = true
+				_crossing_go[_cross_key(cr, w["pts"][leg])] = _time
+			return true
+		"loiter":                            ## outside the door, chatting
+			w["t"] -= dt
+			if w["t"] <= 0.0:
+				return false
+			return true
+		"board", "hail":                     ## at the tram stop, or hailing a cab at the kerb
+			w["t"] += dt
+			if w["t"] < GIVE_UP and ((_frame + int(w["ci"])) % 4 != 0 or not _ride_here(w)):
+				return true
+			if w.has("after"):
+				w["state"] = "ride"
+				w["t"] = w["ride"]
+				return true
+			return false                     ## off the map
+		"ride":
+			w["t"] -= dt
+			if w["t"] > 0.0:
+				return true
+			var after: Array = w["after"]
+			w.erase("after")
+			w.erase("face")
+			var stop: int = after[0]
+			if stop < 0:                     ## out of the cab at the kerb, across to the door
+				var fin: Dictionary = after[1]
+				var dd: Dictionary = _doors.get(after[2].get("door", ""), {})
+				var kerb: Vector2 = fin["pos"] + (dd["out"] * 0.07 if not dd.is_empty() else Vector2.ZERO)
+				w["pts"] = PackedVector2Array([kerb, fin["pos"]])
+				w["cross"] = [null, null]
+				w["seg"] = 0
+				w["s"] = 0.0
+				w["pos"] = kerb
+			else:
+				w["pos"] = _node_pos[stop]
+				_route_into(w, after[1], _node_pos[stop], [stop])
+			w["then"] = "enter"
+			var to: Dictionary = w["to"]
+			if to.has("door") and w["linger"] > 0.0 and _hash01(w["pid"], day) < OUTSIDE.get(_doors[to["door"]]["type"], 0.0):
+				w["then"] = "loiter"
+			w["state"] = "walk"
+			return true
+	return true
+
+
+func _walk(w: Dictionary, dt: float) -> bool:
+	var pts: PackedVector2Array = w["pts"]
+	var left := dt
+	while left > 0.0:
+		var leg: int = w["seg"]
+		if leg >= pts.size() - 1:
+			return _arrive(w)
+		var a := pts[leg]
+		var b := pts[leg + 1]
+		var cr = w["cross"][leg]
+		if w["s"] == 0.0 and cr != null and w["state"] == "walk" and not w.get("cleared", false):
+			if not _may_cross(cr, a, b):
+				w["state"] = "wait"
+				w["pos"] = a + _spread(w, b - a)
+				return true
+			_crossing_go[_cross_key(cr, a)] = _time
+		var length := a.distance_to(b)
+		var sp: float = w["speed"] * (CROSS_HURRY if cr != null else 1.0)
+		w["s"] += sp * left
+		w["cleared"] = cr != null
+		if w["s"] >= length:
+			left = (w["s"] - length) / sp
+			w["s"] = 0.0
+			w["seg"] = leg + 1
+			w["cleared"] = false
+		else:
+			left = 0.0
+		var dir := (b - a) / maxf(length, 0.001)
+		w["head"] = dir
+		var lane: float = 0.03 + w["jit"].x * 0.05      ## keep to the right, each at their own spot
+		w["pos"] = a.lerp(b, clampf(w["s"] / maxf(length, 0.001), 0.0, 1.0)) + Vector2(-dir.y, dir.x) * lane
+	return true
+
+
+## Where someone waits at a kerb: bunched round the corner, back from the edge.
+func _spread(w: Dictionary, ahead: Vector2) -> Vector2:
+	var dir := ahead.normalized()
+	var j: Vector2 = w["jit"]
+	return Vector2(-dir.y, dir.x) * j.x * 0.1 - dir * (0.02 + (j.y + 1.0) * 0.05)
+
+
+func _arrive(w: Dictionary) -> bool:
+	match w["then"]:
+		"loiter":
+			var d: Dictionary = _doors.get(w["to"]["door"], {})
+			if d.is_empty():
+				return false
+			var j: Vector2 = w["jit"]
+			w["pos"] = d["pos"] + d["along"] * j.x * 0.42 + d["out"] * (j.y * 0.07 + 0.02)
+			w["state"] = "loiter"
+			w["face"] = 2 if j.y > 0.4 else (3 if absf(j.x) > 0.3 else (0 if j.y > -0.3 else 1))
+			w["fflip"] = j.x < 0.0 and w["face"] == 3     ## pairs either side of the door face each other
+			w["t"] = w["linger"] * _seconds_per_hour() * randf_range(0.7, 1.0)
+			return true
+		"board":
+			w["state"] = "board"
+			w["t"] = randf_range(-6.0, 0.0)  ## counts up to GIVE_UP
+			w["pos"] = w["pos"] + _spread(w, w["head"])
+			w["face"] = 2
+			return true
+		"hail":
+			var out: Vector2 = w["kerb"] - w["pos"]
+			w["state"] = "hail"
+			w["t"] = randf_range(-6.0, 0.0)
+			w["pos"] = w["kerb"]
+			# face the road
+			w["face"] = 0 if (out.x > 0.0 or out.y > 0.0) else 1
+			w["fflip"] = out.x > 0.0 or out.y < 0.0
+			return true
+	return false
+
+
+## Is a tram (at a stop) or a taxi (hailing) passing close enough to get on?
+func _ride_here(w: Dictionary) -> bool:
+	var want_tram: bool = w["state"] == "board"
+	var at: Vector2 = w["pos"]
+	var near: Dictionary = view._near
+	var cell := Vector2i(floori(at.x), floori(at.y))
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			for e in near.get(cell + Vector2i(dx, dy), []):
+				var v: Dictionary = e[1]
+				if v.get("ped", false):
+					continue
+				if want_tram != v.get("tram", false):
+					continue
+				if not want_tram and v.get("kind", "") != "taxi":
+					continue
+				if (e[0] as Vector2).distance_to(at) < (CATCH if want_tram else CATCH * 0.6):
+					return true
+	return false
+
+
+## Real seconds one hour of the clock takes just now.
+func _seconds_per_hour() -> float:
+	if not view.cycle_on:
+		return 17.0
+	var part: int = view._cycle_part
+	return (view.CYCLE_EASE + view.CYCLE_HOLD) / PART_HOURS[part]
+
+
+func _cross_key(cr: Array, from: Vector2) -> Vector3i:
+	return Vector3i(cr[0].x * 64 + cr[0].y, cr[1], int(from.x * 8.0) * 4096 + int(from.y * 8.0))
+
+
+## May someone step off the kerb here? At lights: when the traffic they cross
+## has red and the traffic beside them has green, all together. Elsewhere: when
+## there's a gap in the traffic, and anyone at the kerb follows whoever went first.
+func _may_cross(cr: Array, from: Vector2, to: Vector2) -> bool:
+	var j: Vector2i = cr[0]
+	var axis: int = cr[1]
+	var light: int = view._signal(j, axis)
+	if light >= 0:
+		return light == 2 and view._signal(j, 1 - axis) == 0
+	var close := _traffic_near(from, to)
+	if close < 0.35:
+		return false
+	if _time - _crossing_go.get(_cross_key(cr, from), -99.0) < 1.2:
+		return true                       ## the group goes together
+	return close > 1.0
+
+
+## The nearest vehicle to a crossing, in lots (INF when none is near).
+func _traffic_near(a: Vector2, b: Vector2) -> float:
+	var best := INF
+	var near: Dictionary = view._near
+	var mid := (a + b) * 0.5
+	var cell := Vector2i(floori(mid.x), floori(mid.y))
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			for e in near.get(cell + Vector2i(dx, dy), []):
+				if e[1].get("ped", false):
+					continue
+				best = minf(best, _seg_dist(e[0], a, b))
+	return best
+
+
+static func _seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
+## People out on a crossing go in the cars' obstacle grid, so cars wait for them.
+func add_obstacles(near: Dictionary) -> void:
+	for w in walkers:
+		if w["state"] != "walk" or w["gone"]:
+			continue
+		var leg: int = w["seg"]
+		if leg >= w["cross"].size() or w["cross"][leg] == null:
+			continue
+		var p: Vector2 = w["pos"]
+		var cell := Vector2i(floori(p.x), floori(p.y))
+		if not near.has(cell):
+			near[cell] = []
+		near[cell].append([p, w])
+
+
+# ---------------------------------------------------------------- drawing
+
+func draw_walker(w: Dictionary) -> void:
+	var look: Dictionary = _looks[w["look"]]
+	var frame: Texture2D
+	var flip := false
+	if w["state"] == "walk":
+		var head: Vector2 = w["head"]
+		var towards_viewer := head.x > 0.0 or head.y > 0.0
+		var frames: Array = look["walk_dl" if towards_viewer else "walk_ul"]
+		flip = head.x > 0.0 or head.y < 0.0
+		frame = frames[int(_time * 8.0 * w["speed"] / SPEED + w["phase"]) % frames.size()]
+	else:
+		var face: int = w.get("face", -1)
+		if face < 0:                       ## waiting at a kerb: facing the way they'll go
+			var ahead: Vector2 = w["pts"][w["seg"] + 1] - w["pts"][w["seg"]] if w["seg"] + 1 < w["pts"].size() else w["head"]
+			face = 0 if (ahead.x > 0.0 or ahead.y > 0.0) else 1
+			flip = ahead.x > 0.0 or ahead.y < 0.0
+		else:
+			flip = w.get("fflip", false)
+		frame = look["idle"][face]
+	var h := CELL_H
+	var wd := frame.get_width() * h / frame.get_height()
+	var at: Vector2 = w["pos"]
+	var p: Vector2 = view.world(at.x, at.y)
+	# at night people catch the light of the shopfronts and lamps a little, so crowds still read
+	var tint: Color = view._amb(Color.WHITE).lerp(Color(1.0, 0.92, 0.8), 0.3 * float(view.mood["lights"]))
+	view._blit(frame, Rect2(Vector2(p.x - wd * 0.5, p.y - h * 0.97), Vector2(wd, h)), flip, tint)
+
+
+## The citizen under a screen point (for the hover label), or {}.
+func walker_at(world_pt: Vector2, radius: float) -> Dictionary:
+	var best := {}
+	var bd := radius
+	for w in walkers:
+		if w["gone"] or w["state"] == "ride" or not w.get("seen", false):
+			continue
+		var at: Vector2 = w["pos"]
+		var p: Vector2 = view.world(at.x, at.y) - Vector2(0, CELL_H * 0.45)
+		var d := p.distance_to(world_pt)
+		if d < bd:
+			bd = d
+			best = w
+	return best
+
+
+## "Mary Doyle, 34, waitress: going to work at Rosie's (waiting to cross)"
+func describe(w: Dictionary) -> String:
+	var p: Person = pop.people[w["pid"]]
+	var text := "%s, %d, %s" % [p.full_name(), p.age, p.occupation.to_lower()]
+	var to: Dictionary = w["to"]
+	var doing: String = w.get("doing", "")
+	if doing != "":
+		var where := ""
+		if to.has("door") and to["door"] != _people[w["ci"]]["home"]:
+			where = " to " + str(_doors[to["door"]]["name"]) if w["state"] != "loiter" else " at " + str(_doors[to["door"]]["name"])
+		elif to.has("away"):
+			where = " (tram)"
+		text += "\n" + doing.capitalize().substr(0, 1) + doing.substr(1) + where
+	match w["state"]:
+		"wait":
+			text += ", waiting to cross"
+		"board":
+			text += ", waiting for the tram"
+		"hail":
+			text += ", hailing a taxi"
+	return text
+
+
+func stats() -> Dictionary:
+	var states := {}
+	for w in walkers:
+		states[w["state"]] = states.get(w["state"], 0) + 1
+	return {"citizens": _people.size(), "on_streets": walkers.size(), "trips_today": _trips.size(),
+			"hour": clock_text(), "states": states}

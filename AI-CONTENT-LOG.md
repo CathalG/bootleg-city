@@ -42,6 +42,9 @@ Tool names used below:
 | `assets/art/ground/yard.png` | Painted procedurally by Claude-written code | 2026-12-17 | n/a (code) | iso-city-view, perf-smooth |
 | `assets/art/fx/cloud-noise.png` (weather shader noise) | Generated procedurally by Claude-written code | 2026-12-17 | n/a (code) | iso-city-view, perf-smooth |
 | Street trees tinted for soot, traffic-light sprites | Code-drawn / tinted in Claude-written `iso_city_view.gd` | 2026-12-17 | n/a (code) | perf-smooth |
+| `assets/art/reference/walk-sheets-2026-12-19/` (8 walk-cycle sheets: gangster-a, gangster-b, businessman, workman, woman-day, woman-evening, older-woman, newsboy; from `1920s-chicago-characters-sprite-sheets.zip`) | AI image generator used by Cathal (tool to confirm: Gemini or ChatGPT) | 2026-12-19 | `assets/art/PROMPTS.md` #12 | claude/project-thread-09t8sk |
+| `assets/art/sprites/citizens/*`, `assets/art/sprites/gangsters/*` (sliced 6x3 walk/idle grids) | Source above, keyed and cut by Claude-written `assets/art/tools/slice_walk_sheet.py` | 2026-12-19 | PROMPTS.md #12 | claude/project-thread-09t8sk |
+| Citizen street life code (`scripts/ui/city_citizens.gd`: schedules, footpath routing, crossings, trams/taxis, night crowds, hover label) | Claude | 2026-12-19 | n/a (code) | claude/project-thread-09t8sk |
 
 ## 2. Art: UI / HUD (player-facing)
 

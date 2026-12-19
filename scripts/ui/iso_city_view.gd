@@ -215,6 +215,7 @@ const CAR_WIDTH := 0.46            ## width of a car seen corner-on (sw), in lot
 const TRAM_WIDTH := 0.8
 const CAR_SPEED := 0.95            ## cruising speed, lots per second (each car varies a little)
 const TURN_SLOW := 0.55            ## share of cruising speed kept through a turn
+const STOP_BACK := 0.22            ## cars stop this far short of the junction, behind the crossing
 const GAP := 0.55                  ## cars keep this far behind the one ahead
 var _car_tex := {}
 var _cars: Array[Dictionary] = []  ## {axis: 0 = along u / 1 = along v, line, dir, t, speed, kind}
@@ -223,6 +224,10 @@ const WALK_SPEED := 0.35           ## lots per second
 const WALKER_HEIGHT := 24.0        ## px at zoom 1: about the roof of a 1920s sedan
 var _walkers: Array[Dictionary] = []
 var _walk_clock := 0.0
+var citizens: CityCitizens         ## real citizens walking their day (scripts/ui/city_citizens.gd)
+var _gang_looks := []              ## gangster walk sheets (6-frame walks); hoods use these when present
+var _hover_citizen := {}           ## the citizen under the mouse, for the name label
+var _hover_wait := 0.0
 var _gap_movers := []              ## gap index -> [[depth, thing, kind 0 car / 1 walker / 2 prop], ...], rebuilt each frame
 var _seen_last := Rect2()
 var _prop_list := []
@@ -289,6 +294,13 @@ func _ready() -> void:
 			var car_path := "%svehicles/%s/%s.png" % [ART, kind, d]
 			if ResourceLoader.exists(car_path):
 				_car_tex[kind + "/" + d] = _sprite(car_path)
+	citizens = CityCitizens.new()
+	citizens.view = self
+	citizens._load_looks()           ## their sprite sheets go into the atlas with everything else
+	for g in ["gangster-a", "gangster-b"]:
+		var look := citizens.load_sheet(ART + "gangsters/%s-1-any.png" % g)
+		if not look.is_empty():
+			_gang_looks.append(look)
 	_build_glow()
 	_build_signal_sprites()
 	_pack_atlas()
@@ -1061,6 +1073,9 @@ func _step_perf(delta: float) -> void:
 		_perf.text = "%d fps   avg %.1f ms   worst %.1f ms   cars %d\n%s" % [
 				Engine.get_frames_per_second(), _perf_time * 1000.0 / _perf_frames, _perf_worst * 1000.0,
 				_cars.size(), RenderingServer.get_video_adapter_name()]
+		if citizens != null and citizens.grid != null:
+			var cs := citizens.stats()
+			_perf.text += "\n%s   citizens %d   on the streets %d" % [cs["hour"], cs["citizens"], cs["on_streets"]]
 	_perf_frames = 0
 	_perf_time = 0.0
 	_perf_worst = 0.0
@@ -1441,10 +1456,16 @@ func _process(delta: float) -> void:
 			_spawn_cars()
 			_spawn_trams()
 			_spawn_walkers()
+		if citizens.grid != grid:
+			var game := get_node_or_null("/root/GameState")
+			if game != null and game.population != null:
+				citizens.setup(self, game.population)
 		_walk_clock += delta
 		for w in _walkers:
 			w["p"] = fposmod(w["p"] + w["dir"] * WALK_SPEED * delta, 4.0 * _ring_side())
 		_drive(delta)
+		citizens.step(delta)
+		_step_hover(delta)
 		_sort_movers()
 	if _mood_t < 1.0:
 		_mood_t = minf(1.0, _mood_t + delta / _mood_ease)
@@ -1557,6 +1578,12 @@ func _sort_movers() -> void:
 		var at := _walker_units(w)
 		if seen.has_point(world(at.x, at.y)):
 			_gap_movers[_gap_of(at)].append([at.x + at.y, w, 1])
+	for w in citizens.walkers:
+		if w["state"] == "ride" or w["gone"]:
+			continue
+		var at: Vector2 = w["pos"]
+		if seen.has_point(world(at.x, at.y)):
+			_gap_movers[_gap_of(at)].append([at.x + at.y, w, 4])
 	# Street trees, lamps and benches stand in the same gaps as the traffic and
 	# are sorted with it, so a car in front of a tree is drawn in front of it.
 	var tall := seen.grow(UNIT_W * 1.5)
@@ -1643,6 +1670,7 @@ func _draw_gap(i: int) -> void:
 		match m[2]:
 			0: _draw_car(m[1])
 			1: _draw_walker(m[1])
+			4: citizens.draw_walker(m[1])
 			3: _draw_signal(m[1])
 			_: _draw_prop(m[1])
 
@@ -1692,6 +1720,7 @@ func _draw_screen_layer() -> void:
 	if grid == null:
 		return
 	_draw_markers()
+	_draw_hover_citizen()
 	if _toast_left > 0.0:
 		var a := clampf(_toast_left, 0.0, 1.0)
 		var text := _toast + "   (M: next mood)"
@@ -1705,6 +1734,39 @@ func _draw_screen_layer() -> void:
 		_c.draw_circle(c, 7.5, Color(0.3, 0.85, 0.4))
 		_c.draw_line(c + Vector2(-4.5, 0), c + Vector2(4.5, 0), Color.WHITE, 2.0)
 		_c.draw_line(c + Vector2(0, -4.5), c + Vector2(0, 4.5), Color.WHITE, 2.0)
+
+
+## Who the person under the mouse is and where they're going.
+func _step_hover(delta: float) -> void:
+	_hover_wait -= delta
+	if _hover_wait > 0.0 and _hover_citizen.is_empty():
+		return
+	_hover_wait = 0.12
+	var was := _hover_citizen
+	_hover_citizen = {}
+	var m := get_local_mouse_position()
+	if zoom >= 0.45 and not target_mode and Rect2(Vector2.ZERO, size).has_point(m):
+		_hover_citizen = citizens.walker_at(to_world(m), 14.0 / zoom + 4.0)
+	if not _hover_citizen.is_empty() or not was.is_empty():
+		redraw_screen()
+
+
+func _draw_hover_citizen() -> void:
+	if _hover_citizen.is_empty() or _hover_citizen.get("gone", true):
+		return
+	var at: Vector2 = _hover_citizen["pos"]
+	var p := to_screen(world(at.x, at.y)) - Vector2(0, CityCitizens.CELL_H * zoom + 8.0)
+	var lines := citizens.describe(_hover_citizen).split("\n")
+	var fs := 15
+	var wd := 0.0
+	for l in lines:
+		wd = maxf(wd, _font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	var box := Rect2(p - Vector2(wd * 0.5 + 8, lines.size() * 18 + 6), Vector2(wd + 16, lines.size() * 18 + 8))
+	_c.draw_rect(box, Color(0.08, 0.06, 0.05, 0.82))
+	_c.draw_rect(box, Color(0.85, 0.7, 0.45, 0.8), false, 1.0)
+	for i in lines.size():
+		_c.draw_string(_font, box.position + Vector2(8, 18 + i * 18), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+				Color(1, 0.93, 0.8) if i == 0 else Color(0.85, 0.8, 0.7))
 
 
 ## Drawn in plain colours: the layer's modulate applies the mood's light, so
@@ -2097,7 +2159,7 @@ func _draw_prop(prop: Dictionary) -> void:
 
 ## Hoods walking their turf: two on every owned block, and a few strays.
 func _spawn_walkers() -> void:
-	if _walk.get("dl", []).size() < 4 or _walk.get("ul", []).size() < 4:
+	if (_walk.get("dl", []).size() < 4 or _walk.get("ul", []).size() < 4) and _gang_looks.is_empty():
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1931
@@ -2140,11 +2202,17 @@ func _draw_walker(w: Dictionary) -> void:
 	var towards_viewer := head.x > 0.0 or head.y > 0.0
 	var frames: Array = _walk["dl" if towards_viewer else "ul"]
 	var flip := head.x > 0.0 or head.y < 0.0
-	var frame: Texture2D = frames[int(_walk_clock * 7.0 + w["phase"]) % frames.size()]
 	var h := WALKER_HEIGHT
+	var foot := 1.0
+	if not _gang_looks.is_empty():
+		var look: Dictionary = _gang_looks[int(w["phase"] * 10.0) % _gang_looks.size()]
+		frames = look["walk_dl" if towards_viewer else "walk_ul"]
+		h = CityCitizens.CELL_H
+		foot = 0.97
+	var frame: Texture2D = frames[int(_walk_clock * 8.0 + w["phase"]) % frames.size()]
 	var wd := frame.get_width() * h / frame.get_height()
 	var p := world(at.x, at.y)
-	_blit(frame, Rect2(Vector2(p.x - wd * 0.5, p.y - h), Vector2(wd, h)), flip, _amb(Color.WHITE))
+	_blit(frame, Rect2(Vector2(p.x - wd * 0.5, p.y - h * foot), Vector2(wd, h)), flip, _amb(Color.WHITE))
 
 
 # ---------------------------------------------------------------- traffic
@@ -2284,7 +2352,7 @@ func _route(car: Dictionary) -> void:
 	var b := _node_at(to)
 	var dv := Vector2(d)
 	var start := a + dv * _clear(from, d) + _lane(d, from)
-	var stop := b - dv * _clear(to, d) + _lane(d, from)
+	var stop := b - dv * (_clear(to, d) + STOP_BACK) + _lane(d, from)
 	# next street: straight on most often, a turn sometimes, back only if stuck
 	var exits := _exits(to)
 	var options: Array[Vector2i] = []
@@ -2341,6 +2409,8 @@ func _bez(car: Dictionary, t: float) -> Vector2:
 func _drive(delta: float) -> void:
 	_sig_clock += delta
 	_build_obstacles()
+	if citizens != null:
+		citizens.add_obstacles(_near)    ## people on a crossing: cars wait for them
 	var lanes := {}
 	for car in _cars:
 		if car.get("tram", false):
@@ -2493,7 +2563,9 @@ func _room_ahead(car: Dictionary, delta: float) -> float:
 				var ahead := _in_path(p, h, e[0], LOOK, SIDE)
 				if ahead < 0.0:
 					continue
-				if not other.get("tram", false):
+				if other.get("ped", false):
+					pass                  ## someone on a crossing: wait for them
+				elif not other.get("tram", false):
 					if car["piece"] == 1 and other["piece"] == 0 and other["from"] + other["dir"] == car["from"] + car["dir"] \
 							and other["len0"] - other["s"] < 0.2:
 						continue          ## a car waiting at this junction's line: its nose isn't in the way
@@ -2507,7 +2579,7 @@ func _room_ahead(car: Dictionary, delta: float) -> float:
 					blocker = other
 	# Only a car held up by traffic crossing it can be in a deadlock; one
 	# queueing behind a car going its way just waits its turn.
-	var queueing: bool = blocker != null and not blocker.get("tram", false) and _heading(blocker).dot(h) > 0.7
+	var queueing: bool = blocker != null and not blocker.get("tram", false) and (blocker.get("ped", false) or _heading(blocker).dot(h) > 0.7)
 	if best < 0.05 and car["v"] < 0.05 and not queueing:
 		car["stuck"] = car.get("stuck", 0.0) + delta
 		if car["stuck"] > 4.0:
