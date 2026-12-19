@@ -2,8 +2,8 @@ extends PanelContainer
 class_name PersonCard
 ## A gangster or recruit on a parchment card: placeholder portrait, name,
 ## age, background, best role, attribute bars, wage, and whatever buttons
-## the caller adds to `actions`. Real portraits drop in later through
-## Portrait (assets/art/portraits/<person_id>.png or by group, once they exist).
+## the caller adds to `actions`. Pictures come from Portraits (a painted
+## portrait when there is one, else cut from the person's walk sheet).
 
 const WIDTH := 360.0
 const SHOWN_ATTRS := ["fists", "firearms", "blades", "driving", "explosives", "nerve", "menace", "brains", "charm", "business", "loyalty"]
@@ -11,7 +11,7 @@ const SHOWN_ATTRS := ["fists", "firearms", "blades", "driving", "explosives", "n
 var actions: HBoxContainer
 
 
-func _init(p: Person, wage: int, captain := false, note := "") -> void:
+func _init(p: Person, wage: int, captain := false, note := "", gangster := false) -> void:
 	custom_minimum_size.x = WIDTH
 	var box := HudBrass.frame_box("parchment", 8)
 	add_theme_stylebox_override("panel", box)
@@ -21,7 +21,7 @@ func _init(p: Person, wage: int, captain := false, note := "") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	col.add_child(row)
-	var portrait := Portrait.new(p, captain)
+	var portrait := Portrait.new(p, captain, gangster or captain)
 	row.add_child(portrait)
 
 	var info := VBoxContainer.new()
@@ -123,22 +123,20 @@ class AttrBars extends GridContainer:
 			draw_rect(Rect2(0, y, size.x * v / 10.0, 6), colour(v))
 
 
-## Placeholder portrait: a sepia studio photo of a code-drawn silhouette
-## (fedora for men, cloche for women), varied per person. A real picture at
-## assets/art/portraits/<id>.png replaces it when present.
+## A sepia studio photo: Portraits.of() (painted portrait, else a crop of the
+## person's walk sheet). The code-drawn silhouette below is only a fallback
+## for when no sheet loads at all (PLACEHOLDERS.md).
 class Portrait extends Control:
 	var person: Person
 	var captain := false
 	var tex: Texture2D
 
-	func _init(p: Person, is_captain := false) -> void:
+	func _init(p: Person, is_captain := false, gangster := false) -> void:
 		person = p
 		captain = is_captain
 		custom_minimum_size = Vector2(84, 104)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var path := "res://assets/art/portraits/%d.png" % p.id
-		if ResourceLoader.exists(path):
-			tex = load(path)
+		tex = Portraits.of(p, gangster)
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
@@ -147,13 +145,21 @@ class Portrait extends Control:
 		var inner := r.grow(-5)
 		inner.size.y -= 5
 		if tex != null:
-			draw_texture_rect(tex, inner, false)
+			draw_rect(inner, Color(0.55, 0.47, 0.36))
+			var ts := tex.get_size()
+			var k := maxf(inner.size.x / ts.x, inner.size.y / ts.y)
+			var src := Rect2(Vector2((ts.x - inner.size.x / k) * 0.5, 0), inner.size / k)
+			draw_texture_rect_region(tex, inner, src, Color(1.0, 0.9, 0.74))
 		else:
 			_draw_silhouette(inner)
 		draw_rect(inner, Color(0, 0, 0, 0.3), false, 1.0)
 		if captain:
 			draw_rect(r, HudBrass.BRASS, false, 2.0)
-			_star(Vector2(size.x - 11, 11), 7.0)
+			var crown := HudBrass.icon_tex("captain")
+			if crown != null:
+				draw_texture_rect(crown, Rect2(size.x - 24, 2, 22, 22), false)
+			else:
+				_star(Vector2(size.x - 11, 11), 7.0)
 
 	func _draw_silhouette(inner: Rect2) -> void:
 		var h := absi(hash(person.id * 7919))

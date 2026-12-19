@@ -213,9 +213,25 @@ func _run() -> void:
 	r = _act("bribe", home, -1, "loud", "stop")
 	_expect(not me.bribe_tiers.has(home.block_id), "stop paying takes the beat off")
 
-	# Defend and patrol
-	r = _act("defend", home, -1, "quiet")
-	_expect(ActionSystem.guard_for(home, me.gang_id) >= ActionCatalog.DEFEND_GUARD, "defend guards the block")
+	# Fortify (replaced Defend), upgrade and patrol
+	var office := -1
+	for i in home.businesses.size():
+		if home.businesses[i].is_front() and home.businesses[i].owner_gang_id == me.gang_id:
+			office = i
+	_expect(office >= 0, "the player has a front to fortify")
+	var garrison := home.businesses[office].garrison_strength
+	r = _act("fortify", home, office, "quiet")
+	_expect(ActionSystem.guard_for(home, me.gang_id) >= ActionCatalog.FORTIFY_GUARD, "fortify guards the block: " + r["text"])
+	_expect(home.businesses[office].garrison_strength > garrison, "fortify adds garrison to a front")
+	for i in home.businesses.size():
+		if not home.businesses[i].is_controlled_by(me.gang_id):
+			_expect(ActionSystem.business_problem("fortify", home, i, me) != "", "can't fortify someone else's business")
+			break
+	var takings := home.businesses[office].gross_income
+	me.cash += 10000
+	r = _act("upgrade", home, office, "loud", "", {"price": ActionSystem.upgrade_price(home.businesses[office])})
+	_expect(r["ok"] and home.businesses[office].gross_income > takings, "upgrade raises takings: " + r["text"])
+	_expect(ActionSystem.upgrade_price(home.businesses[office]) > 0 and home.businesses[office].upgrades.size() == 1, "upgrade is recorded")
 	var path: Array = [home.block_id]
 	for adj: Block in gs.grid.get_adjacent_blocks(home.grid_x, home.grid_y):
 		if ActionSystem.path_problem(path, adj, me) == "":

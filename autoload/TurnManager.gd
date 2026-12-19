@@ -32,6 +32,10 @@ func queue_order(order: Dictionary) -> bool:
 		if not CrewSystem.spend(crew, cost):
 			return false
 		order["crew_id"] = crew.crew_id
+		## Send the best-suited member who isn't busy yet; the Orders and
+		## Personnel lenses can swap him (order["gangster_id"]).
+		if CrewSystem.member(crew, order.get("gangster_id", -1)) == null:
+			order["gangster_id"] = CrewSystem.best_for(crew, order_key(order), CrewSystem.order_load(pending_orders, crew.crew_id))
 	else:
 		if player.actions_left < cost:
 			return false
@@ -50,6 +54,11 @@ func cancel_order(index: int) -> void:
 		CrewSystem.refund(CrewSystem.find_crew(player, o.get("crew_id", "")), o.get("cost", 1))
 	else:
 		player.actions_left += o.get("cost", 1)
+
+
+## CrewDefs.CAPTAIN_STATS key for an order.
+static func order_key(order: Dictionary) -> String:
+	return order.get("action", "") if order.get("type", "") == "act" else str(order.get("type", ""))
 
 
 ## The crew an order was given to (null for gangs without crews).
@@ -247,6 +256,10 @@ func _resolve_player_orders() -> void:
 			"extort":
 				if o.has("targets"):
 					_do_extort_list(player, order_crew(player, o), o["targets"])
+					var who := CrewSystem.find_gangster(player, o.get("gangster_id", -1))
+					if who != null and not last_results.is_empty():
+						var last: Dictionary = last_results[last_results.size() - 1]
+						who.log_job(GameState.current_turn, str(last["text"]), last["ok"])
 				else:
 					_do_extort_block(player, block)
 			"siege":
@@ -271,6 +284,9 @@ func _resolve_player_orders() -> void:
 			"act":
 				var res := ActionSystem.resolve(o, player, GameState.rng)
 				_log_result(player, res["text"], res["block_id"], res["ok"])
+				var who := CrewSystem.find_gangster(player, o.get("gangster_id", -1))
+				if who != null:
+					who.log_job(GameState.current_turn, str(res["text"]), res["ok"])
 				for g in GameState.gangs.values():
 					if not g.is_player and not g.is_eliminated:
 						_collapse_if_no_fronts(g.gang_id)

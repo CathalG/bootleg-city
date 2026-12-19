@@ -23,17 +23,24 @@ of you (fear lowers hostility). Loud violence costs popularity.
 | Intel | Scout | business | Owner, home, family, routine, hidden racket. +25% softening and better odds for 4 weeks. |
 | Influence | Donate | block | Church / soup kitchen / orphanage (goodwill), newspaper / radio (popularity, heat down). |
 | | Bribe police | block | Grease the precinct (-25 heat once), Look the other way ($40/wk, heat halved there), Dirty cops ($150/wk, heat x0.35 and they guard). Chief: late game, locked. |
-| Protect | Defend | block | Strong guard this week vs rival extortion and attacks. |
+| Protect | Fortify | your business | Replaced Defend (2026-12-19). Strong guard on its block this week vs rival extortion and attacks; a front also keeps +2 garrison for good (max 12). |
 | | Patrol | route of up to 6 blocks | Lighter guard along it; loud patrols scare the shops. |
 | Business | Extort | selection | Owned by the crews thread (per-business, drag area). |
 | | Buy business | business | Legal purchase (or rebuild a burnt lot) as your front. Works anywhere; 1.5x price where you don't operate yet. |
 | | Open racket | your front | Hidden illegal operation: weekly income + weekly heat. Rivals see it only by scouting. |
+| | Upgrade | your front | +25% takings and protection for good, up to 3 times. Price = max($300, 2 weeks' takings) x (upgrades + 1). |
 
 Residences can be targeted like any business. Phase two (shown greyed): Kidnap, Heist, Bribe DA / judge.
 
 Every chance and softening amount is multiplied by the crew captain's modifier
 (CrewSystem.action_modifier, about 0.8-1.2, plus vehicle bonuses). Attacks use the
 crew's strength; losses come out of hired thugs first.
+
+**Who goes (2026-12-19).** Every crew order is given to one member (`order["gangster_id"]`).
+TurnManager picks the best fit for it (average of the order's CrewDefs.CAPTAIN_STATS),
+skipping anyone already busy while someone is free; the Orders and Personnel lenses can
+send someone else. That gangster adds +-2.5% per point above/below 5 (max +-12%) on top
+of the captain, and the result goes on his record (Gangster.history).
 
 ## Rackets
 

@@ -59,6 +59,8 @@ Tool names used below:
 | Placeholder person portraits (code-drawn sepia silhouettes), person cards, crew action meters, Personnel screen, extort pick rings and tick/X bar (`scripts/ui/person_card.gd`, `personnel_screen.gd`, `extort_area.gd`) | Claude | 2026-12-18 | n/a (code); real portraits planned for the asset pass | claude/project-thread-5pcn4q |
 | Painted territory overlay: per-gang fill, curved borders, contested stripes, holdout pulse (`scripts/ui/territory_paint.gd`, `territory_paint.gdshader`) | Claude (code-drawn, no generated images) | 2026-12-18 | n/a (code) | claude/project-thread-kaesvg |
 
+| Lens pane and cards: one card shape for businesses, people, gangsters, rackets and orders; Personnel / Businesses / Orders lenses; portraits cut from the Gemini walk sheets (`scripts/ui/lens_card.gd`, `lens_pane.gd`, `portraits.gd`); placeholder list `assets/art/PLACEHOLDERS.md`; prompts `assets/art/ui/PROMPTS.md` #8-9 | Claude (code; pictures are existing Gemini / ChatGPT sprites) | 2026-12-19 | Thread "Redesign the UI around lens cards", Cathal's UI brief | claude/project-thread-68c185 |
+
 Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; log them here when they land.
 
 ## 3. Sound and music (player-facing)

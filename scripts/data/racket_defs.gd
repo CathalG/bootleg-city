@@ -130,3 +130,68 @@ static func weekly_income(biz: Business, block: Block, grid: CityGrid) -> int:
 	if biz.damaged_until >= GameState.current_turn:
 		income *= 0.5
 	return int(round(income))
+
+
+## Racket ids whose synergy feeds this one, or that this one feeds.
+const PAIRS := {
+	"speakeasy": "moonshine_still",
+	"moonshine_still": "speakeasy",
+}
+
+
+static func _fronts_text(id: String) -> String:
+	var names: Array = []
+	for t in TABLE[id]["fronts"]:
+		names.append(BusinessDefs.display_name(t).to_lower())
+	return ", ".join(names.slice(0, 4))
+
+
+static func _runs(gang_id: String, grid: CityGrid, racket: String) -> int:
+	var n := 0
+	for block in grid.blocks.values():
+		for b in block.businesses:
+			if b.is_controlled_by(gang_id) and b.racket_id == racket:
+				n += 1
+	return n
+
+
+## A one-line tip for the Businesses lens: what to pair this front's racket
+## with to earn more, or which racket to open in it. "" when there's nothing to say.
+static func pairing_note(biz: Business, block: Block, grid: CityGrid) -> String:
+	var gang_id := biz.owner_gang_id
+	if biz.racket_id == "":
+		var best := ""
+		for id in fitting(biz.econ_type):
+			if best == "" or TABLE[id]["income"] > TABLE[best]["income"]:
+				best = id
+		if best == "":
+			return ""
+		var note := "Room for a racket: %s would fit here (~$%d a week)." % [TABLE[best]["name"], TABLE[best]["income"]]
+		## A front that could supply rackets you already run is worth more.
+		for id in fitting(biz.econ_type):
+			var partner: String = PAIRS.get(id, "")
+			if partner != "" and _runs(gang_id, grid, partner) > 0 and _runs(gang_id, grid, id) == 0:
+				note = "Pair it: a %s here would lift your %s." % [TABLE[id]["name"].to_lower(), TABLE[partner]["name"].to_lower()]
+				break
+		return note
+	match TABLE.get(biz.racket_id, {}).get("synergy", ""):
+		"liquor_supply":
+			if _runs_supplier(gang_id, grid):
+				return "Paired: your moonshine still supplies it (+50%)."
+			return "Pair with a moonshine still (%s): +50%% here." % _fronts_text("moonshine_still")
+		"supplier":
+			var bars := _runs(gang_id, grid, "speakeasy")
+			if bars == 0:
+				return "Pair with a speakeasy (%s): the still makes it earn +50%%." % _fronts_text("speakeasy")
+			return "Paired: supplies %d speakeasy%s (+50%% each)." % [bars, "" if bars == 1 else "s"]
+		"neighbourhood":
+			var paying := 0
+			for b in block.businesses:
+				if b.is_controlled_by(gang_id) and b != biz:
+					paying += 1
+			return "+$25 a week for each business on this block that pays you (%d now): extort the rest." % paying
+		"route":
+			return "+$15 a week for every business paying you, city-wide."
+		"trade":
+			return "+$40 a week for each other %s business you hold." % BusinessDefs.category(biz.econ_type).to_lower()
+	return ""

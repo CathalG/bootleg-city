@@ -53,9 +53,9 @@ const ACTIONS := {
 	"bribe": {"name": "Bribe police", "category": "influence", "icon": "bribe", "target": "block", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Pick a beat (block): grease the precinct once, or keep cops on the payroll there each week."},
-	"defend": {"name": "Defend", "category": "protect", "icon": "muscle", "target": "block", "modes": true,
+	"fortify": {"name": "Fortify", "category": "protect", "icon": "fortify", "target": "business", "modes": true,
 		"heat": 0.0, "soften": 0.0,
-		"tip": "Post men on a block this week. Strong defence against rival extortion and attacks there."},
+		"tip": "Dig in at one of your businesses: men on the door this week (strong guard on its block against rival extortion and attacks), and a front keeps +2 garrison for good."},
 	"patrol": {"name": "Patrol", "category": "protect", "icon": "territory", "target": "path", "modes": true,
 		"heat": 1.0, "soften": 0.04,
 		"tip": "Walk a route of up to 6 neighbouring blocks. Lighter defence along it, and loud patrols scare the shops they pass."},
@@ -68,6 +68,9 @@ const ACTIONS := {
 	"open_racket": {"name": "Open racket", "category": "business", "icon": "safe", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Hide an illegal operation inside one of your fronts (your office works too, or a business you're buying this week). Weekly income and weekly heat; rivals can't see it unless they scout."},
+	"upgrade": {"name": "Upgrade", "category": "business", "icon": "stats", "target": "business", "modes": false,
+		"heat": 0.0, "soften": 0.0,
+		"tip": "Refit one of your fronts: a better fit-out and more trade, +25% takings (and protection) for good. Up to 3 times; each costs more."},
 }
 
 ## Shown greyed in the menu so the plan stays visible.
@@ -117,7 +120,12 @@ const BRIBES := {
 }
 const BRIBE_DAMPENER := {1: 0.5, 2: 0.35}
 
-const DEFEND_GUARD := 0.6       ## chance a rival extortion on a defended block is seen off; also siege defence
+const FORTIFY_GUARD := 0.6      ## chance a rival extortion on a fortified block is seen off; also siege defence
+const FORTIFY_GARRISON := 2     ## lasting garrison a front gains each time it is fortified
+const FORTIFY_MAX_GARRISON := 12
+const UPGRADE_MAX := 3
+const UPGRADE_GAIN := 1.25       ## takings multiplier per upgrade
+const UPGRADE_MIN_PRICE := 300
 const PATROL_GUARD := 0.3
 const DIRTY_COP_GUARD := 0.35
 const GUARD_SIEGE_STRENGTH := 12.0   ## extra garrison per 1.0 guard when a rival attacks a front
@@ -173,7 +181,8 @@ static func cost_line(id: String, mode: String) -> String:
 		"extort": return "low heat"
 		"open_business": return "price"
 		"open_racket": return "$250+"
-		"defend", "patrol":
+		"upgrade": return "price"
+		"fortify", "patrol":
 			return "no heat" if heat_for(id, mode) < 0.5 else "+%d heat" % int(round(heat_for(id, mode)))
 	var h := heat_for(id, mode)
 	return "+%d heat" % int(round(h)) if h >= 0.5 else "tiny heat"

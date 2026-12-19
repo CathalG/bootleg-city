@@ -4,16 +4,18 @@ extends Control
 ## HudBrass (falls back to code drawing; sprites in assets/art/ui/ take over).
 ##   top bar      - outfit, cash and weekly net, police heat, actions, territory, muscle, rivals, week card, Ledger
 ##   map          - the city in a wood-and-brass bezel, compass rose, a tag for the block under the mouse
-##   ledger       - parchment page with folder tabs: Block / Last week / Rivals (Tab or the Ledger button)
+##   right column - LensPane (2026-12-19): the picked business / person / gangster / racket / order on one
+##                  card, then three lenses (Personnel, Businesses, Orders) made of the same cards.
+##                  Tab or the Ledger button swaps it for the ledger: Block / Last week / Rivals
 ##   orders menu  - left column: Night/Day switch, then every action in one flat list grouped by type (ActionMenu)
-##   bottom row   - this week's orders, END OF WEEK (Enter)
+##   bottom row   - crews, Personnel, a one-line count of this week's orders (they live in the Orders lens), END OF WEEK (Enter)
 ## Plan the week: drag across blocks to select them, then queue orders.
 ## Nothing resolves until End Week. The previous desk look is in HudStyle.
 
 const GAP := 10.0
 const TOP_H := 68.0
 const BOTTOM_H := 78.0
-const DRAWER_W := 380.0
+const DRAWER_W := 420.0          ## right column: the lens pane, or the ledger in its place
 const WEEK_W := 168.0
 
 var selected_block: Block = null              ## primary block (info panel, single-target orders)
@@ -48,7 +50,8 @@ var desk: TextureRect               ## the baked wood (see _build_desk)
 var _desk_bake: SubViewport
 var map_frame: Panel
 var compass: HudBrass.Compass
-var drawer: TabContainer
+var drawer: TabContainer            ## the ledger (Tab); shares the right column with the lens pane
+var lens: LensPane                  ## the right column: picked-thing card + Personnel / Businesses / Orders
 var cash_label: Label
 var net_label: Label
 var heat_label: Label
@@ -98,11 +101,12 @@ func _ready() -> void:
 	_build_bottom_bar()
 	_build_action_menu()
 	_build_drawer()
+	_build_lens_pane()
 	_build_overlays()
 	_build_personnel()
 	_build_props()
 	_mark_week_start()
-	_set_drawer_open(true)
+	_set_drawer_open(false)
 	_refresh_all()
 	_open_on_home.call_deferred()
 
@@ -308,7 +312,7 @@ func _build_top_bar() -> void:
 	week_card.add_child(card_row)
 	bar.add_child(week_card)
 
-	btn_details = _hud_button("Ledger", "Open or close the ledger: block, last week, rivals (Tab)")
+	btn_details = _hud_button("Ledger", "Swap the cards for the ledger: block, last week, rivals (Tab)")
 	btn_details.toggle_mode = true
 	btn_details.custom_minimum_size = Vector2(112, 0)
 	btn_details.add_theme_font_size_override("font_size", 18)
@@ -340,7 +344,7 @@ func _build_bottom_bar() -> void:
 	orders.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)
-	col.add_child(HudBrass.caption("This week's orders  ·  click one to cancel it"))
+	col.add_child(HudBrass.caption("This week's orders  ·  click one to see its card"))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -460,6 +464,77 @@ func _build_drawer() -> void:
 	gang_status_label = _ink_text()
 	rivals.add_child(gang_status_label)
 	drawer.add_child(rivals)
+
+
+## The right column's cards (scripts/ui/lens_pane.gd).
+func _build_lens_pane() -> void:
+	lens = LensPane.new()
+	lens.anchor_left = 1.0
+	lens.anchor_right = 1.0
+	lens.anchor_bottom = 1.0
+	lens.offset_left = -DRAWER_W - GAP - LensPane.TAB_W   ## its folder tabs stand in the gap by the map
+	lens.offset_right = -GAP
+	lens.offset_top = GAP + TOP_H + GAP
+	lens.offset_bottom = -GAP - BOTTOM_H - GAP
+	lens.city_view = city_view
+	lens.order_text = _act_or_order_text
+	add_child(lens)
+	lens.zoom_to.connect(_zoom_to_lot)
+	lens.order_on.connect(_order_from_card)
+	lens.cancel_order.connect(func(i):
+		if lens.context.get("kind", "") == "order":
+			lens.context = {}
+		_on_order_activated(i))
+	lens.hover_lot.connect(func(bid, slot):
+		if bid == "":
+			_clear_hover()
+		else:
+			hover_block_id = bid
+			hover_slot_idx = slot
+			_refresh_grid_colors())
+	lens.changed.connect(_refresh_all)
+	lens.notice.connect(_notice)
+	lens.open_personnel.connect(func(page):
+		_end_extort()
+		_exit_target_mode()
+		personnel.open(page)
+		_refresh_all())
+
+
+func _act_or_order_text(o: Dictionary) -> String:
+	return _act_text(o) if o.get("type", "") == "act" else _order_text(o)
+
+
+## Bring a lot into view (and light it) without moving further out than we are.
+func _zoom_to_lot(block: Block, slot: int) -> void:
+	if block == null:
+		return
+	slot = clampi(slot, 0, block.businesses.size() - 1)
+	city_view.look_at_units(city_view.lot_centre_units(block, slot), maxf(city_view.zoom, 0.7))
+	_show_lot(block, slot)
+
+
+## Light a lot on the map the way a click does; its card goes in the lens pane,
+## not over the map.
+func _show_lot(block: Block, slot: int) -> void:
+	city_view.inspect(block, slot, "")
+	city_view._card.visible = false    ## IsoCityView's floating card: the lens pane shows it now
+
+
+## A card's action button (Upgrade, Fortify, New order...): aim the order at
+## that lot at once, the same way a map click would.
+func _order_from_card(id: String, block: Block, slot: int, at: Vector2) -> void:
+	_exit_target_mode()
+	var why := _action_problem(id)
+	if why != "":
+		_on_turn_log(why)
+		return
+	var me := GameState.get_player()
+	target_action_id = id
+	_reach_map = CrewSystem.reachable_blocks(me, me.active_crew()) if me.has_crews() else {}
+	_aim_at(block, slot, at)
+	target_action_id = ""
+	_refresh_grid_colors()
 
 
 func _ink_text(plain := false) -> RichTextLabel:
@@ -583,10 +658,13 @@ func _place_props() -> void:
 	if _props.size() > 1:
 		var pen := _props[1]
 		pen.position = Vector2(vp.x - DRAWER_W - GAP + 16, vp.y - BOTTOM_H - GAP - 54)
+		pen.visible = drawer.visible    ## the pen lies across the ledger, not the cards
 
 
 func _set_drawer_open(open: bool) -> void:
 	drawer.visible = open
+	if lens != null:
+		lens.visible = not open
 	for p in _props:
 		p.visible = open
 	btn_details.set_pressed_no_signal(open)
@@ -594,7 +672,7 @@ func _set_drawer_open(open: bool) -> void:
 	## the city sits inside the bezel.
 	map_frame.offset_left = GAP + ActionMenu.WIDTH + GAP
 	map_frame.offset_top = GAP + TOP_H + GAP
-	map_frame.offset_right = -GAP - (DRAWER_W + GAP if open else 0.0)
+	map_frame.offset_right = -GAP - DRAWER_W - LensPane.TAB_W - 2.0     ## the right column is always there: cards or ledger
 	map_frame.offset_bottom = -GAP - BOTTOM_H - GAP
 	var b := HudBrass.bezel_inset()
 	city_view.offset_left = map_frame.offset_left + b
@@ -607,6 +685,8 @@ func _set_drawer_open(open: bool) -> void:
 # ---------------------------------------------------------------- refresh
 
 func _refresh_all() -> void:
+	if lens != null:
+		lens.refresh()
 	_refresh_card()
 	_refresh_grid_colors()
 	_refresh_info_panel()
@@ -996,7 +1076,7 @@ func _refresh_orders_list() -> void:
 		return
 	for i in TurnManager.pending_orders.size():
 		var o: Dictionary = TurnManager.pending_orders[i]
-		var chip := _hud_button(_order_chip_text(o) + "  ✕", _order_text(o) + "\nClick to cancel and get the action back.")
+		var chip := _hud_button(_order_chip_text(o), _act_or_order_text(o) + "\nClick to see its card (cancel it there).")
 		chip.add_theme_font_override("font", HudStyle.typewriter(true))
 		chip.add_theme_font_size_override("font_size", 13)
 		chip.add_theme_stylebox_override("normal", HudStyle.card_box(HudBrass.PARCH, HudBrass.PARCH_MUTED, 1, 2))
@@ -1005,7 +1085,10 @@ func _refresh_orders_list() -> void:
 		chip.add_theme_color_override("font_color", HudBrass.PARCH_INK)
 		chip.add_theme_color_override("font_hover_color", HudBrass.LOCKED)
 		var idx := i
-		chip.pressed.connect(func(): _on_order_activated(idx))
+		chip.pressed.connect(func():
+			_set_drawer_open(false)
+			lens.open_lens("orders", "This week")
+			lens.show_order(idx))
 		var bid: String = o.get("block_id", "")
 		var slot: int = o.get("slot", -1)
 		chip.mouse_entered.connect(func():
@@ -1145,13 +1228,19 @@ func _inspect_at(pos: Vector2) -> void:
 	var slot: int = hit["slot"]
 	if block == null or slot < 0:
 		city_view.close_card()
+		if lens.context.get("kind", "") in ["business", "racket"]:
+			lens.clear_context()
 		return
-	city_view.inspect(block, slot, _card_text(block, slot))
+	_show_lot(block, slot)
+	lens.show_business(block, slot)
+	if drawer.visible:
+		_set_drawer_open(false)
 
 
+## The picked lot stays lit on the map; its details live on the lens card.
 func _refresh_card() -> void:
 	if city_view != null and city_view.inspect_block != null:
-		city_view.inspect(city_view.inspect_block, city_view.inspect_slot, _card_text(city_view.inspect_block, city_view.inspect_slot))
+		_show_lot(city_view.inspect_block, city_view.inspect_slot)
 
 
 ## What the actions overhaul adds to a building card: rackets (yours, or a
@@ -1317,6 +1406,8 @@ func _aim_at(block: Block, slot: int, screen_pos: Vector2) -> void:
 		order["label"] = BusinessDefs.display_name(block.businesses[slot].econ_type).to_lower()
 		if target_action_id == "open_business":
 			order["price"] = ActionSystem.open_business_price(block, block.businesses[slot], me)
+		elif target_action_id == "upgrade":
+			order["price"] = ActionSystem.upgrade_price(block.businesses[slot])
 	var options := ActionSystem.options_for(target_action_id, block, slot, me)
 	if options.is_empty():
 		_queue(order)
@@ -1410,8 +1501,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if target_kind != "":
 			_exit_target_mode()
 			return
-		if city_view.inspect_block != null:
+		if city_view.inspect_block != null or not lens.context.is_empty():
 			city_view.close_card()
+			lens.clear_context()
 			return
 		selected_blocks.clear()
 		selected_block = null
@@ -1678,6 +1770,8 @@ func _on_end_turn_pressed() -> void:
 	TurnManager.end_turn()
 	results = TurnManager.last_results.duplicate()
 	results.append_array(heat_entries)
+	lens.last_week = results
+	lens.open_lens("orders", "Last week")     ## the week's news, where the orders were
 	_refresh_all()
 	if drawer.visible:
 		drawer.current_tab = 1

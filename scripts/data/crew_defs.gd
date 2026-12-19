@@ -12,6 +12,8 @@ const CAPTAIN_WAGE_BONUS := 15      ## captains draw this much more a week
 const PROMOTE_COST := 250           ## making a gangster a captain: a new crew, and his raise
 const CAPTAIN_SWING := 0.04         ## per attribute point above/below 5: +-4% on the crew's actions
 const CAPTAIN_SWING_MAX := 0.2
+const ASSIGNEE_SWING := 0.025       ## the gangster sent on an order: +-2.5% per point above/below 5 in its stats
+const ASSIGNEE_SWING_MAX := 0.12
 
 # --- Actions
 const ACTIONS_PER_HEAD := 1         ## every gangster (captain included) is one action a week
@@ -49,7 +51,8 @@ const CAPTAIN_STATS := {
 	"heist":         ["brains", "explosives"],
 	"donate":        ["charm", "business"],
 	"bribe":         ["charm", "business"],
-	"defend":        ["firearms", "nerve"],
+	"fortify":       ["firearms", "nerve"],
+	"upgrade":       ["business", "brains"],
 	"patrol":        ["fists", "menace"],
 	"attack":        ["firearms", "nerve"],
 	"siege":         ["firearms", "nerve"],
@@ -58,7 +61,7 @@ const CAPTAIN_STATS := {
 }
 
 ## Orders where weapons count.
-const VIOLENT := ["assault", "trash", "torch", "kill", "kidnap", "raid", "heist", "defend", "patrol", "attack", "siege"]
+const VIOLENT := ["assault", "trash", "torch", "kill", "kidnap", "raid", "heist", "fortify", "patrol", "attack", "siege"]
 
 ## Each gangster or thug carries at most one weapon; the crew's best are used.
 const WEAPONS := {
