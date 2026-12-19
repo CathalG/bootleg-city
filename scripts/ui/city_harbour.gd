@@ -6,8 +6,9 @@ class_name CityHarbour
 ##
 ## All the water is behind every building on the map, so boats are drawn in
 ## one layer between the ground and the buildings (IsoCityView._harbour_layer),
-## not sorted with the city. They are flat-shaded solids painted in code each
-## frame (one triangle batch) until boat sprites exist (PLACEHOLDERS.md).
+## not sorted with the city. Each boat is its Gemini sprite for the nearest of
+## 8 headings (sprites/boats/<kind>/<dir>.png); a kind with no sprites is
+## painted as flat-shaded solids in code instead (one triangle batch).
 
 var view: IsoCityView
 var boats: Array[Dictionary] = []
@@ -16,12 +17,17 @@ var _clock := 0.0
 var _rng := RandomNumberGenerator.new()
 var _pts := PackedVector2Array()
 var _cols := PackedColorArray()
+var _tex := {}                ## "kind/dir" -> atlas texture
+
+const DIRS := ["e", "se", "s", "sw", "w", "nw", "n", "ne"]   ## screen headings, clockwise from east
+const ART := "res://assets/art/sprites/boats/"
 
 const LANE_IN := -4.4         ## v of the channel lane heading +u (and in to the piers)
 const LANE_OUT := -6.6        ## v of the lane heading -u
 const BERTH_OFF := 0.62       ## a moored boat lies this far along u from its pier's middle
-const OFF_MAP := 12.0         ## lots beyond the city's ends where boats appear and vanish
+const OFF_MAP := 14.5         ## lots beyond the city's ends where boats appear and vanish (in the dark: IsoCityView.out_reach)
 const TURN_RATE := 1.4        ## radians per second
+const SPRITE_LEN := 1.15      ## sprite boats are fitted to a hull this much bigger than the painted one
 
 ## Kinds: length / beam in lots, freeboard px, colours, upper works [x0, x1, y0, y1, z0, z1, colour] in hull lengths/beams.
 const KINDS := {
@@ -36,6 +42,15 @@ const KINDS := {
 		"works": [[-0.38, 0.3, -0.36, 0.36, 0, 12, Color(0.88, 0.86, 0.8)], [-0.25, 0.15, -0.3, 0.3, 12, 22, Color(0.9, 0.88, 0.82)],
 			[-0.12, -0.04, -0.11, 0.11, 22, 40, Color(0.75, 0.35, 0.18)], [0.04, 0.12, -0.11, 0.11, 22, 40, Color(0.75, 0.35, 0.18)]]},
 }
+
+
+## Boat sprites into the view's atlas (call before IsoCityView packs it).
+func build_sprites() -> void:
+	for kind: String in KINDS:
+		for d: String in DIRS:
+			var path := "%s%s/%s.png" % [ART, kind, d]
+			if ResourceLoader.exists(path):
+				_tex[kind + "/" + d] = view._sprite(path)
 
 
 func setup() -> void:
@@ -161,18 +176,82 @@ func draw(canvas: CanvasItem) -> void:
 	order.sort_custom(func(a, b): return a["pos"].x + a["pos"].y < b["pos"].x + b["pos"].y)
 	var glows := []
 	var amb: Color = view.mood["ambient"]
+	var sprites := []
 	for b in order:
-		_draw_boat(b, amb, glows)
+		if _tex.has(b["kind"] + "/e"):
+			_draw_wake(b, amb)
+			sprites.append(b)
+		else:
+			_draw_boat(b, amb, glows)
 	if _pts.size() >= 3:
 		var idx := PackedInt32Array()
 		for i in _pts.size():
 			idx.append(i)
 		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), idx, _pts, _cols)
+	for b in sprites:
+		_draw_sprite(canvas, b, amb, glows)
 	var lights: float = view.mood["lights"]
 	if lights > 0.05 and view._glow != null:
 		for g: Vector2 in glows:
 			var r := Vector2(10, 6)
 			canvas.draw_texture_rect(view._glow, Rect2(g - r, r * 2.0), false, Color(1.0, 0.8, 0.45, 0.8 * lights))
+
+
+## How light the water is where a boat sits: 1 in the city, falling to 0 past
+## its edge (the outskirts fade, when the view has one).
+func _edge(b: Dictionary) -> float:
+	return view.edge_light(b["pos"]) if view.has_method("edge_light") else 1.0
+
+
+## A boat sprite: the heading nearest its course, fitted across the hull's
+## footprint on the water, bobbing.
+func _draw_sprite(canvas: CanvasItem, b: Dictionary, amb: Color, glows: Array) -> void:
+	var spec: Dictionary = KINDS[b["kind"]]
+	var h: Vector2 = b["head"]
+	var side := Vector2(-h.y, h.x)
+	var pos: Vector2 = b["pos"]
+	var bob := sin(_clock * 1.3 + b["phase"]) * 1.0
+	var sd := IsoCityView.world(h.x, h.y) - IsoCityView.world(0, 0)
+	var k := wrapi(int(round(sd.angle() / (TAU / 8.0))), 0, 8)
+	var tex: Texture2D = _tex.get(b["kind"] + "/" + DIRS[k])
+	if tex == null:
+		return
+	# the hull's footprint on screen: its box's bounding rect
+	var l: float = spec["len"] * SPRITE_LEN
+	var w: float = spec["beam"] * SPRITE_LEN
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for c in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+		var q: Vector2 = pos + h * (c.x * l) + side * (c.y * w)
+		var p := IsoCityView.world(q.x, q.y)
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var centre := IsoCityView.world(pos.x, pos.y)
+	var sw := hi.x - lo.x
+	var sh := tex.get_height() * sw / tex.get_width()
+	var bottom := centre.y + (hi.y - lo.y) * 0.5 + 2.0 - bob
+	var e := _edge(b)
+	var col := Color(amb.r * e, amb.g * e, amb.b * e, 1.0)
+	canvas.draw_texture_rect(tex, Rect2(Vector2(centre.x - sw * 0.5, bottom - sh), Vector2(sw, sh)), false, col)
+	if e > 0.3:
+		glows.append(Vector2(centre.x, bottom - sh * 0.6))
+
+
+## The pale wake behind a moving boat (sprites carry no water).
+func _draw_wake(b: Dictionary, amb: Color) -> void:
+	if b["path"].is_empty():
+		return
+	var spec: Dictionary = KINDS[b["kind"]]
+	var h: Vector2 = b["head"]
+	var side := Vector2(-h.y, h.x)
+	var pos: Vector2 = b["pos"]
+	var l: float = spec["len"] * SPRITE_LEN
+	var w: float = spec["beam"] * SPRITE_LEN
+	var at := func(x: float, y: float) -> Vector2:
+		var q: Vector2 = pos + h * (x * l) + side * (y * w)
+		return IsoCityView.world(q.x, q.y)
+	var wake := Color(0.78, 0.84, 0.86, 0.22 * _edge(b))
+	_tri(at.call(-0.45, -0.55), at.call(-0.45, 0.55), at.call(-1.4, 0), _lit(wake, amb))
 
 
 func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:

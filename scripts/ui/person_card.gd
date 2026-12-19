@@ -118,6 +118,18 @@ class AttrBars extends GridContainer:
 			return HudBrass.PARCH_INK
 
 		func _draw() -> void:
+			var empty := HudBrass.art("bar-empty.png")
+			var fill := HudBrass.art("bar-fill.png")
+			if empty != null and fill != null:
+				## ledger-paper groove and its ink wash (ui/bar-*.png)
+				var r := Rect2(0, size.y * 0.5 - 5, size.x, 10)
+				draw_texture_rect(empty, r, false)
+				var f := v / 10.0
+				if f > 0.0:
+					var ts := fill.get_size()
+					draw_texture_rect_region(fill, Rect2(r.position, Vector2(r.size.x * f, r.size.y)), Rect2(Vector2.ZERO, Vector2(ts.x * f, ts.y)),
+							colour(v).lightened(0.35))
+				return
 			var y := size.y * 0.5 - 3
 			draw_rect(Rect2(0, y, size.x, 6), Color(HudBrass.PARCH_MUTED, 0.25))
 			draw_rect(Rect2(0, y, size.x * v / 10.0, 6), colour(v))
@@ -247,6 +259,16 @@ class ActionMeter extends Control:
 			return
 		var gap := 2.0
 		var w := (size.x - gap * (total + 1)) / total
+		var on := HudBrass.art("meter-on.png")
+		var off := HudBrass.art("meter-off.png")
+		if on != null and off != null:
+			## a brass cartridge per action: polished while it's left, spent once used
+			for i in total:
+				var t := on if i < left else off
+				var h := size.y - 2.0
+				var cw := minf(w, h * t.get_width() / t.get_height())
+				draw_texture_rect(t, Rect2(gap + i * (w + gap) + (w - cw) * 0.5, 1.0, cw, h), false)
+			return
 		for i in total:
 			var r := Rect2(gap + i * (w + gap), gap, w, size.y - gap * 2)
 			draw_rect(r, HudBrass.BRASS_HI if i < left else Color(HudBrass.BRASS_DK, 0.6))

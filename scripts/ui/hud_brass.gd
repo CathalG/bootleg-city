@@ -53,6 +53,7 @@ const STANDIN := {
 	"fortify": "muscle", "upgrade": "stats", "zoom": "territory", "racket": "safe",
 	"garrison": "muscle", "resistance": "rivals", "wage": "cash", "income": "cash",
 	"captain": "outfit", "crew": "people", "orders": "ledger", "history": "news",
+	"racket-gambling": "safe", "racket-vice": "safe",
 }
 
 
@@ -446,6 +447,12 @@ class Trend extends Control:
 			return
 		var good := (dir > 0) == good_when_up
 		var c := UP if good else DOWN
+		## the brass arrows are green going up and red going down: use them when that's the right colour
+		var arrow: Texture2D = HudBrass.art("arrow-up.png" if dir > 0 else "arrow-down.png")
+		if arrow != null and good == (dir > 0):
+			var s: Vector2 = arrow.get_size() * (size.y / arrow.get_height())
+			draw_texture_rect(arrow, Rect2((size - s) * 0.5, s), false)
+			return
 		if dir > 0:
 			draw_colored_polygon(PackedVector2Array([Vector2(1, 12), Vector2(13, 12), Vector2(7, 2)]), c)
 		else:
