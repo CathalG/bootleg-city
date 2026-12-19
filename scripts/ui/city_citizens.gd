@@ -388,21 +388,9 @@ func _build_doors() -> void:
 				continue
 			var c: Vector2i = view.lot_cell(block, i)
 			# The near sides first: shopfronts face the camera, so the door
-			# (and the crowd outside it) is in view, not behind the building.
-			var sides := []
-			if c.y == 2:
-				sides.append(["pv", view.street_open(0, gy + 1, gx)])
-			if c.x == 2:
-				sides.append(["pu", view.street_open(1, gx + 1, gy)])
-			if c.y == 0:
-				sides.append(["mv", view.street_open(0, gy, gx)])
-			if c.x == 0:
-				sides.append(["mu", view.street_open(1, gx, gy)])
-			var side: String = sides[0][0]
-			for s in sides:
-				if s[1]:
-					side = s[0]
-					break
+			# (and the crowd outside it) is in view. The view mirrors each
+			# building to face the same street (IsoCityView.lot_side).
+			var side: String = view.lot_side(block, i)
 			var pos: Vector2
 			var a: int
 			var bb: int

@@ -205,7 +205,7 @@ func _draw_block(blk: Dictionary) -> void:
 	var lights: bool = view.mood["lights"] > 0.01
 	for lot: Array in blk["lots"]:
 		var art: String = lot[1]
-		var r := view._sprite_rect(art, lot[0])
+		var r := view._sprite_rect(art, lot[0], Vector2.ONE, lot[2])
 		var l: float = lot[4]
 		view._blit(view._tex[art], r, lot[2], IsoCityView.shade(l))
 		if lights and lot[3] and view._lights.has(art):

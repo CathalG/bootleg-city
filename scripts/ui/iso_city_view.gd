@@ -54,13 +54,25 @@ const RESIDENCE_ART := [
 	"sheet-08/walkup-fire-escape", "sheet-08/ornate-shopfront", "sheet-08/corner-tobacco-water-tower",
 ]
 const FALLBACK_ART := "sheet-01/tenement-fire-escapes"
+## Terraced and semi-detached houses (Gemini, 2026-12-19): one family runs the
+## length of a block's side so the street reads as a terrace; corner buildings
+## (fronts on both faces, an L of yard behind) take the block's near corner,
+## and their backs the far corner. Each has a <name>_back.png seen from its yard.
+const ROW_HOUSES := ["terraces/terrace-stoops", "terraces/semi-dormers", "terraces/brownstone-row", "terraces/brownstone-shop"]
+const CORNER_HOUSES := ["terraces/corner-shop", "terraces/corner-fire-escape", "terraces/corner-turret", "terraces/corner-awnings"]
+const BACK_OF := {"terraces/brownstone-shop": "terraces/brownstone-row_back"}
+const BACK_FRONT := {"terraces/brownstone-row_back": "terraces/brownstone-row"}
+const TERRACE_SHARE := 0.6         ## share of block sides built as terraces (the rest stay detached)
+const TERRACE_FILL := 0.98         ## a terrace's front fills its lot, so neighbours on a row touch
 ## Street furniture on paved-over streets.
 ## Period street trees of a northeastern city: London plane and American elm, with
 ## scraggly volunteers (bare-branched, standing in for ailanthus) on the poorer streets.
-const PLAZA_TREES := ["sheet-02/tree-plane", "sheet-07/tree-elm", "sheet-02/tree-elm", "sheet-02/tree-bare-wide"]
+## (Bare, dead and near-black trees were taken out 2026-12-19 at Cathal's ask.)
+const PLAZA_TREES := ["sheet-02/tree-plane", "sheet-07/tree-elm", "sheet-02/tree-elm", "vegetation/tree-oak-railed", "vegetation/tree-maple-grate"]
 const PARKS := ["sheet-07/park-statue", "sheet-07/park-fountain", "sheet-07/park-bandstand"]
 ## Park trees: broad, leafy and kept (the parks are greener than the streets).
-const PARK_TREES := ["sheet-07/tree-oak", "sheet-07/tree-lime", "sheet-07/tree-elm", "sheet-02/tree-plane", "sheet-07/tree-blossom", "sheet-02/tree-oak"]
+const PARK_TREES := ["sheet-07/tree-oak", "sheet-07/tree-lime", "sheet-07/tree-elm", "sheet-02/tree-plane", "sheet-02/tree-oak",
+		"vegetation/tree-spruce", "vegetation/tree-birch", "vegetation/tree-maple-grate", "vegetation/shrub-spruce"]
 const LAMP := "sheet-02/lamp-post"
 const TRACK_OFFSET := 0.24          ## each tram track this far either side of an avenue's middle
 ## Overhead tram wires: a contact wire over each track, hung from span wires
@@ -86,14 +98,15 @@ const POLE_FOOT := 0.952
 const POLE_H := 70.0
 const POLE_LOOKS := ["tram/catenary-pole", "tram/catenary-pole", "tram/catenary-pole-sign", "tram/catenary-pole", "tram/catenary-pole-wood"]
 const POLE_BARE := "tram/catenary-pole-bare"
-const STREET_TREES := ["sheet-07/tree-bare", "sheet-02/tree-bare-thin", "sheet-07/tree-bare-young", "sheet-07/tree-elm", "sheet-02/tree-sapling"]
+const STREET_TREES := ["vegetation/tree-young-guard", "vegetation/tree-maple-grate", "sheet-07/tree-elm", "vegetation/tree-young-guard", "sheet-07/tree-lime"]
 const AVENUE_TREE := "sheet-02/tree-plane"  ## boulevards are planted with London planes, evenly
 const ALLEY_STEPS := 5
 const ALLEY_WALL := 0.6         ## how dark the foot of a wall facing into its block is
 const ALLEY_SHADE := 0.42       ## how dark the ground between a block's buildings is (0 = none)
 const TREE_TINT := Color(0.84, 0.86, 0.76)   ## city foliage: sooty and dusty, not park green
 const PLAZA_BITS := ["sheet-07/bench", "sheet-07/planter-a", "sheet-07/lamp-double", "sheet-07/planter-b", "sheet-07/bench"]
-const YARD_BITS := ["sheet-07/bench", "sheet-07/hedge", "sheet-07/planter-a"]
+const YARD_BITS := ["sheet-07/bench", "sheet-07/hedge", "sheet-07/planter-a", "vegetation/flower-patch",
+		"vegetation/topiary-urns", "vegetation/planter-bed", "vegetation/tree-shrubby"]
 const BASE_DROP := 0.07
 const BUILDING_SCALE := 0.86       ## buildings a little narrower than their lot, so pavement and street show            ## sprites' painted pavement sits slightly below the lot's bottom corner
 
@@ -183,6 +196,7 @@ var _card_size := Vector2.ZERO
 var _tex := {}                     ## art name -> Texture2D
 var _img := {}                     ## art name -> Image (hit testing)
 var _sil := {}                     ## art name -> white silhouette Texture2D
+var _plot := {}                    ## art name -> plot corners, for art whose plot is not a square lot
 var _font: Font
 
 # --- street network: not every gap between blocks is a street. Some are closed
@@ -327,6 +341,10 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_CLICK
 	_font = get_theme_default_font()
 	var wanted: Array = ECON_ART.values() + RESIDENCE_ART + [FALLBACK_ART]
+	for house: String in ROW_HOUSES + CORNER_HOUSES:
+		wanted.append(house)
+		wanted.append(BACK_OF.get(house, house + "_back"))
+	_load_plots()
 	for list: Array in ECON_VARIANTS.values():
 		wanted.append_array(list)
 	for art_name in wanted:
@@ -416,6 +434,18 @@ func _ready() -> void:
 	resized.connect(_on_resized)
 	_build_card()
 	add_child(CityAudio.new())   ## zoom-layered city sound (scripts/ui/city_audio.gd)
+
+
+## Plot corners of the terraced houses (assets/art/tools/cut_terraces.py):
+## art name -> {"bottom": [x, y], "left": px, "right": px} in sprite px.
+func _load_plots() -> void:
+	var f := FileAccess.open(ART + "terraces/plots.json", FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	if data is Dictionary:
+		for k: String in data:
+			_plot["terraces/" + k] = data[k]
 
 
 ## Big buildings with no PNG yet are painted in code (CityPlaceholders), with
@@ -950,9 +980,9 @@ func _block_signature(block: Block, lights_on: bool) -> int:
 			focus_slot if id == focus_block_id else -9, valid_slots.get(id, []),
 			inspect_slot if inspect_block == block else -9]
 	var data := []
-	for b: Business in block.businesses:
-		data.append(b.status)
-		data.append(_art_for(b))
+	for k in block.businesses.size():
+		data.append(block.businesses[k].status)
+		data.append(_art_at(block, k) if k < RING.size() else "")
 	var d := hash(data)
 	_block_data[id] = d
 	var parts := [d, hl, lights_on, target_mode, block_aim]
@@ -1531,7 +1561,7 @@ func _place_card() -> void:
 		return
 	var lot := lot_centre_units(inspect_block, inspect_slot)
 	var b: Business = inspect_block.businesses[inspect_slot]
-	var art := _art_for(b)
+	var art := _art_at(inspect_block, inspect_slot)
 	var top := world(lot.x, lot.y)
 	if b.status != Business.Status.DESTROYED and _tex.has(art):
 		var sr := _lot_rect(inspect_block, inspect_slot, art)
@@ -1687,6 +1717,12 @@ func _diamond(u: float, v: float, w: float, h: float) -> PackedVector2Array:
 
 ## The sprite drawn for a business (the HUD pins it to the ledger as a photo).
 func building_texture(b: Business) -> Texture2D:
+	if grid != null:
+		for block: Block in grid.blocks.values():
+			var i := block.businesses.find(b)
+			if i >= 0 and i < RING.size():
+				var art := _art_at(block, i)
+				return _tex.get(BACK_FRONT.get(art, art.trim_suffix("_back")))   ## the photo is of its front
 	return _tex.get(_art_for(b))
 
 
@@ -1703,13 +1739,71 @@ func _art_for(b: Business) -> String:
 	return art if _tex.has(art) else FALLBACK_ART
 
 
-## Mirror some buildings so a street of the same stand-in art looks less repetitive.
+## The street a lot fronts: "pv" / "pu" (the near sides, +v and +u, facing the
+## camera), "mv" / "mu" (the far sides). A lot on two sides takes the near one
+## first, then whichever street is open. Doors and buildings agree on this.
+func lot_side(block: Block, slot: int) -> String:
+	var c := lot_cell(block, slot)
+	var gx := block.grid_x
+	var gy := block.grid_y
+	var sides := []
+	if c.y == 2:
+		sides.append(["pv", street_open(0, gy + 1, gx)])
+	if c.x == 2:
+		sides.append(["pu", street_open(1, gx + 1, gy)])
+	if c.y == 0:
+		sides.append(["mv", street_open(0, gy, gx)])
+	if c.x == 0:
+		sides.append(["mu", street_open(1, gx, gy)])
+	if sides.is_empty():
+		return "pv"
+	for s in sides:
+		if s[1]:
+			return s[0]
+	return sides[0][0]
+
+
+## Every sprite has its front on its down-left face (looking along +v).
+## Mirrored, the front looks along +u. A lot on a far street shows its back
+## (a _back sprite where there is one), mirrored the same way.
 func _flipped(block: Block, slot: int) -> bool:
-	return ((block.grid_x * 7 + block.grid_y * 13 + slot * 5) % 3) == 0
+	if block.is_big():
+		return false
+	var side := lot_side(block, slot)
+	if slot == 4 and block.shape == Block.Shape.STREET:
+		## the near corner fronts two streets: either way round is right
+		return absi(hash([block.block_id, "corner"])) % 2 == 1
+	return side == "pu" or side == "mu"
 
 
-func _sprite_rect(art_name: String, lot: Vector2, fp := Vector2.ONE) -> Rect2:
+## The art drawn on a lot: the business's own look, or for homes on a terraced
+## side of a block, that side's house family (front or back as the lot faces).
+func _art_at(block: Block, slot: int) -> String:
+	var b: Business = block.businesses[slot]
+	var art := _art_for(b)
+	if b.econ_type != Business.EconType.RESIDENCE or block.shape != Block.Shape.STREET:
+		return art
+	var side := lot_side(block, slot)
+	var house := ""
+	if slot == 4 or slot == 0:
+		if float(absi(hash([block.block_id, "corner", slot])) % 1000) / 1000.0 < TERRACE_SHARE + 0.15:
+			house = CORNER_HOUSES[absi(hash([block.block_id, slot])) % CORNER_HOUSES.size()]
+	else:
+		var row := absi(hash([block.block_id, side]))
+		if float(row % 1000) / 1000.0 < TERRACE_SHARE:
+			house = ROW_HOUSES[(row / 1000) % ROW_HOUSES.size()]
+	if house == "" or not _tex.has(house):
+		return art
+	if side == "mv" or side == "mu":
+		var back: String = BACK_OF.get(house, house + "_back")
+		return back if _tex.has(back) else house
+	return house
+
+
+func _sprite_rect(art_name: String, lot: Vector2, fp := Vector2.ONE, flip := false, side := "pv") -> Rect2:
 	var tex: Texture2D = _tex[art_name]
+	if _plot.has(art_name) and fp == Vector2.ONE:
+		return _plot_rect(art_name, tex, lot, flip, side)
 	if fp != Vector2.ONE:
 		## big buildings: framed on their whole footprint, no inset (they fill it)
 		var fw := (fp.x + fp.y) * UNIT_W * 0.5
@@ -1725,7 +1819,44 @@ func _sprite_rect(art_name: String, lot: Vector2, fp := Vector2.ONE) -> Rect2:
 
 ## Where a business's sprite is drawn (world px), whatever its footprint.
 func _lot_rect(block: Block, slot: int, art: String) -> Rect2:
-	return _sprite_rect(art, _lot_units(block, slot), _lot_size(block, slot))
+	var side := "pv"
+	if not block.is_big():
+		side = lot_side(block, slot)
+		if block.shape == Block.Shape.STREET and (slot == 4 or slot == 0):
+			side = "near" if slot == 4 else "far"     ## corner buildings sit in their corner
+	return _sprite_rect(art, _lot_units(block, slot), _lot_size(block, slot), _flipped(block, slot), side)
+
+
+## A house whose painted plot is a rectangle (a terrace is long and shallow):
+## not stretched to the square lot, but scaled so its longer side spans the
+## lot and set against the lot's street side (side), centred along it.
+func _plot_rect(art_name: String, tex: Texture2D, lot: Vector2, flip: bool, side: String) -> Rect2:
+	var p: Dictionary = _plot[art_name]
+	var left: float = p["left"]           ## sprite px along the down-left face
+	var right: float = p["right"]
+	var bx: float = p["bottom"][0]
+	var by: float = p["bottom"][1]
+	var k: float = maxf(left, right) / TERRACE_FILL   ## sprite px per lot
+	# the plot in lots: mirrored, the down-left face runs along v instead of u
+	var du := (right if flip else left) / k
+	var dv := (left if flip else right) / k
+	var u0 := lot.x + (1.0 - du) * 0.5
+	var v0 := lot.y + (1.0 - dv) * 0.5
+	match side:
+		"pv": v0 = lot.y + 1.0 - dv
+		"pu": u0 = lot.x + 1.0 - du
+		"mv": v0 = lot.y
+		"mu": u0 = lot.x
+		"near":
+			u0 = lot.x + 1.0 - du
+			v0 = lot.y + 1.0 - dv
+		"far":
+			u0 = lot.x
+			v0 = lot.y
+	var s := UNIT_W * 0.5 / k              ## world px per sprite px
+	var bottom := world(u0 + du, v0 + dv)
+	var sx := (tex.get_width() - bx) if flip else bx
+	return Rect2(bottom - Vector2(sx, by) * s, Vector2(tex.get_width(), tex.get_height()) * s)
 
 
 # ---------------------------------------------------------------- picking
@@ -1767,7 +1898,7 @@ func _pick(s: Vector2) -> Dictionary:
 			var b: Business = block.businesses[i]
 			if b.status == Business.Status.DESTROYED:
 				continue
-			var art := _art_for(b)
+			var art := _art_at(block, i)
 			if not _tex.has(art):
 				continue
 			var lot := _lot_units(block, i)
@@ -3610,7 +3741,7 @@ func _draw_building(block: Block, i: int, clip := Vector2(-INF, INF), drawer: Bl
 		else:
 			_draw_rubble(lot)
 		return
-	var art := _art_for(b)
+	var art := _art_at(block, i)
 	if not _tex.has(art):
 		_c.draw_colored_polygon(_diamond(lot.x + 0.1, lot.y + 0.1, 0.8, 0.8), _amb(Color(0.5, 0.4, 0.35)))
 		return
@@ -3752,7 +3883,7 @@ func _draw_shadows() -> void:
 			var b: Business = block.businesses[i]
 			if b.status == Business.Status.DESTROYED:
 				continue
-			var art := _art_for(b)
+			var art := _art_at(block, i)
 			if not _tex.has(art):
 				continue
 			var tall: float = _tex[art].get_height() / float(_tex[art].get_width())
@@ -3898,7 +4029,7 @@ func _draw_markers() -> void:
 			var b: Business = block.businesses[i]
 			var lot := lot_centre_units(block, i)
 			var anchor := world(lot.x, lot.y)
-			var art := _art_for(b)
+			var art := _art_at(block, i)
 			if b.status != Business.Status.DESTROYED and _tex.has(art):
 				var sr := _lot_rect(block, i, art)
 				anchor = sr.position + Vector2(sr.size.x * 0.5, 0)
