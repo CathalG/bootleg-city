@@ -36,6 +36,11 @@ enum EconType {
 	PROPERTY_INVESTMENTS,
 	FINANCIAL_SERVICES,
 	RESIDENCE,   ## no revenue, cannot be extorted (future: safehouses, recruits)
+	# Big buildings (appended, so saved numbers above keep their meaning)
+	CHURCH,      ## a landmark: one building fills its whole block
+	WAREHOUSE,   ## docks: a single-lot brick store
+	FACTORY,     ## docks: a landmark works filling its whole block
+	DOCK_SHED,   ## docks: the pier warehouse that spans two blocks
 }
 
 @export var business_id: String = ""
