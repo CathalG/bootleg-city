@@ -869,12 +869,28 @@ func _build_glow() -> void:
 	_glow = _sprite_from(img)
 
 
-## Traffic-light sprites, painted here: a post with a three-lamp head, one per
-## state (0 green, 1 amber, 2 red), packed into the atlas like everything else.
+## Traffic-light sprites, one per state (0 green, 1 amber, 2 red), packed into
+## the atlas like everything else. Real art in sprites/signals/ (PLACEHOLDERS.md)
+## is used when all three are there; until then they are painted here.
 var _signal_tex: Array[Texture2D] = []
+const SIGNAL_ART := ["signals/traffic-light-green", "signals/traffic-light-amber", "signals/traffic-light-red"]
+## Rubble of a destroyed building: sprites/rubble/rubble-1.png, -2... drawn like a building on its lot.
+var _rubble_art: Array[String] = []
 
 
 func _build_signal_sprites() -> void:
+	for n in range(1, 10):
+		var path := "%srubble/rubble-%d.png" % [ART, n]
+		if ResourceLoader.exists(path):
+			_tex["rubble-%d" % n] = _sprite(path)
+			_rubble_art.append("rubble-%d" % n)
+	var have := true
+	for art_name: String in SIGNAL_ART:
+		have = have and ResourceLoader.exists(ART + art_name + ".png")
+	if have:
+		for art_name: String in SIGNAL_ART:
+			_signal_tex.append(_sprite(ART + art_name + ".png"))
+		return
 	const R := 3                           ## painted at 3x, so it stays crisp zoomed in
 	var lamp_cols := [Color(0.95, 0.18, 0.12), Color(1.0, 0.72, 0.15), Color(0.25, 0.95, 0.45)]   ## top to bottom
 	for state in 3:
@@ -3088,6 +3104,12 @@ func _blit(tex: Texture2D, r: Rect2, flip: bool, modulate_color: Color) -> void:
 
 
 func _draw_rubble(lot: Vector2) -> void:
+	if not _rubble_art.is_empty():
+		var art := _rubble_art[int(lot.x * 7.0 + lot.y * 13.0) % _rubble_art.size()]
+		_blit(_tex[art], _sprite_rect(art, lot), int(lot.x + lot.y) % 2 == 1, _amb(Color.WHITE))
+		var glow_at := world(lot.x + 0.5, lot.y + 0.5)
+		_c.draw_circle(glow_at + Vector2(4, -10), 7.0, _unlit(Color(0.9, 0.35, 0.1, 0.35)))
+		return
 	_c.draw_colored_polygon(_diamond(lot.x + 0.08, lot.y + 0.08, 0.84, 0.84), _amb(Color(0.16, 0.13, 0.12)))
 	var c := world(lot.x + 0.5, lot.y + 0.5)
 	for k in 6:
