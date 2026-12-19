@@ -2430,6 +2430,9 @@ func _drive(delta: float) -> void:
 	var lanes := {}
 	for car in _cars:
 		if car.get("tram", false):
+			if car.get("hold", 0.0) > 0.0:
+				car["hold"] = car["hold"] - delta
+				continue                  ## at a stop: people getting on
 			if _tram_blocked(car):
 				continue                  ## something on the track ahead: wait
 			var t: float = car["t"] + car["dir"] * car["speed"] * delta
@@ -2458,6 +2461,9 @@ func _drive(delta: float) -> void:
 		for i in lane.size():
 			var car: Dictionary = lane[i]
 			var target: float = car["cruise"]
+			if car.get("hold", 0.0) > 0.0:
+				car["hold"] = car["hold"] - delta
+				target = 0.0              ## a cab pulled in for a fare
 			if car["piece"] == 1 and car["next"] != car["dir"]:
 				target *= TURN_SLOW
 			elif car["piece"] == 0 and car["next"] != car["dir"] and car["len0"] - car["s"] < 0.5:
