@@ -254,6 +254,7 @@ var citizens: CityCitizens         ## real citizens walking their day (scripts/u
 var motorway: CityMotorway         ## the elevated motorway and its traffic (scripts/ui/city_motorway.gd)
 var harbour: CityHarbour           ## boats on the water behind the docks (scripts/ui/city_harbour.gd)
 var _harbour_layer: Node2D
+var _harbour_shown := false
 var _gang_looks := []              ## gangster walk sheets (6-frame walks); hoods use these when present
 var _hover_citizen := {}           ## the citizen under the mouse, for the name label
 var _hover_wait := 0.0
@@ -355,6 +356,8 @@ func _ready() -> void:
 	# don't shimmer when zoomed out.
 	_ground_layer.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_ground_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_harbour_layer = _make_layer(_draw_harbour_layer)    ## boats: over the water, under every building
+	_harbour_layer.material = _grade_mat
 	_shadow_layer = _make_layer(_draw_shadow_layer)
 	_lamp_layer = _make_layer(_draw_lamp_layer)
 	_lamp_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -764,7 +767,7 @@ func _mover_gap(at: Vector2) -> int:
 
 
 func _world_layers() -> Array[Node2D]:
-	var out: Array[Node2D] = [_ground_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer]
+	var out: Array[Node2D] = [_ground_layer, _harbour_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer]
 	out.append_array(_band_layers)
 	out.append_array(_gap_layers)
 	out.append(_edges_layer)
@@ -1748,6 +1751,7 @@ func _process(delta: float) -> void:
 			_spawn_cars()
 			_spawn_trams()
 			_spawn_walkers()
+			motorway.spawn()
 		if citizens.grid != grid:
 			var game := get_node_or_null("/root/GameState")
 			if game != null and game.population != null:
@@ -1756,6 +1760,14 @@ func _process(delta: float) -> void:
 		for w in _walkers:
 			w["p"] = fposmod(w["p"] + w["dir"] * WALK_SPEED * delta, 4.0 * _ring_side())
 		_drive(delta)
+		motorway.step(delta)
+		harbour.step(delta)
+		if harbour.any_visible(Rect2(to_world(Vector2.ZERO), size / zoom)):
+			_harbour_layer.queue_redraw()
+			_harbour_shown = true
+		elif _harbour_shown:
+			_harbour_shown = false
+			_harbour_layer.queue_redraw()
 		citizens.step(delta)
 		_step_hover(delta)
 		_sort_movers()
@@ -1826,6 +1838,12 @@ func _draw_ground_layer() -> void:
 
 
 ## Territory wash and block highlights: change with play, so kept off the streets layer.
+func _draw_harbour_layer() -> void:
+	_c = _harbour_layer
+	if grid != null and traffic and harbour != null and _harbour_shown:
+		harbour.draw(_harbour_layer)
+
+
 func _draw_marks_layer() -> void:
 	_c = _marks_layer
 	if grid == null:
@@ -1892,6 +1910,16 @@ func _sort_movers() -> void:
 		var r: Rect2 = item[3]
 		if tall.intersects(r):
 			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5 if item[2].has("tex") else 2])
+	# The elevated motorway: deck pieces and piers (static), and the cars on it.
+	for item: Array in motorway.items():
+		var r: Rect2 = item[3]
+		if tall.intersects(r):
+			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5])
+	for car in motorway.cars:
+		var at := motorway.car_units(car)
+		if seen.has_point(world(at.x, at.y)):
+			var srt := motorway.car_sort(car)
+			_gap_movers[mini(srt[0], gaps - 1)].append([srt[1], car, 6])
 	# Traffic lights: a post on two corners of each lit junction, one for each direction.
 	for j: Vector2i in _signal_list():
 		for axis in 2:
@@ -1969,6 +1997,7 @@ func _draw_gap(i: int) -> void:
 			0: _draw_car(m[1])
 			1: _draw_walker(m[1])
 			4: citizens.draw_walker(m[1])
+			6: motorway.draw_car(m[1])
 			3: _draw_signal(m[1])
 			5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(Color.WHITE))
 			_: _draw_prop(m[1])

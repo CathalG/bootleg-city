@@ -1,0 +1,146 @@
+extends RefCounted
+class_name CityMotorway
+## The elevated motorway: a concrete deck on piers running the length of the
+## city along the street line grid.motorway_line, with traffic in four lanes
+## (two each way) on top. The street underneath stays open.
+##
+## The deck is cut into short pieces and the cars on it are sorted into the
+## same per-depth gap layers as street traffic, so buildings in front of the
+## motorway cover it and buildings behind it are covered by it. Deck and piers
+## are painted in code (CityPlaceholders); piers load sprites/motorway/pier.png if present.
+
+var view: IsoCityView
+var cars: Array[Dictionary] = []     ## {u, lane (v offset), dir, speed, kind}
+var _items: Array = []               ## [gap, depth, item, world rect]: deck pieces and piers
+var _items_for: CityGrid = null
+var _deck: Array = []                ## [texture, image px of the piece's (0,0,0), k]
+var _pillar: Array = []
+
+const ART_PIER := "res://assets/art/sprites/motorway/pier.png"
+const LANES := [-0.85, -0.3, 0.3, 0.85]      ## across the deck from its middle; +v lanes drive +u
+const LANE_SPEED := [1.7, 1.25, 1.25, 1.7]   ## lots per second: fast lanes on the outside
+const CAR_SPACING := 3.2                      ## lots between cars in a lane, on average
+const FADE := 1.2                             ## cars fade in and out over this many lots at the city's edges
+const DECK_AFTER := 50.0                      ## deck pieces sort after everything else in their gap
+const CARS_AFTER := 60.0                      ## and the cars on them after the deck
+
+
+func build_sprites() -> void:
+	var d := CityPlaceholders.deck_piece()
+	_deck = [view._sprite_from(d[0]), d[1], d[2]]
+	var p := CityPlaceholders.deck_pillar(IsoCityView.MOTOR_H - CityPlaceholders.DECK_FASCIA)
+	if ResourceLoader.exists(ART_PIER):
+		var t: Texture2D = load(ART_PIER)
+		var img := t.get_image()
+		## drop-in pier: foot at the bottom middle, drawn 0.46 lots wide
+		_pillar = [view._sprite_from(img), Vector2(img.get_width() * 0.5, img.get_height() * 0.97), img.get_width() / (IsoCityView.UNIT_W * 0.46)]
+	else:
+		_pillar = [view._sprite_from(p[0]), p[1], p[2]]
+
+
+func line() -> int:
+	return view.grid.motorway_line if view.grid != null else -1
+
+
+func mid() -> float:
+	return view._street_mid(line())
+
+
+## Static pieces (deck and piers) for _sort_movers.
+func items() -> Array:
+	var grid := view.grid
+	if _items_for == grid or _deck.is_empty():
+		return _items
+	_items_for = grid
+	_items.clear()
+	var k := line()
+	if k < 0:
+		return _items
+	var m := mid()
+	var span := view._span()
+	# deck pieces
+	var tex: Texture2D = _deck[0]
+	var o: Vector2 = _deck[1]
+	var sc: float = _deck[2]
+	var size := tex.get_size() / sc
+	var piece := CityPlaceholders.DECK_PIECE
+	var u := 0.0
+	while u < span - 0.001:
+		var p := IsoCityView.world(u, m) - Vector2(0, IsoCityView.MOTOR_H)
+		var r := Rect2(p - o / sc, size)
+		var centre := Vector2(u + piece * 0.5, m)
+		_items.append([view._mover_gap(centre), centre.x + centre.y + DECK_AFTER, {"tex": tex, "rect": r, "flip": false}, r])
+		u += piece
+	# piers on both kerbs, three to a block
+	var ptex: Texture2D = _pillar[0]
+	var po: Vector2 = _pillar[1]
+	var ps: float = _pillar[2]
+	var psize := ptex.get_size() / ps
+	var w: float = view._lw[k]
+	for seg in maxi(grid.width, grid.height):
+		for f in [0.5, 1.5, 2.5]:
+			for c in [view._ls[k] + 0.2, view._ls[k] + w - 0.2]:
+				var at := Vector2(view._bs(seg) + f, c)
+				var r := Rect2(IsoCityView.world(at.x, at.y) - po / ps, psize)
+				_items.append([view._mover_gap(at), at.x + at.y, {"tex": ptex, "rect": r, "flip": false}, r])
+	return _items
+
+
+func spawn() -> void:
+	cars.clear()
+	if line() < 0:
+		return
+	var span := view._span()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1929
+	for li in LANES.size():
+		var u := rng.randf_range(0.0, CAR_SPACING)
+		while u < span:
+			var kind: String = IsoCityView.VEHICLE_KINDS[rng.randi() % IsoCityView.VEHICLE_KINDS.size()]
+			cars.append({"u": u, "lane": LANES[li], "dir": 1 if LANES[li] > 0.0 else -1, "speed": LANE_SPEED[li], "kind": kind})
+			u += CAR_SPACING * rng.randf_range(0.7, 1.4)
+
+
+func step(delta: float) -> void:
+	if cars.is_empty():
+		return
+	var span := view._span()
+	for car in cars:
+		car["u"] = fposmod(car["u"] + car["dir"] * car["speed"] * delta, span)
+
+
+func car_units(car: Dictionary) -> Vector2:
+	return Vector2(car["u"], mid() + car["lane"])
+
+
+## [gap, depth] to sort a deck car by: the gap of its front end, so the deck
+## piece it is driving onto never paints over its bonnet.
+func car_sort(car: Dictionary) -> Array:
+	var at := car_units(car)
+	var front := at + Vector2(0.3 * car["dir"], 0)
+	return [view._mover_gap(front), at.x + at.y + CARS_AFTER]
+
+
+func draw_car(car: Dictionary) -> void:
+	var at := car_units(car)
+	var span := view._span()
+	var a := clampf(minf(at.x, span - at.x) / FADE, 0.0, 1.0)
+	if a <= 0.01:
+		return
+	var heading := IsoCityView.world(car["dir"], 0).normalized()
+	var kind: String = car["kind"]
+	var tex: Texture2D = view._car_tex.get(kind + "/" + view._facing(heading))
+	var ref: Texture2D = view._car_tex.get(kind + "/sw")
+	if tex == null or ref == null:
+		return
+	var p := IsoCityView.world(at.x, at.y) - Vector2(0, IsoCityView.MOTOR_H)
+	var w := IsoCityView.UNIT_W * IsoCityView.CAR_WIDTH * tex.get_width() / ref.get_width()
+	var h := tex.get_height() * w / tex.get_width()
+	var lights: float = view.mood["lights"]
+	if lights > 0.05 and heading.y > 0.0:
+		var ahead := p + heading * IsoCityView.UNIT_W * 0.3
+		var g := Vector2(IsoCityView.UNIT_W * 0.28, IsoCityView.UNIT_H * 0.28)
+		view._c.draw_texture_rect(view._glow, Rect2(ahead - g, g * 2.0), false, Color(1, 0.9, 0.6, 0.5 * lights * a))
+	var col := view._amb(Color.WHITE)
+	col.a = a
+	view._blit(tex, Rect2(Vector2(p.x - w * 0.5, p.y - h * 0.62), Vector2(w, h)), false, col)

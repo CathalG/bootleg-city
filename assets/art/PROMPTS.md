@@ -254,3 +254,53 @@ Replaces the self-painted `assets/art/ground/yard.png` (inner yards of blocks).
 ```
 A seamless, tileable TOP-DOWN texture of a 1920s city back yard: packed grey-brown dirt with cinders, a few cracked flagstones half sunk in the mud, puddle stains, scattered bits of gravel and straw. Hand-painted pixel-art look, muted palette, even flat lighting with no shadows or highlights that would show when tiled, no objects taller than a pebble. Square image, edges must wrap seamlessly left-right and top-bottom. No text.
 ```
+
+## 18. Parish church filling a whole block (attach reference/sheet-01-reference.png)
+Replaces the code-painted church. Save as `sprites/landmarks/church.png`. Remember the asset-pass rule: the building fills its block to the edges.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw ONE large 1920s American Catholic PARISH CHURCH that fills an entire city block: a square plot seen as a 2:1 diamond, exactly 3 times as wide as one building lot in the reference. Grey limestone, a long nave with a steep slate roof, short transepts, tall arched stained-glass windows, and a square bell tower with a copper-green spire and cross at the front corner facing down-left, with the main doors at its foot. A small churchyard of grass and headstones and an iron fence fills the rest of the plot right to its edges. The plot's diamond must reach the left, right and bottom edges of the drawing (bottom corner of the plot at the bottom of the image). No street, no shadow beyond the plot, no text or signs. Flat solid magenta (#FF00FF) background.
+```
+Variants for later: a red-brick Protestant church, a synagogue, a Polish church with twin towers.
+
+## 19. Factory filling a dock block (attach reference/sheet-01-reference.png)
+Save as `sprites/landmarks/factory.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw ONE 1920s American FACTORY that fills an entire city block (a square plot seen as a 2:1 diamond, 3 times as wide as one lot in the reference): a long red-brick works with a sawtooth roof of glazed north lights, a three-storey brick office block with rows of windows along the down-left street side, a tall round brick chimney stack at the near corner, loading doors, and a cinder yard with crates and a parked delivery truck filling the plot to its edges. The plot's diamond reaches the left, right and bottom edges of the image. No street, no smoke beyond a faint wisp, no text or company names. Flat solid magenta (#FF00FF) background.
+```
+
+## 20. Pier warehouse spanning two blocks (attach reference/sheet-01-reference.png)
+The docks' unique building. Save as `sprites/landmarks/pier-warehouse.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw ONE very long 1920s waterfront PIER WAREHOUSE on a rectangular plot seen in 2:1 isometric: the plot is about 7 lots long running from upper-left to lower-right (along the isometric grid) and 3 lots deep. A corrugated-iron and timber shed with a low pitched roof running the full length, a row of big sliding cargo doors along the down-left side, clerestory windows above them, a gable end facing down-right with double cargo doors, a railway siding along the down-left edge of the plot, and a concrete apron filling the plot to its edges. The plot's corners reach the left, right and bottom edges of the image. No water, no ships, no text or painted names. Flat solid magenta (#FF00FF) background.
+```
+
+## 21. Dock warehouse, one lot (attach reference/sheet-01-reference.png)
+Replaces the borrowed wholesale warehouse. Save as `sprites/landmarks/dock-warehouse.png` (then point `ECON_ART["WAREHOUSE"]` at it).
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw 3 variants of a small 1920s DOCKSIDE BRICK WAREHOUSE, each on exactly one square lot like the buildings in the reference: three or four storeys of soot-stained brick, a hoist beam with a pulley over stacked loading doors, ground-floor cargo doors, barrels and crates on the pavement. Variant 2 with a painted (blank) wall sign and a water tank; variant 3 a timber-and-iron single-storey store. Laid out in one row with lots of space between them. No text, no shadow beyond the lot. Flat solid magenta (#FF00FF) background.
+```
+
+## 22. Park railings and gate posts (attach reference/sheet-01-reference.png)
+Optional: the code-drawn railings may be good enough.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw a short straight run of black WROUGHT-IRON PARK RAILING (spear-topped bars between two rails, about waist high on the people in the reference) running down-right along the isometric grid, and separately a matching gate post with a ball finial, and a pair of open iron park gates. Lots of space between the pieces. No ground, no shadow, no text. Flat solid magenta (#FF00FF) background.
+```
+
+## 23. Elevated motorway deck and piers (attach reference/sheet-01-reference.png)
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw pieces of a late-1920s ELEVATED HIGHWAY (like New York's West Side Elevated Highway): 1. a straight section of the deck running down-right along the isometric grid, four lanes of grey asphalt with white lane lines, low concrete parapets with ornamental panels on both edges, and a deep concrete fascia beam under the near edge; the two cut ends of the section must be clean straight lines so sections tile end to end. 2. a single square concrete support pier with a flared cap, tall enough that a tram passes under it. Lots of space between them, no ground, no shadow, no cars, no text. Flat solid magenta (#FF00FF) background.
+```
+
+## 24. Harbour water, quay and pier planks (no reference needed for water)
+```
+A seamless, tileable TOP-DOWN texture of dark harbour water in a 1920s port: grey-green, slightly oily, small choppy ripples and a few lighter glints, no boats or objects. Hand-painted pixel-art look, muted palette, even lighting. Square, edges wrap seamlessly. No text.
+```
+Then, with reference/sheet-01-reference.png attached: a long straight granite QUAY EDGE strip running down-right (dressed stone blocks, iron mooring rings, a bollard) and a TIMBER PIER section (weathered planks across, piles below), each tiling end to end. Flat solid magenta (#FF00FF) background.
+
+## 25. Boats in 8 headings (attach reference/sheet-01-reference.png and one of the vehicle sheets)
+One sheet per boat, like the cars (PROMPTS.md #8). Cut into `sprites/boats/<kind>/<s|sw|w|nw|n|ne|e|se>.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw the same 1920s harbour TUGBOAT 8 times in a 4 x 2 grid, one for each compass heading (south, south-west, west, north-west, north, north-east, east, south-east), identical scale and waterline in every view: black hull with a red boot-top, a rope fender on the bow, a white wheelhouse, a tall black funnel with a red band. Only the hull's waterline, no water around it, no wake, no shadow, no text. Flat solid magenta (#FF00FF) background.
+```
+Repeat with: a coal BARGE (long flat black hull, low deckhouse at the stern, heaped cargo), a covered LIGHTER (low hull, tarpaulin-covered cargo and crates), and a small coastal STEAMER (black hull, white two-deck superstructure, two buff funnels).
+

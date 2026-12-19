@@ -46,6 +46,7 @@ Tool names used below:
 | `assets/art/sprites/citizens/*`, `assets/art/sprites/gangsters/*` (sliced 6x3 walk/idle grids) | Source above, keyed and cut by Claude-written `assets/art/tools/slice_walk_sheet.py` | 2026-12-19 | PROMPTS.md #12 | claude/project-thread-09t8sk |
 | Citizen street life code (`scripts/ui/city_citizens.gd`: schedules, footpath routing, crossings, trams/taxis, night crowds, hover label) | Claude | 2026-12-19 | n/a (code) | claude/project-thread-09t8sk |
 | Overhead tram wires and poles (`iso_city_view.gd` `_build_wire_sprites()`, `_overhead()`): wires painted in code; poles reuse the Gemini telephone pole (sheet-01) until a real pole sprite lands | Claude (code-drawn, no generated images) | 2026-12-19 | n/a (code); pole prompt PROMPTS.md #14 | claude/project-thread-e9sjk0 |
+| City layout stand-ins painted in code: church, factory, pier warehouse, park railings, elevated motorway deck and piers, harbour water, quay, piers and boats (`scripts/ui/city_placeholders.gd`, `city_motorway.gd`, `city_harbour.gd`, `iso_city_view.gd`); Gemini prompts for the real sprites in `assets/art/PROMPTS.md` #18-25 | Claude (code-drawn, no generated images) | 2026-12-19 | n/a (code); prompts PROMPTS.md #18-25 | claude/project-thread-bkp6cy |
 
 ## 2. Art: UI / HUD (player-facing)
 
@@ -84,6 +85,7 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | Game vision doc and mechanics spec (claude.ai artifacts, see project memory `game-vision.md`) | Claude | 2026-12-16 onward | Project chat and threads | Internal design docs, not shipped |
 | Action menu text: categories, action names and tooltips, donation/bribe tiers, scouting reports, result lines (`scripts/data/action_catalog.gd`, `scripts/systems/action_system.gd`); racket blurbs and rules (`scripts/data/racket_defs.gd`; racket NAMES are placeholders taken from Gangsters: Organized Crime at Cathal's request, to be replaced before launch) | Claude | 2026-12-18 | Thread "Overhaul the action menu", Cathal's action brief; design in `docs/ACTIONS.md` | claude/project-thread-c37a06 |
 | Crew and personnel text: crew names, weapon and vehicle names and tooltips, recruit and thug wording, extort result lines (`scripts/data/crew_defs.gd`, `scripts/systems/crew_system.gd`, `scripts/ui/personnel_screen.gd`, `autoload/TurnManager.gd`) | Claude | 2026-12-18 | Thread "Build crews, captains and recruitment", Cathal's brief | claude/project-thread-5pcn4q |
+| Neighbourhood mix and new building names (church names, "Pier warehouse", "Factory", staff titles such as Wharfinger and Parish priest) (`scripts/systems/city_grid.gd`, `scripts/data/business_defs.gd`, `population_defs.gd`) | Claude | 2026-12-19 | Thread "Reshape the city into real neighbourhoods" | claude/project-thread-bkp6cy |
 
 ## 5. Code (internal; see Steam notes)
 
