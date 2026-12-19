@@ -858,14 +858,38 @@ func _move(w: Dictionary, dt: float) -> bool:
 			# Nobody vanishes from a stop in view without a tram or cab: off screen
 			# they may give up waiting (taken to have caught one we didn't draw).
 			var limit := GIVE_UP if not w.get("seen", false) else GIVE_UP * 6.0
-			if w["t"] < limit and ((_frame + int(w["ci"])) % 4 != 0 or not _ride_here(w)):
+			if w["t"] < limit:
+				if (_frame + int(w["ci"])) % 4 != 0:
+					return true
+				var v := _ride_here(w)
+				if v.is_empty():
+					return true
+				# it pulls up: walk to its door and fade as they step aboard
+				v["hold"] = maxf(v.get("hold", 0.0), 1.0)
+				w["ride_v"] = v
+				w["state"] = "boarding"
+				w["t"] = 0.0
+				w.erase("face")
+				_free_slot(w)
 				return true
-			_free_slot(w)
-			if w.has("after"):
-				w["state"] = "ride"
-				w["t"] = w["ride"]
-				return true
-			return false                     ## off the map
+			return _board(w)                 ## gave up off screen: taken to have caught one
+		"boarding":
+			var v: Dictionary = w["ride_v"]
+			v["hold"] = maxf(v.get("hold", 0.0), 0.4)      ## keep it waiting while they get on
+			var target: Vector2 = view._car_units(v)
+			var to_door: Vector2 = w["pos"] - target
+			var door := target + to_door.normalized() * (0.16 if v.get("tram", false) else 0.11)
+			var step: Vector2 = door - w["pos"]
+			var go: float = SPEED * 1.15 * dt
+			w["t"] += dt
+			w["alpha"] = clampf(step.length() / (SPEED * 1.15 * FADE), 0.0, 1.0)
+			if step.length() <= go or w["t"] > 4.0:
+				w.erase("ride_v")
+				return _board(w)
+			w["head"] = step.normalized()
+			w["pos"] += w["head"] * go
+			w["dist"] = w.get("dist", 0.0) + go
+			return true
 		"ride":
 			w["t"] -= dt
 			if w["t"] > 0.0:
@@ -874,23 +898,26 @@ func _move(w: Dictionary, dt: float) -> bool:
 			w.erase("after")
 			w.erase("face")
 			var stop: int = after[0]
+			var off_at: Vector2                 ## where they step down, out in the road
 			if stop < 0:                     ## out of the cab at the kerb, across to the door
 				var fin: Dictionary = after[1]
 				var dd: Dictionary = _doors.get(after[2].get("door", ""), {})
-				var kerb: Vector2 = fin["pos"] + (dd["out"] * 0.07 if not dd.is_empty() else Vector2.ZERO)
-				w["pts"] = PackedVector2Array([kerb, fin["pos"]])
-				w["cross"] = [null, null]
+				var out: Vector2 = dd["out"] if not dd.is_empty() else Vector2.ZERO
+				var kerb: Vector2 = fin["pos"] + out * 0.07
+				off_at = kerb + out * 0.22
+				w["pts"] = PackedVector2Array([off_at, kerb, fin["pos"]])
+				w["cross"] = [null, null, null]
 				w["seg"] = 0
 				w["s"] = 0.0
-				w["pos"] = kerb
 			else:
-				w["pos"] = _node_pos[stop]
-				_route_into(w, after[1], _node_pos[stop], [stop])
+				off_at = _node_pos[stop] + _towards_avenue(stop) * 0.3
+				_route_into(w, after[1], off_at, [stop])
+			w["pos"] = off_at
 			w["then"] = "enter"
 			var to: Dictionary = w["to"]
 			if to.has("door") and w["linger"] > 0.0 and _hash01(w["pid"], day) < OUTSIDE.get(_doors[to["door"]]["type"], 0.0):
 				w["then"] = "loiter"
-			w.erase("door_from")
+			w["door_from"] = off_at              ## fades in on the first step, like out of a door
 			_door_in_at_end(w)
 			w["state"] = "walk"
 			return true
@@ -1023,8 +1050,19 @@ func _arrive(w: Dictionary) -> bool:
 	return false
 
 
-## Is a tram (at a stop) or a taxi (hailing) passing close enough to get on?
-func _ride_here(w: Dictionary) -> bool:
+## Aboard: ride on unseen, or off the map for good.
+func _board(w: Dictionary) -> bool:
+	_free_slot(w)
+	w["alpha"] = 1.0
+	if w.has("after"):
+		w["state"] = "ride"
+		w["t"] = w["ride"]
+		return true
+	return false
+
+
+## Is a tram (at a stop) or a taxi (hailing) passing close enough to get on? ({} if not)
+func _ride_here(w: Dictionary) -> Dictionary:
 	var want_tram: bool = w["state"] == "board"
 	var at: Vector2 = w["pos"]
 	var near: Dictionary = view._near
@@ -1040,8 +1078,19 @@ func _ride_here(w: Dictionary) -> bool:
 				if not want_tram and v.get("kind", "") != "taxi":
 					continue
 				if (e[0] as Vector2).distance_to(at) < (CATCH if want_tram else CATCH * 0.6):
-					return true
-	return false
+					return v
+	return {}
+
+
+## From a tram stop corner towards the avenue the trams run on.
+func _towards_avenue(stop: int) -> Vector2:
+	var j := stop / 4
+	var jx := j % (_n + 1)
+	var jy := j / (_n + 1)
+	var at := _node_pos[stop]
+	if view.is_avenue(jx):
+		return Vector2(signf(view._street_mid(jx) - at.x), 0.0)
+	return Vector2(0.0, signf(view._street_mid(jy) - at.y))
 
 
 ## A spot in the crowd outside a door: along the frontage either side of it,
@@ -1170,7 +1219,7 @@ func draw_walker(w: Dictionary) -> void:
 	var look: Dictionary = _looks[w["look"]]
 	var frame: Texture2D
 	var flip := false
-	if w["state"] == "walk" or w.has("moving"):
+	if w["state"] == "walk" or w["state"] == "boarding" or w.has("moving"):
 		var head: Vector2 = w["head"]
 		var towards_viewer := head.x > 0.0 or head.y > 0.0
 		var frames: Array = look["walk_dl" if towards_viewer else "walk_ul"]
