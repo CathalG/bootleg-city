@@ -17,6 +17,18 @@ from PIL import Image
 CELL_W, CELL_H = 112, 128
 ADULT_H = 112          # an adult figure's height in the cell, px
 BASE = 124             # feet line in the cell
+# Walk frames to keep, per sheet and row (0 = down-left, 1 = up-left), in play
+# order. Generated sheets swap the carried item between hands in some frames,
+# or turn the body; those frames flicker or make the walk look like a skip,
+# so they're left out. Kept frames go in the first cells; the rest stay empty.
+FRAMES = {
+    "businessman": {1: [1, 2, 4, 5]},
+    "newsboy": {0: [0, 1, 4], 1: [0, 2, 3, 5]},
+    "older-woman": {0: [0, 1, 3, 4], 1: [0, 1, 3, 4]},
+    "woman-evening": {0: [0, 2, 3, 5], 1: [0, 1, 3, 4]},
+    "workman": {0: [0, 1, 2, 5], 1: [3, 4, 5, 1]},
+    "gangster-a": {0: [3, 4, 5], 1: [0, 1, 2, 3, 4]},
+}
 SIZE = {"newsboy": 0.7, "woman-day": 0.96, "woman-evening": 0.95}   # drawn adult-size on the sheet; shrink here
 
 
@@ -91,13 +103,18 @@ def heights(path):
 def slice_sheet(path, out, scale):
     rgba = key_magenta(Image.open(path))
     rows = figures(rgba)
-    sheet = Image.new("RGBA", (CELL_W * 6, CELL_H * 3), (0, 0, 0, 0))
+    cols = max(6, max(len(r) for r in rows[:2]))       # 6- or 8-frame walks
+    sheet = Image.new("RGBA", (CELL_W * cols, CELL_H * 3), (0, 0, 0, 0))
     src = Image.fromarray(rgba, "RGBA")
+    keep = FRAMES.get(Path(path).stem, {})
     for r, figs in enumerate(rows):
-        want = 6 if r < 2 else 4
+        want = cols if r < 2 else 4
         if len(figs) != want:
             print(f"  {Path(path).name}: row {r + 1} has {len(figs)} figures (expected {want})")
-        for c, box in enumerate(figs[:want]):
+        figs = figs[:want]
+        if r in keep:
+            figs = [figs[k] for k in keep[r] if k < len(figs)]
+        for c, box in enumerate(figs):
             x0, y0, x1, y1 = box
             cx = leg_centre(rgba, box)
             fig = src.crop(box)

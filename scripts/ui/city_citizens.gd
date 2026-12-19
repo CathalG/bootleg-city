@@ -19,11 +19,14 @@ class_name CityCitizens
 const SHARE := 0.2                   ## share of the city that has a visible day
 const NIGHT_SHARE := 0.5             ## a bigger share can be seen on a night out (the rest of their day stays unseen)
 const MAX_ACTIVE := 900              ## most people on the streets at once (the rest just arrive)
-const SPEED := 0.38                  ## lots per second
+const SPEED := 0.32                  ## lots per second (an easy walk)
+const STRIDE := 0.24                 ## lots walked per full walk cycle (two steps)
 const CROSS_HURRY := 1.25            ## people walk a little faster over a road
 const RIDE_OVER := 13.0              ## trips longer than this (lots) go by tram
 const RIDE_SPEED := 1.6              ## lots per second, tram ride (unseen)
 const TAXI_SPEED := 1.4
+const INSIDE := 0.26                 ## how far in from the footpath centre people walk before they're gone
+const FADE := 0.2                    ## seconds to fade in or out at the door
 const CATCH := 1.3                   ## a tram or taxi this near (lots) picks them up
 const GIVE_UP := 20.0                ## seconds at a stop before they're taken to be on one we didn't see
 const CELL_H := 27.4                 ## sprite cell height in world px at zoom 1 (an adult is ~24 px, as tall as a sedan's roof)
@@ -133,12 +136,16 @@ func load_sheet(path: String) -> Dictionary:
 	var img := tex.get_image()
 	if img.is_compressed():
 		img.decompress()
-	var cw := img.get_width() / 6
 	var ch := img.get_height() / 3
+	var cw := ch * 112 / 128                 ## cells are 112 x 128 (slice_walk_sheet.py); 6 or 8 across
 	var look := {"walk_dl": [], "walk_ul": [], "idle": []}
-	for col in 6:
-		look["walk_dl"].append(view._sprite_from(img.get_region(Rect2i(col * cw, 0, cw, ch))))
-		look["walk_ul"].append(view._sprite_from(img.get_region(Rect2i(col * cw, ch, cw, ch))))
+	for col in img.get_width() / cw:
+		# a sheet can use fewer walk frames: empty cells are skipped
+		for row in 2:
+			var cell := img.get_region(Rect2i(col * cw, row * ch, cw, ch))
+			if not cell.get_used_rect().has_area():
+				continue
+			look["walk_dl" if row == 0 else "walk_ul"].append(view._sprite_from(cell))
 	for col in 4:
 		look["idle"].append(view._sprite_from(img.get_region(Rect2i(col * cw, ch * 2, cw, ch))))
 	return look
@@ -585,6 +592,7 @@ func _start_trip(i: int, to: Dictionary, linger: float, doing: String) -> void:
 		for w in walkers:
 			if w["ci"] == i:
 				w["gone"] = true
+				_free_slot(w)
 		_active -= 1
 		c["busy"] = false
 	var from: Dictionary = c["at"]
@@ -604,6 +612,43 @@ func _start_trip(i: int, to: Dictionary, linger: float, doing: String) -> void:
 ## A walker's route: [points], [crossing per leg], plus a tram ride in the
 ## middle for a long trip (legs before "ride_at" are walked to the stop).
 func _walker_for(i: int, from: Dictionary, to: Dictionary, linger: float) -> Dictionary:
+	var w := _walker_route(i, from, to, linger)
+	if w.is_empty():
+		return w
+	if from.has("door"):
+		_door_step(w, from["door"], true)
+	_door_in_at_end(w)
+	return w
+
+
+## Out through the door at the start (first=true) or in through it at the end:
+## a short straight walk between the footpath and a step inside the building,
+## fading in or out over FADE seconds at the inside end. While on it they are
+## sorted as if at the door, so the building doesn't hide them at once.
+func _door_step(w: Dictionary, door: String, first: bool) -> void:
+	var d: Dictionary = _doors.get(door, {})
+	if d.is_empty():
+		return
+	var inside: Vector2 = d["pos"] - d["out"] * INSIDE
+	var pts: PackedVector2Array = w["pts"]
+	if first:
+		pts.insert(0, inside)
+		w["cross"].insert(0, null)
+		w["pos"] = inside
+		w["door_from"] = d["pos"]
+	else:
+		pts.append(inside)
+		w["cross"].append(null)
+		w["door_to"] = d["pos"]
+	w["pts"] = pts
+
+
+func _door_in_at_end(w: Dictionary) -> void:
+	if w["then"] == "enter" and w["to"].has("door") and not w.has("after"):
+		_door_step(w, w["to"]["door"], false)
+
+
+func _walker_route(i: int, from: Dictionary, to: Dictionary, linger: float) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([i, _next_trip, day])
 	var start := _place_ends(from)
@@ -763,6 +808,7 @@ func step(delta: float) -> void:
 		if _move(w, dt):
 			keep.append(w)
 		else:
+			_free_slot(w)
 			_active -= 1
 			_people[w["ci"]]["busy"] = false
 	walkers = keep
@@ -780,6 +826,7 @@ func _move(w: Dictionary, dt: float) -> bool:
 			if _may_cross(cr, w["pts"][leg], w["pts"][leg + 1]):
 				w["state"] = "walk"
 				w["cleared"] = true
+				_free_slot(w)
 				_crossing_go[_cross_key(cr, w["pts"][leg])] = _time
 			return true
 		"loiter":                            ## outside the door, chatting
@@ -791,6 +838,7 @@ func _move(w: Dictionary, dt: float) -> bool:
 			w["t"] += dt
 			if w["t"] < GIVE_UP and ((_frame + int(w["ci"])) % 4 != 0 or not _ride_here(w)):
 				return true
+			_free_slot(w)
 			if w.has("after"):
 				w["state"] = "ride"
 				w["t"] = w["ride"]
@@ -820,6 +868,8 @@ func _move(w: Dictionary, dt: float) -> bool:
 			var to: Dictionary = w["to"]
 			if to.has("door") and w["linger"] > 0.0 and _hash01(w["pid"], day) < OUTSIDE.get(_doors[to["door"]]["type"], 0.0):
 				w["then"] = "loiter"
+			w.erase("door_from")
+			_door_in_at_end(w)
 			w["state"] = "walk"
 			return true
 	return true
@@ -838,12 +888,13 @@ func _walk(w: Dictionary, dt: float) -> bool:
 		if w["s"] == 0.0 and cr != null and w["state"] == "walk" and not w.get("cleared", false):
 			if not _may_cross(cr, a, b):
 				w["state"] = "wait"
-				w["pos"] = a + _spread(w, b - a)
+				w["pos"] = a + _kerb_spot(w, a, b - a)
 				return true
 			_crossing_go[_cross_key(cr, a)] = _time
 		var length := a.distance_to(b)
 		var sp: float = w["speed"] * (CROSS_HURRY if cr != null else 1.0)
 		w["s"] += sp * left
+		w["dist"] = w.get("dist", 0.0) + sp * left
 		w["cleared"] = cr != null
 		if w["s"] >= length:
 			left = (w["s"] - length) / sp
@@ -855,15 +906,60 @@ func _walk(w: Dictionary, dt: float) -> bool:
 		var dir := (b - a) / maxf(length, 0.001)
 		w["head"] = dir
 		var lane: float = 0.03 + w["jit"].x * 0.05      ## keep to the right, each at their own spot
-		w["pos"] = a.lerp(b, clampf(w["s"] / maxf(length, 0.001), 0.0, 1.0)) + Vector2(-dir.y, dir.x) * lane
+		var seg: int = w["seg"]
+		var t := clampf(w["s"] / maxf(length, 0.001), 0.0, 1.0)
+		var inside_from: bool = seg == 0 and w.has("door_from")
+		var inside_to: bool = w.has("door_to") and seg >= pts.size() - 2
+		w["alpha"] = 1.0
+		w.erase("sort_at")
+		if inside_from or inside_to:
+			lane = 0.0                       ## straight through the door
+			w["sort_at"] = w["door_from"] if inside_from else w["door_to"]
+			var fade_len: float = sp * FADE
+			w["alpha"] = clampf(w["s"] / fade_len, 0.0, 1.0) if inside_from else clampf((length - w["s"]) / fade_len, 0.0, 1.0)
+			if seg >= pts.size() - 1:
+				w["alpha"] = 0.0
+		w["pos"] = a.lerp(b, t) + Vector2(-dir.y, dir.x) * lane
 	return true
 
 
-## Where someone waits at a kerb: bunched round the corner, back from the edge.
-func _spread(w: Dictionary, ahead: Vector2) -> Vector2:
+## Crowds take numbered spots, so nobody stands on top of anybody else.
+var _slots := {}                     ## spot key -> Array[bool] taken
+
+
+func _take_slot(w: Dictionary, key) -> int:
+	if not _slots.has(key):
+		_slots[key] = []
+	var used: Array = _slots[key]
+	var n := used.find(false)
+	if n < 0:
+		n = used.size()
+		used.append(true)
+	else:
+		used[n] = true
+	w["slot_key"] = key
+	w["slot"] = n
+	return n
+
+
+func _free_slot(w: Dictionary) -> void:
+	if not w.has("slot_key"):
+		return
+	var used: Array = _slots.get(w["slot_key"], [])
+	var n: int = w["slot"]
+	if n < used.size():
+		used[n] = false
+	w.erase("slot_key")
+
+
+## Where someone waits at a kerb or a tram stop: three abreast at the edge,
+## then rows behind, a little untidy.
+func _kerb_spot(w: Dictionary, at: Vector2, ahead: Vector2) -> Vector2:
+	var n := _take_slot(w, Vector2i(roundi(at.x * 20.0), roundi(at.y * 20.0)))
 	var dir := ahead.normalized()
 	var j: Vector2 = w["jit"]
-	return Vector2(-dir.y, dir.x) * j.x * 0.1 - dir * (0.02 + (j.y + 1.0) * 0.05)
+	var across := Vector2(-dir.y, dir.x) * (float(n % 3) - 1.0) * 0.085
+	return across - dir * (0.03 + float(n / 3) * 0.075) + j * 0.012
 
 
 func _arrive(w: Dictionary) -> bool:
@@ -872,17 +968,26 @@ func _arrive(w: Dictionary) -> bool:
 			var d: Dictionary = _doors.get(w["to"]["door"], {})
 			if d.is_empty():
 				return false
+			# spots either side of the door, a row at the kerb behind them
 			var j: Vector2 = w["jit"]
-			w["pos"] = d["pos"] + d["along"] * j.x * 0.42 + d["out"] * (j.y * 0.07 + 0.02)
+			var n := _take_slot(w, w["to"]["door"])
+			var along: float = [0.0, -0.17, 0.17, -0.34, 0.34][n % 5] + j.x * 0.03
+			var out: float = [0.0, 0.08, -0.05][(n / 5) % 3] + j.y * 0.01
+			if n >= 15:
+				along = j.x * 0.4
+				out = j.y * 0.06
+			w["pos"] = d["pos"] + d["along"] * along + d["out"] * out
 			w["state"] = "loiter"
-			w["face"] = 2 if j.y > 0.4 else (3 if absf(j.x) > 0.3 else (0 if j.y > -0.3 else 1))
-			w["fflip"] = j.x < 0.0 and w["face"] == 3     ## pairs either side of the door face each other
+			# face the door: the middle one looks out, the rest turn to the group
+			var sx: float = (d["along"].x - d["along"].y) * along     ## their offset from the door on screen
+			w["face"] = 2 if n % 5 == 0 else [3, 0, 3, 1][(n + int(j.y > 0.0)) % 4]
+			w["fflip"] = sx < 0.0                ## left of the door: turned to face right, towards it
 			w["t"] = w["linger"] * _seconds_per_hour() * randf_range(0.7, 1.0)
 			return true
 		"board":
 			w["state"] = "board"
 			w["t"] = randf_range(-6.0, 0.0)  ## counts up to GIVE_UP
-			w["pos"] = w["pos"] + _spread(w, w["head"])
+			w["pos"] = w["pos"] + _kerb_spot(w, w["pos"], w["head"])
 			w["face"] = 2
 			return true
 		"hail":
@@ -994,7 +1099,8 @@ func draw_walker(w: Dictionary) -> void:
 		var towards_viewer := head.x > 0.0 or head.y > 0.0
 		var frames: Array = look["walk_dl" if towards_viewer else "walk_ul"]
 		flip = head.x > 0.0 or head.y < 0.0
-		frame = frames[int(_time * 8.0 * w["speed"] / SPEED + w["phase"]) % frames.size()]
+		# a whole cycle (two steps) per STRIDE walked, so feet don't slide
+		frame = frames[int((w.get("dist", 0.0) / STRIDE + w["phase"]) * frames.size()) % frames.size()]
 	else:
 		var face: int = w.get("face", -1)
 		if face < 0:                       ## waiting at a kerb: facing the way they'll go
@@ -1010,6 +1116,9 @@ func draw_walker(w: Dictionary) -> void:
 	var p: Vector2 = view.world(at.x, at.y)
 	# at night people catch the light of the shopfronts and lamps a little, so crowds still read
 	var tint: Color = view._amb(Color.WHITE).lerp(Color(1.0, 0.92, 0.8), 0.3 * float(view.mood["lights"]))
+	tint.a = w.get("alpha", 1.0)
+	if tint.a <= 0.01:
+		return
 	view._blit(frame, Rect2(Vector2(p.x - wd * 0.5, p.y - h * 0.97), Vector2(wd, h)), flip, tint)
 
 

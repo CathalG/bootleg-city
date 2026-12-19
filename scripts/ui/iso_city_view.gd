@@ -686,6 +686,21 @@ func _gap_of(at: Vector2) -> int:
 	return clampi(k, 0, _gap_layers.size() - 1)
 
 
+## The gap for something on the streets (cars, people, signals) at (u, v): in
+## front of every block it is on the +u or +v side of, behind the rest. With
+## a block columns wholly at smaller u and b rows wholly at smaller v, that is
+## gap a + b. (_gap_of, by diagonal centre, put people on a block's far
+## footpath in front of its buildings for half the block's length.)
+func _mover_gap(at: Vector2) -> int:
+	var a := 0
+	while a + 1 < _ls.size() and _ls[a + 1] <= at.x:
+		a += 1
+	var b := 0
+	while b + 1 < _ls.size() and _ls[b + 1] <= at.y:
+		b += 1
+	return clampi(a + b, 0, _gap_layers.size() - 1)
+
+
 func _world_layers() -> Array[Node2D]:
 	var out: Array[Node2D] = [_ground_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer]
 	out.append_array(_band_layers)
@@ -1573,17 +1588,18 @@ func _sort_movers() -> void:
 	for car in _cars:
 		var at := _car_units(car)
 		if seen.has_point(world(at.x, at.y)):
-			_gap_movers[_gap_of(at)].append([at.x + at.y, car, 0])
+			_gap_movers[_mover_gap(at)].append([at.x + at.y, car, 0])
 	for w in _walkers:
 		var at := _walker_units(w)
 		if seen.has_point(world(at.x, at.y)):
-			_gap_movers[_gap_of(at)].append([at.x + at.y, w, 1])
+			_gap_movers[_mover_gap(at)].append([at.x + at.y, w, 1])
 	for w in citizens.walkers:
 		if w["state"] == "ride" or w["gone"]:
 			continue
 		var at: Vector2 = w["pos"]
 		if seen.has_point(world(at.x, at.y)):
-			_gap_movers[_gap_of(at)].append([at.x + at.y, w, 4])
+			var sort_at: Vector2 = w.get("sort_at", at)   ## stepping through a door: sorted as if still at it
+			_gap_movers[_mover_gap(sort_at)].append([sort_at.x + sort_at.y, w, 4])
 	# Street trees, lamps and benches stand in the same gaps as the traffic and
 	# are sorted with it, so a car in front of a tree is drawn in front of it.
 	var tall := seen.grow(UNIT_W * 1.5)
@@ -1599,7 +1615,7 @@ func _sort_movers() -> void:
 		for axis in 2:
 			var at := _signal_at(j, axis)
 			if seen.has_point(world(at.x, at.y)):
-				_gap_movers[_gap_of(at)].append([at.x + at.y, [j, axis, at], 3])
+				_gap_movers[_mover_gap(at)].append([at.x + at.y, [j, axis, at], 3])
 	var moved := seen != _seen_last
 	_seen_last = seen
 	var busy := {}

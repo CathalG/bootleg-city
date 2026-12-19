@@ -170,21 +170,21 @@ Row 4, poor and dying street trees: 10. stunted sapling in a bent, broken iron g
 Lay them out in a clean grid with generous empty space between trees, no text or labels, no shadows on the ground beyond the tree's own pit. Flat solid magenta (#FF00FF) background.
 ```
 
-## 12. Smooth walk cycles: gangster + citizens (attach reference/gangster-01.png for the first sheet)
+## 12. Smooth walk cycles: gangster + citizens (v2, 2026-12-19: 8 frames, item in one hand) (attach reference/gangster-01.png for the first sheet)
 People only walk along the iso streets, so the game needs just TWO drawn headings: down-left (three-quarter front) and up-left (three-quarter back). The game mirrors them for down-right and up-right. Row 3 gives standing poses for people waiting at crossings or chatting outside bars. One character per sheet. After the first good sheet, attach THAT sheet as the style reference for every other one so all the people match.
 
-Slicer expects: 3 rows, flat magenta (#FF00FF) background, figures in a neat grid with clear space between them, feet on one baseline per row, every figure the same height.
+Slicer expects (6 or 8 walk frames both work): 3 rows, flat magenta (#FF00FF) background, figures in a neat grid with clear space between them, feet on one baseline per row, every figure the same height.
 
 ```
 Pixel-art sprite sheet of ONE character for a 1920s isometric city game (2:1 isometric camera, light from the upper left, same style, outline weight and palette as the attached reference).
 
 CHARACTER: [paste one character line from the list below]
 
-Row 1: 6 frames of a smooth walk cycle, walking towards the BOTTOM-LEFT of the screen (three-quarter front view). Frames: left foot forward contact, left foot down, passing, right foot forward contact, right foot down, passing.
-Row 2: the same 6-frame walk cycle walking towards the TOP-LEFT of the screen (three-quarter back view: we see the back of the head and coat).
+Row 1: 8 frames of a smooth, relaxed walk cycle, walking towards the BOTTOM-LEFT of the screen (three-quarter front view). Frames: 1 left heel strikes (left foot forward), 2 weight onto left foot, 3 right leg passing, 4 right foot lifting forward, 5 right heel strikes (right foot forward), 6 weight onto right foot, 7 left leg passing, 8 left foot lifting forward. Small natural steps, knees soft, no high knees, no marching, no skipping; the body bobs only slightly.
+Row 2: the same 8-frame walk cycle walking towards the TOP-LEFT of the screen (three-quarter back view: we see the back of the head and coat).
 Row 3: 4 standing idle poses: facing bottom-left, facing top-left, facing straight down, facing left.
 
-In EVERY frame the head, chest, hips and feet all face the same direction as the row (no twisted torsos, the body never faces the opposite way to the legs). Arms swing opposite to the legs. Same character, same size, same clothes in every frame; feet on the same baseline in each row; frames evenly spaced in a grid with lots of empty space between them. Full body, nothing cropped. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text, labels or frame numbers.
+In EVERY frame the head, chest, hips and feet all face the same direction as the row (no twisted torsos, the body never faces the opposite way to the legs, never turned more towards or away from the camera than the other frames). Anything carried (bag, basket, newspaper, gun, tin, purse) stays in the SAME hand, on the same side of the body, in every frame of both rows; only the free arm swings, opposite to the legs. Same character, same size, same clothes in every frame; feet on the same baseline in each row; frames evenly spaced in a grid with lots of empty space between them. Full body, nothing cropped. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text, labels or frame numbers.
 ```
 
 Character lines (one per sheet; for variety, run a line again with a different skin tone, hair or coat colour):
