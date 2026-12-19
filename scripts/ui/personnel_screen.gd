@@ -172,7 +172,7 @@ static func _pct(m: float) -> String:
 func _member_card(me: GangData, crew: Crew, g: Gangster) -> Control:
 	var p := g.person()
 	var weeks := GameState.current_turn - g.hired_turn
-	var card := PersonCard.new(p, g.wage, g.is_captain, "with you %d week%s" % [weeks, "" if weeks == 1 else "s"])
+	var card := PersonCard.new(p, g.wage, g.is_captain, "with you %d week%s" % [weeks, "" if weeks == 1 else "s"], true)
 	var pid := g.person_id
 	if not g.is_captain:
 		card.actions.add_child(PersonCard.card_button("Make captain", "Give him a crew of his own (%s, and +%s a week)." % [HudStyle.money(CrewDefs.PROMOTE_COST), HudStyle.money(CrewDefs.CAPTAIN_WAGE_BONUS)],

@@ -73,6 +73,18 @@ static func business_problem(action: String, block: Block, slot: int, gang: Gang
 				return "It pays a rival: take it first."
 			if b.status == Business.Status.RESISTING:
 				return "The owner won't sell while holding out."
+		"fortify":
+			if not mine:
+				return "Fortify one of your own businesses (a front or one that pays you)."
+			if b.status == Business.Status.DESTROYED:
+				return "Nothing left to fortify."
+		"upgrade":
+			if not (mine and b.is_front()):
+				return "Upgrade one of your fronts (buy the business first)."
+			if b.is_residence():
+				return "A home has no trade to improve."
+			if b.upgrades.size() >= ActionCatalog.UPGRADE_MAX:
+				return "Already fully fitted out."
 		"open_racket":
 			if not (mine and b.is_front()) and not buying:
 				return "Rackets hide inside one of your fronts (your office counts): buy a business first, then open the racket in it."
@@ -92,9 +104,6 @@ static func block_problem(action: String, block: Block, gang: GangData) -> Strin
 	match action:
 		"donate", "bribe":
 			return ""
-		"defend":
-			if not block.has_any_presence_of(gang.gang_id):
-				return "You have nothing to defend there."
 		"patrol":
 			if not TerritorySystem.can_operate_in(block, gang, _grid()):
 				return "Patrols stay where you operate."
@@ -120,6 +129,12 @@ static func path_problem(path: Array, block: Block, gang: GangData) -> String:
 
 
 # ---------------------------------------------------------------- prices and options
+
+## Price of the next upgrade on a front: a couple of weeks' takings, more
+## for each upgrade it already has.
+static func upgrade_price(b: Business) -> int:
+	return maxi(ActionCatalog.UPGRADE_MIN_PRICE, b.gross_income * 2) * (b.upgrades.size() + 1)
+
 
 static func open_business_price(block: Block, b: Business, gang: GangData) -> int:
 	var price: int
@@ -185,7 +200,7 @@ static func order_cost(order: Dictionary, gang: GangData) -> int:  ## cash, not 
 			return ActionCatalog.BRIBES.get(opt, {}).get("cost", 0)
 		"open_racket":
 			return RacketDefs.get_def(opt).get("cost", 0)
-		"open_business":
+		"open_business", "upgrade":
 			return order.get("price", 0)
 	return 0
 
@@ -357,6 +372,8 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 	var target: String = ActionCatalog.get_def(action).get("target", "")
 	_crew = TurnManager.order_crew(gang, order) if gang.has_crews() else null
 	_mod = CrewSystem.action_modifier(_crew, action) if _crew != null else 1.0
+	if _crew != null:
+		_mod += CrewSystem.assignee_bonus(_crew, action, order.get("gangster_id", -1))
 
 	if target == "business":
 		var slot: int = order.get("slot", -1)
@@ -378,6 +395,8 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 			"scout": return _scout(gang, mode, block, b)
 			"open_business": return _open_business(gang, block, b, order.get("price", 0))
 			"open_racket": return _open_racket(gang, block, b, order.get("option", ""))
+			"fortify": return _fortify(gang, mode, block, b)
+			"upgrade": return _upgrade(gang, block, b, order.get("price", 0))
 	elif action == "patrol":
 		return _patrol(gang, mode, order.get("path", []))
 	else:
@@ -387,7 +406,6 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 		match action:
 			"donate": return _donate(gang, mode, block, order.get("option", ""))
 			"bribe": return _bribe(gang, block, order.get("option", ""))
-			"defend": return _defend(gang, mode, block)
 	return _r(false, "didn't understand an order (%s)." % action, bid)
 
 
@@ -633,13 +651,34 @@ static func _bribe(gang: GangData, block: Block, tier_id: String) -> Dictionary:
 	return _r(true, "%s on %s: %s a week." % [d["name"].to_lower(), bid, HudStyle.money(d["weekly"])], bid)
 
 
-static func _defend(gang: GangData, mode: String, block: Block) -> Dictionary:
+## Fortify (replaced Defend, 2026-12-19): men on the door of one of your
+## businesses this week, which guards its whole block, and a front keeps a
+## little extra garrison for good.
+static func _fortify(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
 	var g := gang.gang_id
-	var strength := ActionCatalog.DEFEND_GUARD * (1.15 if mode == "quiet" else 1.0)
+	var strength := ActionCatalog.FORTIFY_GUARD * (1.15 if mode == "quiet" else 1.0)
 	block.guards[g] = {"guard": maxf(strength, block.guards.get(g, {}).get("guard", 0.0)), "until": _turn()}
 	if mode == "loud":
 		block.fear[g] = minf(1.0, block.fear.get(g, 0.0) + 0.05)
-	return _r(true, "posted men on %s%s." % [block.block_id, " (out of sight, ready for an ambush)" if mode == "quiet" else " (a show of force)"], block.block_id)
+	var extra := ""
+	if b.is_front():
+		var before := b.garrison_strength
+		b.garrison_strength = mini(ActionCatalog.FORTIFY_MAX_GARRISON, b.garrison_strength + ActionCatalog.FORTIFY_GARRISON)
+		if b.garrison_strength > before:
+			extra = ", garrison now %d" % b.garrison_strength
+	return _r(true, "fortified the %s at %s%s%s." % [_label(b), block.block_id, extra, " (out of sight, ready for an ambush)" if mode == "quiet" else " (a show of force)"], block.block_id)
+
+
+static func _upgrade(gang: GangData, block: Block, b: Business, cost: int) -> Dictionary:
+	if cost <= 0:
+		cost = upgrade_price(b)
+	if gang.cash < cost:
+		return _r(false, "couldn't afford to upgrade the %s at %s." % [_label(b), block.block_id], block.block_id)
+	gang.cash -= cost
+	b.upgrades.append("level %d" % (b.upgrades.size() + 1))
+	b.gross_income = int(round(b.gross_income * ActionCatalog.UPGRADE_GAIN))
+	b.base_protection_revenue = int(round(b.base_protection_revenue * ActionCatalog.UPGRADE_GAIN))
+	return _r(true, "upgraded the %s at %s for %s: it now takes %s a week." % [_label(b), block.block_id, HudStyle.money(cost), HudStyle.money(b.gross_income)], block.block_id)
 
 
 static func _patrol(gang: GangData, mode: String, path: Array) -> Dictionary:

@@ -127,6 +127,65 @@ static func action_modifier(crew: Crew, action_key: String) -> float:
 	return 1.0 + m + vehicle_bonus(crew, action_key)
 
 
+## How well one person suits an order (average of its CAPTAIN_STATS, 1-10).
+static func fit_for(g: Gangster, action_key: String) -> float:
+	var stats: Array = CrewDefs.CAPTAIN_STATS.get(action_key, ["brains", "nerve"])
+	var avg := 0.0
+	for a in stats:
+		avg += g.attr(a)
+	return avg / stats.size()
+
+
+## The crew member to send on an order: the best fit for it, spreading the
+## work so nobody is sent twice while someone else is free.
+## load: person_id -> orders they already have this week.
+static func best_for(crew: Crew, action_key: String, load: Dictionary = {}) -> int:
+	if crew == null:
+		return -1
+	var best: Gangster = null
+	var best_score := -INF
+	for g in crew.people():
+		var score: float = fit_for(g, action_key) - 100.0 * load.get(g.person_id, 0)
+		if score > best_score:
+			best_score = score
+			best = g
+	return best.person_id if best != null else -1
+
+
+## Orders each crew member already has in this list.
+static func order_load(orders: Array, crew_id: String) -> Dictionary:
+	var load := {}
+	for o in orders:
+		if o.get("crew_id", "") == crew_id and o.has("gangster_id"):
+			load[o["gangster_id"]] = load.get(o["gangster_id"], 0) + 1
+	return load
+
+
+## The gangster's own say on top of the captain's: +-12% at most.
+static func assignee_bonus(crew: Crew, action_key: String, person_id: int) -> float:
+	var g := member(crew, person_id)
+	if g == null:
+		return 0.0
+	return clampf((fit_for(g, action_key) - 5.0) * CrewDefs.ASSIGNEE_SWING, -CrewDefs.ASSIGNEE_SWING_MAX, CrewDefs.ASSIGNEE_SWING_MAX)
+
+
+static func member(crew: Crew, person_id: int) -> Gangster:
+	if crew == null:
+		return null
+	for g in crew.people():
+		if g.person_id == person_id:
+			return g
+	return null
+
+
+static func find_gangster(gang: GangData, person_id: int) -> Gangster:
+	for c in gang.crews:
+		var g := member(c, person_id)
+		if g != null:
+			return g
+	return null
+
+
 static func vehicle_bonus(crew: Crew, action_key: String) -> float:
 	var best := 0.0
 	for k in crew.vehicles:

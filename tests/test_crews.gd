@@ -96,6 +96,22 @@ func _ready() -> void:
 	_expect(me.in_custody.size() > 0, "high heat gets people arrested")
 	_expect(me.crews.size() >= 1 and me.crews[0].captain != null, "captains are kept")
 
+	# Who goes: the best fit first, then whoever is free
+	var team: Crew = me.crews[0]
+	if team.people().size() >= 2:
+		var first := CrewSystem.best_for(team, "assault")
+		var best_fit := -1.0
+		for g in team.people():
+			best_fit = maxf(best_fit, CrewSystem.fit_for(g, "assault"))
+		_expect(CrewSystem.fit_for(CrewSystem.member(team, first), "assault") == best_fit, "the best fit is sent first")
+		var second := CrewSystem.best_for(team, "assault", {first: 1})
+		_expect(second != first and second >= 0, "a busy man is skipped while someone is free")
+		var bonus := CrewSystem.assignee_bonus(team, "assault", first)
+		_expect(absf(bonus) <= CrewDefs.ASSIGNEE_SWING_MAX, "the gangster's say stays within bounds")
+		var g0 := CrewSystem.member(team, first)
+		g0.log_job(GameState.current_turn, "test job", true)
+		_expect(g0.history.size() > 0 and g0.history[-1]["text"] == "test job", "jobs go on his record")
+
 	if failures.is_empty():
 		print("\nALL CHECKS PASSED")
 		get_tree().quit(0)

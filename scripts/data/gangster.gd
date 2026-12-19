@@ -7,6 +7,8 @@ var person_id: int = -1
 var wage: int = 0                ## dollars a week
 var hired_turn: int = 0
 var is_captain := false
+## What they've done for the outfit, newest last: {turn, text, ok}.
+var history: Array = []
 
 
 static func from_person(p: Person, turn: int, captain := false) -> Gangster:
@@ -54,3 +56,11 @@ func quality() -> float:
 ## What they add in a fight, before weapons (about 1-10).
 func strength() -> float:
 	return (attr("fists") + attr("firearms") + attr("nerve") + attr("menace")) / 4.0
+
+
+const HISTORY_MAX := 40
+
+func log_job(turn: int, text: String, ok: bool) -> void:
+	history.append({"turn": turn, "text": text, "ok": ok})
+	if history.size() > HISTORY_MAX:
+		history.pop_front()
