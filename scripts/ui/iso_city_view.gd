@@ -34,13 +34,17 @@ const ECON_ART := {
 	"VENDING_SUPPLIER": "sheet-05/vending-supplier", "HOLDING_COMPANY": "sheet-05/holding-tower",
 	"PROPERTY_INVESTMENTS": "sheet-05/property-investments", "FINANCIAL_SERVICES": "sheet-05/financial-services",
 	"OFFICE": "sheet-06/gang-hq-social-club",
-	"WAREHOUSE": "sheet-05/wholesale-warehouse",
+	"WAREHOUSE": "landmarks/dock-warehouse-1",
 	"CHURCH": "landmarks/church", "FACTORY": "landmarks/factory", "DOCK_SHED": "landmarks/pier-warehouse",
+}
+## Business types with more than one look: each building picks one by its id.
+const ECON_VARIANTS := {
+	"WAREHOUSE": ["landmarks/dock-warehouse-1", "landmarks/dock-warehouse-2", "landmarks/dock-warehouse-3"],
 }
 ## Big buildings painted in code (CityPlaceholders) until their PNG exists.
 const BIG_STANDINS := ["landmarks/church", "landmarks/factory", "landmarks/pier-warehouse"]
 const MOTOR_W := 2.6                ## the street under the elevated motorway
-const MOTOR_H := 74.0               ## world px from the street to the motorway's road surface
+const MOTOR_H := 96.0               ## world px from the street to the motorway's road surface
 ## Homes vary: picked per lot from these.
 const RESIDENCE_ART := [
 	"sheet-06/tenement-washing-lines", "sheet-06/brownstone-pair", "sheet-06/rooming-house",
@@ -76,6 +80,12 @@ const POLE_ART := "tram/catenary-pole"
 const POLE_FALLBACK := "sheet-01/telephone-pole"
 const POLE_W := 0.184
 const POLE_FOOT := 0.952
+## The Gemini poles (sprites/tram/): a bracket arm on the far kerb's poles,
+## reaching over the avenue, and plain posts on the near kerb. Drawn POLE_H
+## tall, so the span wire meets them under the bracket's insulators.
+const POLE_H := 70.0
+const POLE_LOOKS := ["tram/catenary-pole", "tram/catenary-pole", "tram/catenary-pole-sign", "tram/catenary-pole", "tram/catenary-pole-wood"]
+const POLE_BARE := "tram/catenary-pole-bare"
 const STREET_TREES := ["sheet-07/tree-bare", "sheet-02/tree-bare-thin", "sheet-07/tree-bare-young", "sheet-07/tree-elm", "sheet-02/tree-sapling"]
 const AVENUE_TREE := "sheet-02/tree-plane"  ## boulevards are planted with London planes, evenly
 const ALLEY_STEPS := 5
@@ -103,7 +113,7 @@ const GRASS := Color(0.30, 0.38, 0.22)
 const GROUND := "res://assets/art/ground/"
 ## Square materials repeat every this many lots; the road pieces (road, tram,
 ## setts, junction) are fitted to each street's width instead.
-const GROUND_TILE := {"slabs": 0.6, "flags": 0.8, "plaza": 0.7, "grass": 1.0, "yard": 1.0, "cinder": 1.0,
+const GROUND_TILE := {"water": 2.5, "slabs": 0.6, "flags": 0.8, "plaza": 0.7, "grass": 1.0, "yard": 1.0, "cinder": 1.0,
 		"road": 0.0, "tram": 0.0, "setts": 0.0, "junction": 0.0, "junction-plain": 0.0,
 		"t-junction": 0.0, "corner": 0.0, "setts-cross": 0.0, "setts-corner": 0.0,
 		"footpath-pv": 0.0, "footpath-pu": 0.0, "footpath-mv": 0.0, "footpath-mu": 0.0,
@@ -306,6 +316,8 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_CLICK
 	_font = get_theme_default_font()
 	var wanted: Array = ECON_ART.values() + RESIDENCE_ART + [FALLBACK_ART]
+	for list: Array in ECON_VARIANTS.values():
+		wanted.append_array(list)
 	for art_name in wanted:
 		if not BIG_STANDINS.has(art_name) or ResourceLoader.exists(ART + art_name + ".png"):
 			_load_art(art_name)
@@ -342,10 +354,14 @@ func _ready() -> void:
 	motorway.build_sprites()
 	harbour = CityHarbour.new()
 	harbour.view = self
+	harbour.build_sprites()
 	for art_name in [POLE_ART, POLE_FALLBACK]:
 		if ResourceLoader.exists(ART + art_name + ".png"):
 			_tex["pole"] = _sprite(ART + art_name + ".png")
 			break
+	for art_name in POLE_LOOKS + [POLE_BARE]:
+		if not _tex.has(art_name) and ResourceLoader.exists(ART + art_name + ".png"):
+			_tex[art_name] = _sprite(ART + art_name + ".png")
 	_pack_atlas()
 	_load_ground()
 	_grade_mat = ShaderMaterial.new()
@@ -358,6 +374,7 @@ func _ready() -> void:
 	_ground_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_harbour_layer = _make_layer(_draw_harbour_layer)    ## boats: over the water, under every building
 	_harbour_layer.material = _grade_mat
+	_harbour_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_shadow_layer = _make_layer(_draw_shadow_layer)
 	_lamp_layer = _make_layer(_draw_lamp_layer)
 	_lamp_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -919,6 +936,9 @@ func _build_glow() -> void:
 ## the atlas like everything else. Real art in sprites/signals/ (PLACEHOLDERS.md)
 ## is used when all three are there; until then they are painted here.
 var _signal_tex: Array[Texture2D] = []
+## Lit lamp of each state's sprite, as fractions of its size (0 green, 1 amber, 2 red).
+var _signal_lamp: Array[Vector2] = [Vector2(0.5, 46.0 / 64.0), Vector2(0.5, 39.0 / 64.0), Vector2(0.5, 4.0 / 64.0)]
+const SIGNAL_H := 52.0              ## world px from the kerb to the top of the signal head
 const SIGNAL_ART := ["signals/traffic-light-green", "signals/traffic-light-amber", "signals/traffic-light-red"]
 ## Rubble of a destroyed building: sprites/rubble/rubble-1.png, -2... drawn like a building on its lot.
 var _rubble_art: Array[String] = []
@@ -936,6 +956,13 @@ func _build_signal_sprites() -> void:
 	if have:
 		for art_name: String in SIGNAL_ART:
 			_signal_tex.append(_sprite(ART + art_name + ".png"))
+		## where each sprite's lit lamp is (fractions of the sprite), measured by the cutter
+		var f := FileAccess.open(ART + "signals/lamps.json", FileAccess.READ)
+		var spots = JSON.parse_string(f.get_as_text()) if f != null else null
+		if spots is Dictionary:
+			for k in 3:
+				var xy: Array = spots.get(["green", "amber", "red"][k], [0.5, 0.2])
+				_signal_lamp[k] = Vector2(xy[0], xy[1])
 		return
 	const R := 3                           ## painted at 3x, so it stays crisp zoomed in
 	var lamp_cols := [Color(0.95, 0.18, 0.12), Color(1.0, 0.72, 0.15), Color(0.25, 0.95, 0.45)]   ## top to bottom
@@ -1071,12 +1098,23 @@ func _overhead() -> Array:
 				for t in spots:
 					for c in [c0, c1]:
 						var at: Vector2 = gp.call(t, c)
-						if _tex.has("pole"):
-							var tex: Texture2D = _tex["pole"]
+						var look := "pole"
+						if _tex.has(POLE_BARE):
+							## far kerb: a bracket arm over the avenue (varied); near kerb: a plain post
+							var pick := int(absf(t * 7.0 + k * 13.0 + axis * 5.0)) % POLE_LOOKS.size()
+							look = POLE_LOOKS[pick] if c == c0 else POLE_BARE
+							if not _tex.has(look):
+								look = POLE_LOOKS[0]
+						if _tex.has(look):
+							var tex: Texture2D = _tex[look]
 							var w := UNIT_W * POLE_W
+							var foot := POLE_FOOT
+							if look != "pole":
+								w = tex.get_width() * POLE_H / tex.get_height()
+								foot = 0.99
 							var h := tex.get_height() * w / tex.get_width()
 							var p := world(at.x, at.y)
-							var prop := {"art": "pole", "at": at, "flip": axis == 0, "width": POLE_W, "foot": POLE_FOOT}
+							var prop := {"art": look, "at": at, "flip": axis == 0, "width": w / UNIT_W, "foot": foot}
 							_overhead_list.append([_mover_gap(at), at.x + at.y, prop, Rect2(p.x - w * 0.5, p.y - h, w, h)])
 					var a: Vector2 = gp.call(t, c0)
 					var b2: Vector2 = gp.call(t, c0 + span_d)
@@ -1228,6 +1266,13 @@ class MuteToggle extends Control:
 		draw_rect(r, Color(0.07, 0.09, 0.07, 0.88))
 		draw_rect(r.grow(-1), brass, false, 2.0)
 		var ink := Color(1.0, 0.9, 0.7) if not muted else Color(0.7, 0.66, 0.58)
+		var icon := HudBrass.icon_tex("sound-off" if muted else "sound-on")
+		if icon != null:
+			## the brass speaker horn (Gemini map icons)
+			var side := size.y - 4.0
+			draw_texture_rect(icon, Rect2(Vector2((size.x - side) * 0.5, 2.0), Vector2(side, side)), false,
+					Color.WHITE if not muted else Color(0.85, 0.82, 0.78))
+			return
 		# a speaker: box and cone
 		draw_colored_polygon(PackedVector2Array([Vector2(7, 13), Vector2(12, 13), Vector2(18, 8),
 				Vector2(18, 26), Vector2(12, 21), Vector2(7, 21)]), ink)
@@ -1265,6 +1310,15 @@ class CycleToggle extends Control:
 		draw_rect(r.grow(-1), brass, false, 2.0)
 		# sun and moon: the sun lit by day, the moon by night, both dim when off
 		var night: float = clampf(float(view.mood.get("lights", 0.0)), 0.0, 1.0)
+		var sun_tex := HudBrass.icon_tex("day")
+		var moon_tex := HudBrass.icon_tex("night")
+		if sun_tex != null and moon_tex != null:
+			## brass sun and moon (Gemini map icons), each lit in its own time
+			draw_texture_rect(sun_tex, Rect2(Vector2(4, 3), Vector2(28, 28)), false, Color(1, 1, 1, (1.0 - night * 0.7) if on else 0.35))
+			draw_texture_rect(moon_tex, Rect2(Vector2(30, 3), Vector2(28, 28)), false, Color(1, 1, 1, (0.3 + night * 0.7) if on else 0.35))
+			draw_string(ThemeDB.fallback_font, Vector2(62, 22), "Cycle on" if on else "Cycle off", HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+					Color(1.0, 0.9, 0.7) if on else Color(0.7, 0.66, 0.58))
+			return
 		var sun := Vector2(18, 17)
 		var lit_sun := Color(1.0, 0.82, 0.35, (1.0 - night * 0.7) if on else 0.3)
 		draw_circle(sun, 6.0, lit_sun)
@@ -1538,6 +1592,10 @@ func _art_for(b: Business) -> String:
 		var h := absi(hash(b.business_id))
 		return RESIDENCE_ART[h % RESIDENCE_ART.size()]
 	var art: String = ECON_ART.get(key, FALLBACK_ART)
+	if ECON_VARIANTS.has(key):
+		var looks: Array = ECON_VARIANTS[key].filter(func(a): return _tex.has(a))
+		if not looks.is_empty():
+			art = looks[absi(hash(b.business_id)) % looks.size()]
 	return art if _tex.has(art) else FALLBACK_ART
 
 
@@ -1970,12 +2028,13 @@ func _draw_signal(item: Array) -> void:
 	var at: Vector2 = item[2]
 	var p := world(at.x, at.y)
 	var tex := _signal_tex[state]
-	var w := UNIT_W * 0.075
-	var h := tex.get_height() * w / tex.get_width()
-	_blit(tex, Rect2(Vector2(p.x - w * 0.5, p.y - h * 0.97), Vector2(w, h)), false, _amb(Color.WHITE))
+	var h := SIGNAL_H
+	var w := tex.get_width() * h / tex.get_height()
+	var top := Vector2(p.x - w * 0.5, p.y - h * 0.97)
+	_blit(tex, Rect2(top, Vector2(w, h)), false, _amb(Color.WHITE))
 	var lights: float = mood["lights"]
 	if lights > 0.05:
-		var lamp := Vector2(p.x, p.y - h * 0.97 + h * (4.0 + (2 - state) * 7.0) / 64.0)
+		var lamp := top + Vector2(w, h) * _signal_lamp[state]
 		var c: Color = [Color(0.3, 1.0, 0.5), Color(1.0, 0.75, 0.2), Color(1.0, 0.25, 0.15)][state]
 		var g := Vector2(w, w) * 1.4
 		_c.draw_texture_rect(_glow, Rect2(lamp - g, g * 2.0), false, Color(c.r, c.g, c.b, 0.6 * lights))
@@ -2265,6 +2324,7 @@ func _draw_park_ground(block: Block) -> void:
 
 const WATER_DEEP := Color(0.10, 0.17, 0.21)
 const WATER_NEAR := Color(0.16, 0.25, 0.28)
+const WATER_TINT := Color(0.62, 0.68, 0.72)   ## far water darkens to this tint of ground/water.png
 const WATER_REACH := 10.0           ## lots of open water beyond the quay
 const QUAY := 0.32                  ## stone quay between the water and the waterfront street
 const PIER_W := 0.62
@@ -2300,10 +2360,19 @@ func _draw_harbour_ground() -> void:
 		var b := -WATER_REACH + WATER_REACH * (i + 1) / steps
 		var ca := WATER_DEEP.lerp(WATER_NEAR, float(i) / steps)
 		var cb := WATER_DEEP.lerp(WATER_NEAR, float(i + 1) / steps)
-		_quad_add("water", null, _diamond(u0, a, u1 - u0, b - a), PackedColorArray([ca, ca, cb, cb]), PackedVector2Array())
+		var water: Texture2D = _ground_tex.get("water")
+		if water != null:
+			## the painted harbour water (ground/water.png), darker further out
+			var t: float = GROUND_TILE["water"]
+			var ta := WATER_TINT.lerp(Color.WHITE, float(i) / steps)
+			var tb := WATER_TINT.lerp(Color.WHITE, float(i + 1) / steps)
+			var uvs := PackedVector2Array([Vector2(u0, a) / t, Vector2(u1, a) / t, Vector2(u1, b) / t, Vector2(u0, b) / t])
+			_quad_add("water-tex", water, _diamond(u0, a, u1 - u0, b - a), PackedColorArray([ta, ta, tb, tb]), uvs)
+		else:
+			_quad_add("water", null, _diamond(u0, a, u1 - u0, b - a), PackedColorArray([ca, ca, cb, cb]), PackedVector2Array())
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1919
-	for i in 140:                           ## a few lighter ripples on the swell
+	for i in (0 if _ground_tex.has("water") else 140):    ## a few lighter ripples on the flat-colour swell
 		var u := rng.randf_range(u0, u1)
 		var v := rng.randf_range(-WATER_REACH + 0.3, -QUAY - 0.3)
 		var l := rng.randf_range(0.3, 0.9)
@@ -2625,14 +2694,35 @@ func _props() -> Array:
 	return _prop_list
 
 
-var _rail_tex: Array = []          ## [piece texture, image px of its start, post texture, post px]
+var _rail_tex: Array = []          ## [piece along u, its start px, post, post foot px, image px per world px, piece along v, its start px]
 const RAIL_K := 4.0
+const RAIL_ART := "park/railing-u"     ## Gemini ironwork on a stone kerb, one RAIL_LEN piece running down-right
+const RAIL_ART_V := "park/railing-v"   ## the same running down-left
+const RAIL_POST := "park/railing-post"
+const RAIL_POST_H := 20.0              ## world px: the gate posts stand a little above the railing
 
 
 func _build_park_sprites() -> void:
+	var paths := [ART + RAIL_ART + ".png", ART + RAIL_ART_V + ".png", ART + RAIL_POST + ".png"]
+	if paths.all(func(p): return ResourceLoader.exists(p)):
+		## the piece's ground line runs corner to corner, 4 px in from each end
+		var u_img: Texture2D = load(paths[0])
+		var v_img: Texture2D = load(paths[1])
+		var post_img: Texture2D = load(paths[2])
+		var su := u_img.get_size()
+		var sv := v_img.get_size()
+		var k := (su.x - 8.0) / (CityPlaceholders.RAIL_LEN * UNIT_W * 0.5)
+		var post_k := post_img.get_height() / RAIL_POST_H
+		_rail_tex = [_sprite(paths[0]), Vector2(4.0, su.y - 1.0 - (su.x - 8.0) * 0.5), _sprite(paths[2]),
+				Vector2(post_img.get_width() * 0.5 * k / post_k, post_img.get_height() * 0.97 * k / post_k), k,
+				_sprite(paths[1]), Vector2(sv.x - 4.0, sv.y - 1.0 - (sv.x - 8.0) * 0.5)]
+		_rail_post_k = post_k
+		return
 	var piece := CityPlaceholders.railing()
 	var post := CityPlaceholders.railing(true)
-	_rail_tex = [_sprite_from(piece[0]), piece[1], _sprite_from(post[0]), post[1]]
+	_rail_tex = [_sprite_from(piece[0]), piece[1], _sprite_from(post[0]), post[1], RAIL_K]
+	_rail_post_k = RAIL_K
+var _rail_post_k := RAIL_K
 
 
 ## A park's trees, benches, lamps and its centrepiece, and the wrought-iron
@@ -2675,9 +2765,11 @@ func _park_props(block: Block, rng: RandomNumberGenerator) -> void:
 	var post_at: Vector2 = _rail_tex[3]
 	var e := 0.07
 	var l := CityPlaceholders.RAIL_LEN
-	var size := tex.get_size() / RAIL_K
+	var rk: float = _rail_tex[4]
+	var size := tex.get_size() / rk
+	var tex_v: Texture2D = _rail_tex[5] if _rail_tex.size() > 5 else null
 	for side in 4:
-		for i in 14:
+		for i in int(floor((3.0 - 0.2) / l + 0.01)):
 			var t := 0.1 + i * l
 			if absf(t + l * 0.5 - 1.5) < 0.15:
 				continue
@@ -2690,12 +2782,18 @@ func _park_props(block: Block, rng: RandomNumberGenerator) -> void:
 				_: a = o + Vector2(3.0 - e, t)          ## near edge, along v
 			var p := world(a.x, a.y)
 			var r: Rect2
-			if along_v:
-				r = Rect2(p - Vector2(size.x - start.x / RAIL_K, start.y / RAIL_K), size)
+			var piece_tex := tex
+			var flip := along_v
+			if along_v and tex_v != null:
+				piece_tex = tex_v
+				flip = false
+				r = Rect2(p - _rail_tex[6] / rk, tex_v.get_size() / rk)
+			elif along_v:
+				r = Rect2(p - Vector2(size.x - start.x / rk, start.y / rk), size)
 			else:
-				r = Rect2(p - start / RAIL_K, size)
+				r = Rect2(p - start / rk, size)
 			var mid := a + (Vector2(0, l * 0.5) if along_v else Vector2(l * 0.5, 0))
-			_prop_list.append({"tex": tex, "rect": r, "flip": along_v, "at": mid, "block": block, "band": band,
+			_prop_list.append({"tex": piece_tex, "rect": r, "flip": flip, "at": mid, "block": block, "band": band,
 					"park": true, "depth": mid.x + mid.y})
 		# posts at the corners and either side of the gate
 		for t in [0.1, 1.3, 1.7, 2.9]:
@@ -2705,8 +2803,8 @@ func _park_props(block: Block, rng: RandomNumberGenerator) -> void:
 				1: a = o + Vector2(e, t)
 				2: a = o + Vector2(t, 3.0 - e)
 				_: a = o + Vector2(3.0 - e, t)
-			var ps := post.get_size() / RAIL_K
-			_prop_list.append({"tex": post, "rect": Rect2(world(a.x, a.y) - post_at / RAIL_K, ps), "flip": false, "at": a,
+			var ps := post.get_size() / _rail_post_k
+			_prop_list.append({"tex": post, "rect": Rect2(world(a.x, a.y) - post_at / rk, ps), "flip": false, "at": a,
 					"block": block, "band": band, "park": true, "depth": a.x + a.y + 0.001})
 
 
@@ -3556,6 +3654,41 @@ func _draw_territory_edges() -> void:
 	_turf.draw(_c, self)
 
 
+## A status pin from the Gemini map-pin set (ui/icons/pin-*.png), its tip on
+## the building's top: the white centre carries the owner's colour. False if
+## the pin art is missing (the code-drawn pins are used instead).
+func _draw_pin(b: Business, tip: Vector2, r_px: float, queued: bool) -> bool:
+	var name := ""
+	match b.status:
+		Business.Status.PAYING: name = "pin-gang"
+		Business.Status.FRONT: name = "pin-front"
+		Business.Status.RESISTING: name = "pin-warning"
+		Business.Status.DESTROYED: name = "pin-destroyed"
+	if name == "" and not queued:
+		return true
+	var size := r_px * 5.0
+	if name != "":
+		var tex := HudBrass.icon_tex(name)
+		if tex == null:
+			return false
+		var r := Rect2(tip - Vector2(size * 0.5, size * 0.95), Vector2(size, size))
+		_c.draw_texture_rect(tex, r, false)
+		if name == "pin-gang":
+			_c.draw_circle(r.position + Vector2(0.485, 0.355) * size, size * 0.2, gang_color(b.owner_gang_id))
+		elif name == "pin-front":
+			var c := r.position + Vector2(0.495, 0.39) * size
+			var d := size * 0.2
+			_c.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]),
+					gang_color(b.owner_gang_id))
+	if queued:
+		var order := HudBrass.icon_tex("pin-order")
+		if order == null:
+			return false
+		var q := size * 0.6
+		_c.draw_texture_rect(order, Rect2(tip + Vector2(size * 0.3, -size * 0.9), Vector2(q, q)), false)
+	return true
+
+
 ## Status pins above each building, drawn at a fixed screen size.
 func _draw_markers() -> void:
 	var r_px := clampf(5.0 * zoom / 0.5, 3.0, 7.0)
@@ -3570,6 +3703,8 @@ func _draw_markers() -> void:
 				var sr := _lot_rect(block, i, art)
 				anchor = sr.position + Vector2(sr.size.x * 0.5, 0)
 			var s := to_screen(anchor) + Vector2(0, -r_px - 2)
+			if _draw_pin(b, to_screen(anchor), r_px, marks.has(i)):
+				continue
 			match b.status:
 				Business.Status.PAYING:
 					_c.draw_circle(s, r_px + 1.5, Color(0, 0, 0, 0.75))

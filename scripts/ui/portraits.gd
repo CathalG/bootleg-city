@@ -9,6 +9,10 @@ class_name Portraits
 ## never a code-drawn silhouette.
 
 const PAINTED := "res://assets/art/portraits/%d.png"
+## Painted studio portraits by kind and skin tone, <kind>-<n>-<skin>.png
+## (gangster, businessman, workman, woman, older-woman, newsboy): a person of
+## that kind and skin gets one, picked by id. Only the skin tone that matches.
+const KINDS := "res://assets/art/portraits/kinds/"
 const CITIZENS := "res://assets/art/sprites/citizens/"
 const GANGSTERS := "res://assets/art/sprites/gangsters/"
 const CELL_W := 112          ## walk sheet cells are 112 x 128 (slice_walk_sheet.py)
@@ -26,13 +30,40 @@ static func of(p: Person, gangster := false) -> Texture2D:
 	var painted := PAINTED % p.id
 	if ResourceLoader.exists(painted):
 		return load(painted)
+	var by_kind := kind_portrait(p, gangster)
+	if by_kind != "":
+		return load(by_kind)
 	var path := sheet_for(p, gangster)
 	return crop(path) if path != "" else null
 
 
 ## True when the person has a painted portrait (not a crop of a walk sheet).
-static func is_painted(p: Person) -> bool:
-	return p != null and ResourceLoader.exists(PAINTED % p.id)
+static func is_painted(p: Person, gangster := false) -> bool:
+	return p != null and (ResourceLoader.exists(PAINTED % p.id) or kind_portrait(p, gangster) != "")
+
+
+## The painted portrait for this person's kind and skin, or "".
+static func kind_portrait(p: Person, gangster := false) -> String:
+	var kinds := _index(KINDS)
+	if kinds.is_empty():
+		return ""
+	var kind := "gangster" if gangster else _kind_of(p)
+	if kind.begins_with("woman"):
+		kind = "woman" if kinds.has("woman") else kind
+	if not kinds.has(kind):
+		return ""
+	var pool: Array = kinds[kind].get(_skin_of(p), [])
+	return pool[p.id % pool.size()] if not pool.is_empty() else ""
+
+
+static func _kind_of(p: Person) -> String:
+	if p.age < 16:
+		return "newsboy"
+	if p.gender == "F":
+		return "older-woman" if p.age >= 55 else ("woman-evening" if p.age < 30 and p.id % 3 == 0 else "woman-day")
+	if _manual(p):
+		return "workman"
+	return "businessman"
 
 
 ## Which walk sheet a person wears (same rules as CityCitizens._look_for).
