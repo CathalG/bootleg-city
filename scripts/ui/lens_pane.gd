@@ -1,15 +1,16 @@
-extends VBoxContainer
+extends HBoxContainer
 class_name LensPane
-## The right-hand column (2026-12-19 UI redesign): what you have picked, on
-## one LensCard at the top, and three lenses on the same outfit below it:
+## The right-hand column (2026-12-19 UI redesign). Legal-folder tabs stand on
+## its left edge, against the map: ORDERS, PERSONNEL, BUSINESSES, each its own
+## pane. Above every pane sits one LensCard for whatever you picked (a map
+## click or any card). Inside a pane, small sub-tabs hold the secondary views:
 ##
-##   Personnel   crews as folder tabs down the left; captain and gangsters as
-##               cards with portrait, stats, this week's orders, bio and history
-##   Businesses  your fronts, rackets, payers and holdouts; Upgrade, Fortify,
-##               New order, and racket pairing tips
-##   Orders      this week's orders as cards; small pictures for the business
-##               (zoom to it), the target (the owner) and the gangster sent
-##               (click to send someone else); Night/Day and cancel
+##   Orders       This week (order cards: business, target and gangster
+##                pictures, Night/Day, cancel) | Last week (what happened)
+##   Personnel    one sub-tab per crew (captain, gangsters, bio, record,
+##                reassign) | Recruits (hire) | Custody
+##   Businesses   All | Fronts | Rackets | Paying | Holdouts: Upgrade, Fortify,
+##                New order, racket pairing tips
 ##
 ## Every card is the same LensCard, so a business, a person, a gangster, a
 ## racket or an order reads the same wherever it shows up.
@@ -23,69 +24,75 @@ signal changed                                                              ## s
 signal notice(message: String)
 signal open_personnel(page: int)
 
-const LENSES := ["Personnel", "Businesses", "Orders"]
-const LENS_ICON := ["people", "business", "ledger"]
+const PANES := ["orders", "personnel", "businesses"]
+const PANE_NAME := {"orders": "Orders", "personnel": "Personnel", "businesses": "Businesses"}
+const PANE_ICON := {"orders": "ledger", "personnel": "people", "businesses": "business"}
+const BIZ_SUBS := ["All", "Fronts", "Rackets", "Paying", "Holdouts"]
+const TAB_W := 40.0
 
 var city_view: IsoCityView
 ## Callable(order: Dictionary) -> String: full wording of an order (main._act_text).
 var order_text: Callable
+## Last week's events, [{gang_id, text, block_id, ok}] (main.gd sets it after End of Week).
+var last_week: Array = []
 
 var context_box: VBoxContainer
-var lenses: TabContainer
-var _people_tabs: VBoxContainer
-var _people_list: VBoxContainer
-var _biz_list: VBoxContainer
-var _orders_list: VBoxContainer
+var pane := "orders"
+var _tabs := {}                  ## pane id -> FolderTab
+var _subtabs: HFlowContainer
+var _list: VBoxContainer
+var _scroll: ScrollContainer
 var _popup: PopupMenu
 var _popup_calls: Array = []
 
 ## What the top card shows: {} or {kind: "business", block, slot} /
 ## {kind: "person", id} / {kind: "gangster", id} / {kind: "racket", block, slot} / {kind: "order", index}
 var context := {}
-var crew_tab := 0               ## crew shown in Personnel (index into crews); -1 = recruits
+var sub := {"orders": "This week", "personnel": "", "businesses": "All"}   ## chosen sub-tab per pane
 var _lot_index := {}            ## business_id -> [block, slot]
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 8)
+	add_theme_constant_override("separation", 0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
+	# The folder tabs, standing on their sides down the left edge.
+	var strip := VBoxContainer.new()
+	strip.custom_minimum_size.x = TAB_W
+	strip.add_theme_constant_override("separation", -6)    ## tabs overlap a little, like a real folder
+	var top_gap := Control.new()
+	top_gap.custom_minimum_size.y = 150                    ## start below the picked-thing card
+	strip.add_child(top_gap)
+	for id in PANES:
+		var t := FolderTab.new(PANE_NAME[id], PANE_ICON[id])
+		var pid: String = id
+		t.pressed.connect(func(): open_lens(pid))
+		strip.add_child(t)
+		_tabs[id] = t
+	add_child(strip)
+
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 6)
+	add_child(body)
 	context_box = VBoxContainer.new()
-	add_child(context_box)
+	body.add_child(context_box)
 
-	lenses = TabContainer.new()
-	lenses.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lenses.add_theme_stylebox_override("panel", HudBrass.frame_box("leather", 8))
-	add_child(lenses)
-	lenses.tab_changed.connect(func(_i): refresh())
-
-	# Personnel: folder tabs for the crews down the left, cards beside them.
-	var people := HBoxContainer.new()
-	people.name = LENSES[0]
-	people.add_theme_constant_override("separation", 6)
-	_people_tabs = VBoxContainer.new()
-	_people_tabs.add_theme_constant_override("separation", 4)
-	people.add_child(_people_tabs)
-	_people_list = _scroll_list(people)
-	lenses.add_child(people)
-
-	var biz := VBoxContainer.new()
-	biz.name = LENSES[1]
-	_biz_list = _scroll_list(biz)
-	lenses.add_child(biz)
-
-	var orders := VBoxContainer.new()
-	orders.name = LENSES[2]
-	_orders_list = _scroll_list(orders)
-	lenses.add_child(orders)
-
-	var bar := lenses.get_tab_bar()
-	lenses.add_theme_font_size_override("font_size", 14)
-	for i in LENSES.size():
-		var tex := HudBrass.icon_tex(LENS_ICON[i])
-		if tex != null:
-			lenses.set_tab_icon(i, tex)
-			bar.set_tab_icon_max_width(i, 18)
+	_subtabs = HFlowContainer.new()
+	_subtabs.add_theme_constant_override("h_separation", 2)
+	_subtabs.add_theme_constant_override("v_separation", 2)
+	body.add_child(_subtabs)
+	var page := PanelContainer.new()
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_theme_stylebox_override("panel", HudBrass.frame_box("leather", 8))
+	body.add_child(page)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page.add_child(_scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 6)
+	_scroll.add_child(_list)
 
 	_popup = PopupMenu.new()
 	_popup.id_pressed.connect(func(id):
@@ -94,28 +101,6 @@ func _init() -> void:
 			if cb.is_valid():
 				cb.call())
 	add_child(_popup)
-
-
-## Slimmer folder tabs than the ledger's, so all three lenses fit the column.
-func _ready() -> void:
-	for st in ["tab_selected", "tab_unselected", "tab_hovered"]:
-		var box: StyleBox = lenses.get_theme_stylebox(st).duplicate()
-		box.content_margin_left = 9
-		box.content_margin_right = 9
-		lenses.add_theme_stylebox_override(st, box)
-
-
-func _scroll_list(parent: Control) -> VBoxContainer:
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 6)
-	scroll.add_child(v)
-	parent.add_child(scroll)
-	return v
 
 
 # ---------------------------------------------------------------- public
@@ -141,22 +126,150 @@ func clear_context() -> void:
 	refresh()
 
 
-func open_lens(i: int) -> void:
-	lenses.current_tab = clampi(i, 0, LENSES.size() - 1)
+## Open a pane ("orders", "personnel", "businesses"), optionally on a sub-tab.
+func open_lens(id: String, sub_tab := "") -> void:
+	if not PANE_NAME.has(id):
+		return
+	pane = id
+	if sub_tab != "":
+		sub[id] = sub_tab
+	_scroll.scroll_vertical = 0
+	refresh()
 
 
 func refresh() -> void:
 	if not is_inside_tree():
 		return
-	lenses.set_tab_title(2, "Orders (%d)" % TurnManager.pending_orders.size() if not TurnManager.pending_orders.is_empty() else "Orders")
+	var n := TurnManager.pending_orders.size()
+	_tabs["orders"].label = "Orders (%d)" % n if n > 0 else "Orders"
+	for id in _tabs:
+		_tabs[id].on = id == pane
 	_build_context()
-	match lenses.current_tab:
-		0: _build_personnel()
-		1: _build_businesses()
-		2: _build_orders()
+	_clear(_subtabs)
+	_clear(_list)
+	match pane:
+		"orders": _build_orders()
+		"personnel": _build_personnel()
+		"businesses": _build_businesses()
 
 
-# ---------------------------------------------------------------- context card
+## A row of small manila sub-tabs over the pane; `items` = [[id, label, tip]].
+func _sub_row(items: Array) -> void:
+	for it in items:
+		var on: bool = sub[pane] == it[0]
+		var b := Button.new()
+		b.text = it[1]
+		b.tooltip_text = it[2] if it.size() > 2 else ""
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_override("font", HudBrass.serif(true))
+		b.add_theme_font_size_override("font_size", 12)
+		for col in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(col, HudBrass.PARCH_INK if on else Color(0.24, 0.16, 0.08))
+		for st in ["normal", "hover", "pressed", "hover_pressed"]:
+			var tex := HudBrass.art("tab-selected.png" if on else "tab.png")
+			var box: StyleBox
+			if tex != null:
+				var t := StyleBoxTexture.new()
+				t.texture = tex
+				t.set_texture_margin_all(10)
+				t.content_margin_left = 8
+				t.content_margin_right = 8
+				t.content_margin_top = 4
+				t.content_margin_bottom = 2
+				t.modulate_color = Color(1.1, 1.06, 0.98) if st == "hover" and not on else Color.WHITE
+				box = t
+			else:
+				box = HudBrass.frame_box("parchment" if on else "leather", 4)
+			b.add_theme_stylebox_override(st, box)
+		var id: String = it[0]
+		b.pressed.connect(func():
+			sub[pane] = id
+			_scroll.scroll_vertical = 0
+			refresh())
+		_subtabs.add_child(b)
+
+
+## A legal-folder tab on its side: rounded edge towards the map, its name
+## reading upwards, the pane's icon at the top. Sprites: tab.png /
+## tab-selected.png turned a quarter (the ledger's own folder tabs).
+class FolderTab extends Control:
+	signal pressed
+	var label := "":
+		set(v):
+			label = v
+			_fit()
+	var icon := ""
+	var on := false:
+		set(v):
+			on = v
+			_place_text()
+			queue_redraw()
+	var _hover := false
+	var _text: Label
+
+	func _init(text: String, icon_name: String) -> void:
+		icon = icon_name
+		_text = Label.new()
+		_text.add_theme_font_override("font", HudBrass.serif(true))
+		_text.add_theme_font_size_override("font_size", 15)
+		_text.rotation = -PI / 2
+		_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_text)
+		label = text
+		resized.connect(_place_text)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tooltip_text = text
+		mouse_entered.connect(func():
+			_hover = true
+			queue_redraw())
+		mouse_exited.connect(func():
+			_hover = false
+			queue_redraw())
+
+	func _fit() -> void:
+		var w := HudBrass.serif(true).get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		custom_minimum_size = Vector2(LensPane.TAB_W, w + 58)
+		if _text != null:
+			_text.text = label
+			_place_text()
+		queue_redraw()
+
+	## The name reads upwards from the bottom of the tab.
+	func _place_text() -> void:
+		if _text == null:
+			return
+		_text.reset_size()
+		var off := 6.0 if not on else 2.0
+		_text.position = Vector2(off + (size.x - off - _text.size.y) * 0.5 + (2.0 if on else 0.0), size.y - 12)
+		_text.add_theme_color_override("font_color", HudBrass.PARCH_INK if on else Color(0.24, 0.16, 0.08))
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			pressed.emit()
+			accept_event()
+
+	func _draw() -> void:
+		var w := size.x + (4.0 if on else 0.0)        ## the open tab reaches into the page
+		var off := 6.0 if not on else 2.0              ## closed tabs sit a little back
+		var tex := HudBrass.art("tab-selected.png" if on else "tab.png")
+		# Rotate so the tab's rounded top faces left: local x runs up the tab.
+		draw_set_transform(Vector2(off, size.y), -PI / 2, Vector2.ONE)
+		var r := Rect2(0, 0, size.y, w - off)
+		if tex != null:
+			var box := StyleBoxTexture.new()
+			box.texture = tex
+			box.set_texture_margin_all(10)
+			box.modulate_color = Color(1.12, 1.08, 0.98) if _hover and not on else Color.WHITE
+			draw_style_box(box, r)
+		else:
+			draw_style_box(HudBrass.frame_box("parchment" if on else "leather", 4), r)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var ic := HudBrass.icon_tex(icon)
+		if ic != null:
+			draw_texture_rect(ic, Rect2(Vector2(off + (w - off - 22) * 0.5, 10), Vector2(22, 22)), false)
+
+
 
 func _context_key() -> String:
 	match context.get("kind", ""):
@@ -197,81 +310,65 @@ func _build_context() -> void:
 # ---------------------------------------------------------------- Personnel
 
 func _build_personnel() -> void:
-	_clear(_people_tabs)
-	_clear(_people_list)
 	var me := GameState.get_player()
 	if not me.has_crews():
 		return
-	crew_tab = clampi(crew_tab, -1, me.crews.size() - 1)
+	var items: Array = []
 	for i in me.crews.size():
 		var crew: Crew = me.crews[i]
-		var idx := i
-		_people_tabs.add_child(_folder_tab(Portraits.of(crew.captain.person(), true) if crew.captain != null else null,
-			crew.captain.last_name() if crew.captain != null else "Crew", "%s: %d of %d actions left.%s" % [
-				crew.display_name(), crew.actions_left, CrewSystem.max_actions(crew), "\nNew orders go to this crew." if i == me.active_crew_idx else ""],
-			crew_tab == i, func():
-				crew_tab = idx
-				refresh()))
-	_people_tabs.add_child(_folder_tab(HudBrass.icon_tex("people"), "Hire", "People looking for work: open the recruits ledger.", false, func(): open_personnel.emit(1)))
-
-	if crew_tab < 0:
-		crew_tab = 0
-	var crew: Crew = me.crews[crew_tab]
-	_people_list.add_child(_crew_header(me, crew, crew_tab))
-	for g in crew.people():
-		_people_list.add_child(_card(gangster_spec(g, crew)))
+		items.append(["crew:%s" % crew.crew_id, crew.display_name().replace(" crew", "") + (" ★" if i == me.active_crew_idx else ""),
+			"%s: %d of %d actions left.%s" % [crew.display_name(), crew.actions_left, CrewSystem.max_actions(crew), "\nNew orders go to this crew." if i == me.active_crew_idx else ""]])
+	items.append(["recruits", "Recruits (%d)" % me.recruit_pool.size(), "People looking for work."])
 	if not me.in_custody.is_empty():
-		_people_list.add_child(_caption("In police custody"))
-		for id in me.in_custody:
-			var p: Person = GameState.population.get_person(id)
-			if p != null:
+		items.append(["custody", "Custody (%d)" % me.in_custody.size(), "Your people the police are holding."])
+	var ids := items.map(func(it): return it[0])
+	if not sub["personnel"] in ids:
+		sub["personnel"] = "crew:%s" % me.active_crew().crew_id
+	_sub_row(items)
+
+	match sub["personnel"]:
+		"recruits":
+			_list.add_child(_caption("Looking for work  ·  signing on costs %s, then their wage" % HudStyle.money(CrewDefs.HIRE_COST)))
+			var into := me.active_crew()
+			for i in me.recruit_pool.size():
+				var r: Dictionary = me.recruit_pool[i]
+				var p: Person = GameState.population.get_person(r["person_id"])
+				if p == null:
+					continue
 				var s := person_spec(p)
-				s["tag"] = "Custody"
-				s["tag_color"] = HudBrass.LOCKED
-				_people_list.add_child(_card(s))
+				var pid: int = r["person_id"]
+				s["stats"].append({"icon": "wage", "text": HudStyle.money(r["wage"]), "tip": "Wage he'd want a week."})
+				s["actions"].push_front({"icon": "", "text": "Hire %s" % HudStyle.money(CrewDefs.HIRE_COST), "disabled": me.cash < CrewDefs.HIRE_COST,
+					"tip": "Sign him on to the %s. He can act this week." % into.display_name(),
+					"cb": func(_b): _after(_hire(me, pid, into))})
+				_list.add_child(_card(s))
+			if me.recruit_pool.is_empty():
+				_list.add_child(_ink("[color=#e0d0a8]Nobody's asking for work this week. Grow your influence.[/color]"))
+		"custody":
+			for id in me.in_custody:
+				var p: Person = GameState.population.get_person(id)
+				if p != null:
+					var s := person_spec(p)
+					s["tag"] = "Custody"
+					s["tag_color"] = HudBrass.LOCKED
+					_list.add_child(_card(s))
+		_:
+			var idx := 0
+			for i in me.crews.size():
+				if "crew:%s" % me.crews[i].crew_id == sub["personnel"]:
+					idx = i
+			var crew: Crew = me.crews[idx]
+			_list.add_child(_crew_header(me, crew, idx))
+			for g in crew.people():
+				_list.add_child(_card(gangster_spec(g, crew)))
 
 
-## A folder tab standing on its side: the captain's photo and his name.
-func _folder_tab(tex: Texture2D, label: String, tip: String, on: bool, cb: Callable) -> Control:
-	var b := Button.new()
-	b.toggle_mode = true
-	b.set_pressed_no_signal(on)
-	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = tip
-	b.custom_minimum_size = Vector2(58, 78)
-	var page := HudBrass.art("tab-selected.png" if on else "tab.png")
-	for st in ["normal", "hover", "pressed", "hover_pressed"]:
-		var box: StyleBox
-		if page != null:
-			var t := StyleBoxTexture.new()
-			t.texture = HudBrass.art("tab-selected.png" if (on or st == "pressed" or st == "hover_pressed") else "tab.png")
-			t.set_texture_margin_all(10)
-			t.modulate_color = Color(1.1, 1.06, 0.98) if st == "hover" else Color.WHITE
-			box = t
-		else:
-			box = HudBrass.frame_box("parchment" if on else "leather", 4)
-		b.add_theme_stylebox_override(st, box)
-	var col := VBoxContainer.new()
-	col.set_anchors_preset(Control.PRESET_FULL_RECT)
-	col.offset_top = 6
-	col.offset_bottom = -4
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", 2)
-	var pic := LensCard.Picture.new(tex, "portrait" if label != "Hire" else "icon", Vector2(40, 44))
-	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	col.add_child(pic)
-	var l := Label.new()
-	l.text = label
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.clip_text = true
-	l.add_theme_font_override("font", HudBrass.serif(true))
-	l.add_theme_font_size_override("font_size", 11)
-	l.add_theme_color_override("font_color", HudBrass.PARCH_INK)
-	col.add_child(l)
-	b.add_child(col)
-	b.pressed.connect(cb)
-	return b
+func _hire(me: GangData, person_id: int, crew: Crew) -> String:
+	for i in me.recruit_pool.size():
+		if me.recruit_pool[i]["person_id"] == person_id:
+			return CrewSystem.hire(me, i, crew)
+	return "They've moved on."
+
 
 
 func _crew_header(me: GangData, crew: Crew, idx: int) -> Control:
@@ -302,7 +399,7 @@ func _crew_header(me: GangData, crew: Crew, idx: int) -> Control:
 		changed.emit())
 	row.add_child(give)
 	box.add_child(row)
-	var gear := HudBrass.caption("strength %d  ·  %s  ·  wages %s/wk" % [int(round(CrewSystem.strength(crew))),
+	var gear := _caption("strength %d  ·  %s  ·  wages %s/wk" % [int(round(CrewSystem.strength(crew))),
 		"own turf" if CrewSystem.reach(crew) == 0 else "reach +%d" % CrewSystem.reach(crew), HudStyle.money(_crew_wages(crew))])
 	gear.tooltip_text = "Weapons, vehicles and thugs: Manage crew (P)."
 	gear.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -516,32 +613,36 @@ func person_spec(p: Person) -> Dictionary:
 # ---------------------------------------------------------------- Businesses
 
 func _build_businesses() -> void:
-	_clear(_biz_list)
 	var me := GameState.player_gang_id
-	var fronts: Array = []
-	var rackets: Array = []
-	var paying: Array = []
-	var holdouts: Array = []
+	var groups := {"Fronts": [], "Rackets": [], "Paying": [], "Holdouts": []}
 	for block: Block in GameState.grid.blocks.values():
 		for i in block.businesses.size():
 			var b: Business = block.businesses[i]
 			if b.is_controlled_by(me):
-				(fronts if b.is_front() else paying).append([block, i])
+				groups["Fronts" if b.is_front() else "Paying"].append([block, i])
 				if b.racket_id != "":
-					rackets.append([block, i])
+					groups["Rackets"].append([block, i])
 			elif b.status == Business.Status.RESISTING and b.resisting_against_gang_id == me:
-				holdouts.append([block, i])
-	var sort := func(a, b): return a[0].businesses[a[1]].gross_income > b[0].businesses[b[1]].gross_income
-	paying.sort_custom(sort)
-	for group in [["Fronts", fronts], ["Rackets", rackets], ["Paying you", paying], ["Holding out", holdouts]]:
-		if group[1].is_empty():
+				groups["Holdouts"].append([block, i])
+	groups["Paying"].sort_custom(func(a, b): return a[0].businesses[a[1]].gross_income > b[0].businesses[b[1]].gross_income)
+	var items: Array = []
+	for k in BIZ_SUBS:
+		items.append([k, k if k == "All" else "%s (%d)" % [k, groups[k].size()]])
+	_sub_row(items)
+	for k in BIZ_SUBS.slice(1):
+		if sub["businesses"] != "All" and sub["businesses"] != k:
 			continue
-		_biz_list.add_child(_caption("%s  (%d)" % [group[0], group[1].size()]))
-		for lot in group[1]:
-			var spec := racket_spec(lot[0], lot[1]) if group[0] == "Rackets" else business_spec(lot[0], lot[1])
-			_biz_list.add_child(_card(spec))
-	if _biz_list.get_child_count() == 0:
-		_biz_list.add_child(_ink("[color=#e0d0a8]Nothing yet. Extort a shop or buy a business.[/color]"))
+		if groups[k].is_empty():
+			if sub["businesses"] == k:
+				_list.add_child(_ink("[color=#e0d0a8]None yet.[/color]"))
+			continue
+		if sub["businesses"] == "All":
+			_list.add_child(_caption("%s  (%d)" % [k, groups[k].size()]))
+		for lot in groups[k]:
+			_list.add_child(_card(racket_spec(lot[0], lot[1]) if k == "Rackets" else business_spec(lot[0], lot[1])))
+	if _list.get_child_count() == 0:
+		_list.add_child(_ink("[color=#e0d0a8]Nothing yet. Extort a shop or buy a business.[/color]"))
+
 
 
 func business_spec(block: Block, slot: int) -> Dictionary:
@@ -670,16 +771,82 @@ func racket_spec(block: Block, slot: int) -> Dictionary:
 # ---------------------------------------------------------------- Orders
 
 func _build_orders() -> void:
-	_clear(_orders_list)
 	var me := GameState.get_player()
+	var mine := 0
+	for r in last_week:
+		if r["gang_id"] == me.gang_id:
+			mine += 1
+	_sub_row([["This week", "This week (%d)" % TurnManager.pending_orders.size(), "Orders waiting for End of Week."],
+		["Last week", "Last week (%d)" % mine if not last_week.is_empty() else "Last week", "What happened when the last week ended."]])
+	if sub["orders"] == "Last week":
+		_build_last_week(me)
+		return
 	if TurnManager.pending_orders.is_empty():
-		_orders_list.add_child(_ink("[color=#e0d0a8]No orders yet. Pick one from the column on the left, or from a business card.[/color]"))
+		_list.add_child(_ink("[color=#e0d0a8]No orders yet. Pick one from the column on the left, or from a business card.[/color]"))
 		return
 	var cash := ActionSystem.pending_cash(TurnManager.pending_orders, me)
-	_orders_list.add_child(_caption("%d order%s  ·  %s set aside  ·  resolve at End of Week" % [TurnManager.pending_orders.size(),
+	_list.add_child(_caption("%d order%s  ·  %s set aside  ·  resolve at End of Week" % [TurnManager.pending_orders.size(),
 		"" if TurnManager.pending_orders.size() == 1 else "s", HudStyle.money(cash)]))
 	for i in TurnManager.pending_orders.size():
-		_orders_list.add_child(_card(order_spec(i)))
+		_list.add_child(_card(order_spec(i)))
+
+
+## Last week's events: yours first (good and bad), then the police, then rivals.
+func _build_last_week(me: GangData) -> void:
+	if last_week.is_empty():
+		_list.add_child(_ink("[color=#e0d0a8]Nothing yet: end your first week.[/color]"))
+		return
+	var yours: Array = []
+	var police: Array = []
+	var rivals: Array = []
+	for r in last_week:
+		var t: String = r["text"]
+		if "police" in t or "indicted" in t or "arrests" in t:
+			police.append(r)
+		elif r["gang_id"] == me.gang_id:
+			yours.append(r)
+		else:
+			rivals.append(r)
+	for group in [["Your outfit", yours], ["The police", police], ["Rivals", rivals]]:
+		if group[1].is_empty():
+			continue
+		_list.add_child(_caption("%s  (%d)" % [group[0], group[1].size()]))
+		for r in group[1]:
+			_list.add_child(_event_row(r, me))
+
+
+## One line of last week's news on a parchment slip: a tick or cross, the
+## text, and a map pin when it happened somewhere you can look at.
+func _event_row(r: Dictionary, me: GangData) -> Control:
+	var slip := PanelContainer.new()
+	slip.add_theme_stylebox_override("panel", HudBrass.frame_box("parchment", 6))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	slip.add_child(row)
+	var mine: bool = r["gang_id"] == me.gang_id
+	var mark := Label.new()
+	mark.text = ("✓" if r["ok"] else "✗") if mine else "•"
+	mark.add_theme_font_override("font", HudBrass.serif(true))
+	mark.add_theme_font_size_override("font_size", 15)
+	mark.add_theme_color_override("font_color", Color("#21692a") if mine and r["ok"] else (Color("#a0281c") if mine else IsoCityView.gang_color(r["gang_id"]).darkened(0.3)))
+	mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(mark)
+	var text := _ink(r["text"])
+	row.add_child(text)
+	var bid: String = r.get("block_id", "")
+	var block: Block = GameState.grid.blocks.get(bid) if bid != "" else null
+	if block != null:
+		var pin := LensCard._flat_button("", "Show %s on the map." % bid)
+		pin.icon = HudBrass.icon_tex("zoom")
+		pin.expand_icon = true
+		pin.custom_minimum_size = Vector2(26, 26)
+		pin.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		pin.pressed.connect(func(): zoom_to.emit(block, 0))
+		row.add_child(pin)
+		slip.mouse_entered.connect(func(): hover_lot.emit(bid, -1))
+		slip.mouse_exited.connect(func(): hover_lot.emit("", -1))
+	return slip
+
 
 
 func order_spec(index: int) -> Dictionary:
@@ -762,6 +929,8 @@ func _card(spec: Dictionary) -> LensCard:
 
 func _caption(text: String) -> Label:
 	var l := HudBrass.caption(text)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART    ## a long caption must not widen the pane
+	l.custom_minimum_size.x = 60
 	return l
 
 
