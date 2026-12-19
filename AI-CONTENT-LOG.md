@@ -45,6 +45,7 @@ Tool names used below:
 | `assets/art/reference/walk-sheets-2026-12-19/` (8 walk-cycle sheets: gangster-a, gangster-b, businessman, workman, woman-day, woman-evening, older-woman, newsboy; from `1920s-chicago-characters-sprite-sheets.zip`) | Gemini (Nano Banana) | 2026-12-19 | `assets/art/PROMPTS.md` #12 | claude/project-thread-09t8sk |
 | `assets/art/sprites/citizens/*`, `assets/art/sprites/gangsters/*` (sliced 6x3 walk/idle grids) | Source above, keyed and cut by Claude-written `assets/art/tools/slice_walk_sheet.py` | 2026-12-19 | PROMPTS.md #12 | claude/project-thread-09t8sk |
 | Citizen street life code (`scripts/ui/city_citizens.gd`: schedules, footpath routing, crossings, trams/taxis, night crowds, hover label) | Claude | 2026-12-19 | n/a (code) | claude/project-thread-09t8sk |
+| Overhead tram wires and poles (`iso_city_view.gd` `_build_wire_sprites()`, `_overhead()`): wires painted in code; poles reuse the Gemini telephone pole (sheet-01) until a real pole sprite lands | Claude (code-drawn, no generated images) | 2026-12-19 | n/a (code); pole prompt PROMPTS.md #14 | claude/project-thread-e9sjk0 |
 
 ## 2. Art: UI / HUD (player-facing)
 

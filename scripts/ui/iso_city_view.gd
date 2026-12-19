@@ -51,6 +51,23 @@ const PLAZA_TREES := ["sheet-02/tree-plane", "sheet-07/tree-elm", "sheet-02/tree
 const PARKS := ["sheet-07/park-statue", "sheet-07/park-fountain", "sheet-07/park-bandstand"]
 const LAMP := "sheet-02/lamp-post"
 const TRACK_OFFSET := 0.24          ## each tram track this far either side of an avenue's middle
+## Overhead tram wires: a contact wire over each track, hung from span wires
+## strung across the avenue between poles on both kerbs. Heights are world px
+## at zoom 1; WIRE_H matches where the tram sprite's trolley shoe touches.
+const WIRE_H := 48.0
+const SPAN_H := 55.0                ## where the span wire meets the poles
+const SPAN_SAG := 5.0               ## how far the span wire dips mid-avenue
+const POLE_INSET := 0.22            ## poles stand this far in from the avenue's edge, by the kerb
+const POLE_SPOTS := [0.3, 1.5, 2.7] ## along each block's side (avenue trees stand at 0.75 and 2.25)
+const WIRE_PIECE := 0.5             ## contact wire drawn in pieces this long, so each sorts with what's near it
+## The pole: a sprite of its own if there is one (PLACEHOLDERS.md), else the
+## telephone pole. POLE_W is its width in lots; POLE_FOOT how far down the
+## sprite its foot is; sized so the span meets it at the crossarm. The
+## crossarm runs down-right on the sprite: mirrored, it runs down-left.
+const POLE_ART := "tram/catenary-pole"
+const POLE_FALLBACK := "sheet-01/telephone-pole"
+const POLE_W := 0.184
+const POLE_FOOT := 0.952
 const STREET_TREES := ["sheet-07/tree-bare", "sheet-02/tree-bare-thin", "sheet-07/tree-bare-young", "sheet-07/tree-elm", "sheet-02/tree-sapling"]
 const AVENUE_TREE := "sheet-02/tree-plane"  ## boulevards are planted with London planes, evenly
 const ALLEY_STEPS := 5
@@ -303,6 +320,11 @@ func _ready() -> void:
 			_gang_looks.append(look)
 	_build_glow()
 	_build_signal_sprites()
+	_build_wire_sprites()
+	for art_name in [POLE_ART, POLE_FALLBACK]:
+		if ResourceLoader.exists(ART + art_name + ".png"):
+			_tex["pole"] = _sprite(ART + art_name + ".png")
+			break
 	_pack_atlas()
 	_load_ground()
 	_grade_mat = ShaderMaterial.new()
@@ -847,12 +869,28 @@ func _build_glow() -> void:
 	_glow = _sprite_from(img)
 
 
-## Traffic-light sprites, painted here: a post with a three-lamp head, one per
-## state (0 green, 1 amber, 2 red), packed into the atlas like everything else.
+## Traffic-light sprites, one per state (0 green, 1 amber, 2 red), packed into
+## the atlas like everything else. Real art in sprites/signals/ (PLACEHOLDERS.md)
+## is used when all three are there; until then they are painted here.
 var _signal_tex: Array[Texture2D] = []
+const SIGNAL_ART := ["signals/traffic-light-green", "signals/traffic-light-amber", "signals/traffic-light-red"]
+## Rubble of a destroyed building: sprites/rubble/rubble-1.png, -2... drawn like a building on its lot.
+var _rubble_art: Array[String] = []
 
 
 func _build_signal_sprites() -> void:
+	for n in range(1, 10):
+		var path := "%srubble/rubble-%d.png" % [ART, n]
+		if ResourceLoader.exists(path):
+			_tex["rubble-%d" % n] = _sprite(path)
+			_rubble_art.append("rubble-%d" % n)
+	var have := true
+	for art_name: String in SIGNAL_ART:
+		have = have and ResourceLoader.exists(ART + art_name + ".png")
+	if have:
+		for art_name: String in SIGNAL_ART:
+			_signal_tex.append(_sprite(ART + art_name + ".png"))
+		return
 	const R := 3                           ## painted at 3x, so it stays crisp zoomed in
 	var lamp_cols := [Color(0.95, 0.18, 0.12), Color(1.0, 0.72, 0.15), Color(0.25, 0.95, 0.45)]   ## top to bottom
 	for state in 3:
@@ -871,6 +909,155 @@ func _build_signal_sprites() -> void:
 					if Vector2(x + 0.5, y + 0.5).distance_to(centre) <= 2.4 * R:
 						img.set_pixel(x, y, c)
 		_signal_tex.append(_sprite_from(img))
+
+
+## Wire sprites, painted here (thin anti-aliased lines need no art): a straight
+## piece of contact wire WIRE_PIECE lots long running down-right on screen
+## (mirrored for the other axis), and a sagging span wire from kerb pole to kerb
+## pole with a hanger over each track. Painted at 4x and mipmapped in the atlas.
+var _wire_tex := {}
+const WIRE_PAD := 2.0             ## world px of margin round a wire sprite
+const WIRE_COL := Color(0.09, 0.085, 0.08)
+
+
+func _build_wire_sprites() -> void:
+	const R := 4.0
+	var pad := WIRE_PAD * R
+	# contact wire piece
+	var dx := WIRE_PIECE * UNIT_W * 0.5 * R
+	var dy := WIRE_PIECE * UNIT_H * 0.5 * R
+	var img := Image.create(int(ceil(dx + pad * 2.0)), int(ceil(dy + pad * 2.0)), false, Image.FORMAT_RGBA8)
+	_wire_line(img, PackedVector2Array([Vector2(pad, pad), Vector2(pad + dx, pad + dy)]), 0.55 * R)
+	_wire_tex["run"] = _sprite_from(img)
+	# span wire across an avenue, pole to pole
+	var d := AVENUE_W - POLE_INSET * 2.0
+	var sx := d * UNIT_W * 0.5 * R
+	var sy := d * UNIT_H * 0.5 * R
+	var sag := SPAN_SAG * R
+	img = Image.create(int(ceil(sx + pad * 2.0)), int(ceil(sy + sag + (SPAN_H - WIRE_H) * R + pad * 2.0)), false, Image.FORMAT_RGBA8)
+	var pts := PackedVector2Array()
+	for i in 25:
+		var x := i / 24.0
+		pts.append(Vector2(pad + x * sx, pad + x * sy + sag * 4.0 * x * (1.0 - x)))
+	_wire_line(img, pts, 0.4 * R)
+	for side in [-1.0, 1.0]:
+		var x: float = 0.5 + side * TRACK_OFFSET / d
+		var top := Vector2(pad + x * sx, pad + x * sy + sag * 4.0 * x * (1.0 - x))
+		var drop := (SPAN_H - WIRE_H) * R - sag * 4.0 * x * (1.0 - x)
+		_wire_line(img, PackedVector2Array([top, top + Vector2(0, drop)]), 0.35 * R)
+		_wire_dot(img, top + Vector2(0, drop * 0.35), 0.9 * R)     ## insulator
+	_wire_tex["span"] = _sprite_from(img)
+	_wire_tex["span_lots"] = d
+
+
+## Anti-aliased polyline of half-width hw into img (coverage kept per pixel).
+func _wire_line(img: Image, pts: PackedVector2Array, hw: float) -> void:
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var ab := b - a
+		var len2 := maxf(ab.length_squared(), 0.0001)
+		var lo := Vector2i(int(floor(minf(a.x, b.x) - hw - 1.0)), int(floor(minf(a.y, b.y) - hw - 1.0)))
+		var hi := Vector2i(int(ceil(maxf(a.x, b.x) + hw + 1.0)), int(ceil(maxf(a.y, b.y) + hw + 1.0)))
+		for y in range(maxi(lo.y, 0), mini(hi.y, img.get_height())):
+			for x in range(maxi(lo.x, 0), mini(hi.x, img.get_width())):
+				var q := Vector2(x + 0.5, y + 0.5)
+				var t := clampf((q - a).dot(ab) / len2, 0.0, 1.0)
+				var cover := clampf(hw + 0.5 - q.distance_to(a + ab * t), 0.0, 1.0)
+				if cover > img.get_pixel(x, y).a:
+					img.set_pixel(x, y, Color(WIRE_COL, cover))
+
+
+func _wire_dot(img: Image, c: Vector2, r: float) -> void:
+	for y in range(int(c.y - r - 1.0), int(c.y + r + 2.0)):
+		for x in range(int(c.x - r - 1.0), int(c.x + r + 2.0)):
+			if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
+				var cover := clampf(r + 0.5 - Vector2(x + 0.5, y + 0.5).distance_to(c), 0.0, 1.0)
+				if cover > img.get_pixel(x, y).a:
+					img.set_pixel(x, y, Color(0.2, 0.17, 0.12, cover))
+
+
+var _overhead_list := []          ## [gap, depth, item, screen rect]: poles (prop dicts) and wire pieces
+var _overhead_for: CityGrid = null
+
+
+## Poles on both kerbs of every avenue that trams run along, a span wire across
+## between each pair, and a contact wire over each track from end to end of
+## the run (city edge to city edge, or first pole to last on a closed-off run).
+func _overhead() -> Array:
+	if _overhead_for == grid or _gap_layers.is_empty() or not _wire_tex.has("run"):
+		return _overhead_list
+	_overhead_for = grid
+	_overhead_list.clear()
+	_plan_streets()
+	var count := maxi(grid.width, grid.height)
+	var n := _span()
+	var run_tex: Texture2D = _wire_tex["run"]
+	var span_tex: Texture2D = _wire_tex["span"]
+	var span_d: float = _wire_tex["span_lots"]
+	var px := 1.0 / 4.0                          ## sprites were painted at 4x
+	for axis in 2:
+		for k in range(count + 1):
+			if not is_avenue(k):
+				continue
+			var mid := _street_mid(k)
+			var c0 := _ls[k] + POLE_INSET
+			var c1 := _ls[k] + _lw[k] - POLE_INSET
+			var seg := 0
+			while seg < count:
+				if not street_open(axis, k, seg):
+					seg += 1
+					continue
+				var first := seg
+				while seg < count and street_open(axis, k, seg):
+					seg += 1
+				if seg - first < 3:
+					continue              ## too short for a tram (_spawn_trams), so no wires
+				var spots: Array[float] = []
+				for b in range(first, seg):
+					for f: float in POLE_SPOTS:
+						spots.append(_bs(b) + f)
+				var whole := first == 0 and seg == count
+				var t0: float = 0.0 if whole else spots[0]
+				var t1: float = n if whole else spots[-1]
+				var gp := func(t: float, c: float) -> Vector2: return Vector2(t, c) if axis == 0 else Vector2(c, t)
+				# poles and span wires
+				for t in spots:
+					for c in [c0, c1]:
+						var at: Vector2 = gp.call(t, c)
+						if _tex.has("pole"):
+							var tex: Texture2D = _tex["pole"]
+							var w := UNIT_W * POLE_W
+							var h := tex.get_height() * w / tex.get_width()
+							var p := world(at.x, at.y)
+							var prop := {"art": "pole", "at": at, "flip": axis == 0, "width": POLE_W, "foot": POLE_FOOT}
+							_overhead_list.append([_mover_gap(at), at.x + at.y, prop, Rect2(p.x - w * 0.5, p.y - h, w, h)])
+					var a: Vector2 = gp.call(t, c0)
+					var b2: Vector2 = gp.call(t, c0 + span_d)
+					var pa := world(a.x, a.y) - Vector2(0, SPAN_H)
+					var pb := world(b2.x, b2.y) - Vector2(0, SPAN_H)
+					var sz := span_tex.get_size() * px
+					var left := minf(pa.x, pb.x) - WIRE_PAD
+					var centre: Vector2 = gp.call(t, mid)
+					_overhead_list.append([_mover_gap(centre), centre.x + centre.y,
+							{"tex": span_tex, "rect": Rect2(left, pa.y - WIRE_PAD, sz.x, sz.y), "flip": pb.x < pa.x},
+							Rect2(left, pa.y - WIRE_PAD, sz.x, sz.y)])
+				# contact wires, in pieces
+				var pieces := maxi(1, int(ceil((t1 - t0) / WIRE_PIECE)))
+				var l := (t1 - t0) / pieces
+				var s := l / WIRE_PIECE
+				var sz := run_tex.get_size() * px * s
+				for c in [mid - TRACK_OFFSET, mid + TRACK_OFFSET]:
+					for i in pieces:
+						var a: Vector2 = gp.call(t0 + i * l, c)
+						var b2: Vector2 = gp.call(t0 + (i + 1) * l, c)
+						var pa := world(a.x, a.y) - Vector2(0, WIRE_H)
+						var pb := world(b2.x, b2.y) - Vector2(0, WIRE_H)
+						var r := Rect2(minf(pa.x, pb.x) - WIRE_PAD * s, pa.y - WIRE_PAD * s, sz.x, sz.y)
+						var centre := (a + b2) * 0.5
+						_overhead_list.append([_mover_gap(centre), centre.x + centre.y,
+								{"tex": run_tex, "rect": r, "flip": pb.x < pa.x}, r])
+	return _overhead_list
 
 
 func _build_weather() -> void:
@@ -1610,6 +1797,11 @@ func _sort_movers() -> void:
 		var at: Vector2 = prop["at"]
 		if tall.has_point(world(at.x, at.y)):
 			_gap_movers[mini(g, gaps - 1)].append([at.x + at.y, prop, 2])
+	# Overhead tram wires and their poles (static, like the props).
+	for item: Array in _overhead():
+		var r: Rect2 = item[3]
+		if tall.intersects(r):
+			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5 if item[2].has("tex") else 2])
 	# Traffic lights: a post on two corners of each lit junction, one for each direction.
 	for j: Vector2i in _signal_list():
 		for axis in 2:
@@ -1627,7 +1819,7 @@ func _sort_movers() -> void:
 			list.sort_custom(func(a, b): return a[0] < b[0])
 		var live := moved
 		for m in list:
-			if m[2] != 2:
+			if m[2] != 2 and m[2] != 5:
 				live = true
 				break
 		# busy: true while a car or walker is in it, false for props alone. A gap
@@ -1673,7 +1865,7 @@ func _draw_signal(item: Array) -> void:
 
 static func _has_mover(list: Array) -> bool:
 	for m in list:
-		if m[2] != 2:
+		if m[2] != 2 and m[2] != 5:
 			return true
 	return false
 
@@ -1688,6 +1880,7 @@ func _draw_gap(i: int) -> void:
 			1: _draw_walker(m[1])
 			4: citizens.draw_walker(m[1])
 			3: _draw_signal(m[1])
+			5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(Color.WHITE))
 			_: _draw_prop(m[1])
 
 
@@ -2917,6 +3110,12 @@ func _blit(tex: Texture2D, r: Rect2, flip: bool, modulate_color: Color) -> void:
 
 
 func _draw_rubble(lot: Vector2) -> void:
+	if not _rubble_art.is_empty():
+		var art := _rubble_art[int(lot.x * 7.0 + lot.y * 13.0) % _rubble_art.size()]
+		_blit(_tex[art], _sprite_rect(art, lot), int(lot.x + lot.y) % 2 == 1, _amb(Color.WHITE))
+		var glow_at := world(lot.x + 0.5, lot.y + 0.5)
+		_c.draw_circle(glow_at + Vector2(4, -10), 7.0, _unlit(Color(0.9, 0.35, 0.1, 0.35)))
+		return
 	_c.draw_colored_polygon(_diamond(lot.x + 0.08, lot.y + 0.08, 0.84, 0.84), _amb(Color(0.16, 0.13, 0.12)))
 	var c := world(lot.x + 0.5, lot.y + 0.5)
 	for k in 6:

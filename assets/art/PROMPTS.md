@@ -196,3 +196,61 @@ Character lines (one per sheet; for variety, run a line again with a different s
 - **woman-evening**: a young woman dressed for a night out: short beaded drop-waist dress, cloche hat with a feather, long necklace, small purse, bobbed hair.
 - **older-woman**: an older woman in a long dark skirt, shawl over her shoulders and a headscarf, carrying a string bag of groceries, slower shorter steps.
 - **newsboy**: a boy of about 12 in a newsboy cap, short trousers, long socks and a jacket, a satchel of newspapers on his shoulder (draw him about two-thirds the height of the men).
+
+
+## 13. Traffic light (attach reference/sheet-01-reference.png)
+Replaces the code-drawn signals (see PLACEHOLDERS.md). Cut into `sprites/signals/traffic-light-green.png`, `-amber.png`, `-red.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw a late-1920s American city TRAFFIC SIGNAL: a slim dark-green cast-iron post with a moulded base, topped by a single signal head with three round lenses stacked vertically (red at the top, amber in the middle, green at the bottom), each lens under a small hood visor. The head faces down-left towards the viewer.
+
+Draw it 3 times in one row with lots of space between them, identical in every way except which lamp is lit:
+1. green lit (bright, glowing), red and amber dark.
+2. amber lit, red and green dark.
+3. red lit, amber and green dark.
+
+Tall and thin, about the height of a street lamp in the reference. Same size and position in every copy, base on the same ground line, no ground, no shadow, no text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 14. Tram wire pole (attach reference/sheet-01-reference.png)
+Replaces the telephone pole the tram wires borrow. Save as `sprites/tram/catenary-pole.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw a 1920s American streetcar OVERHEAD-WIRE POLE as it stood on the kerb of a city avenue: a tall tapered steel pole painted dark green, with a decorative cast-iron base collar and a ball finial on top. Just below the top, a short crossarm or a ring clamp where a span wire would attach, running diagonally down-right across the image (along the isometric grid), with two small porcelain insulators on it.
+
+Draw 3 variants in one row with lots of space between them: 1. the plain pole; 2. the same pole with a street-name sign bracket halfway up; 3. a cheaper wooden pole (creosoted brown timber) with the same crossarm, for poorer districts.
+
+Each pole tall and thin (about twice the height of the street lamp in the reference), same height in every variant, base on the same ground line. No wires, no ground, no shadow, no text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 15. Rubble of a destroyed building (attach reference/sheet-01-reference.png)
+For torched or bombed lots. Save as `sprites/rubble/rubble-1.png`, `-2.png`, `-3.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw 3 DESTROYED BUILDING LOTS, each standing on exactly one square lot seen as a 2:1 diamond, the same lot size as the buildings in the reference:
+1. a burnt-out brick shop: two blackened wall stubs one storey high, collapsed roof beams, heaps of charred brick, wisps of smoke and a few glowing embers.
+2. a bombed storefront: the front blown out, rubble spilling onto the pavement, a hanging broken sign with no lettering, shattered glass.
+3. a cleared lot of rubble: low heaps of bricks and timber, a broken doorframe still standing, weeds starting.
+
+Same lot size and scale for all three, laid out in one row with lots of space between them. No ground beyond the lot's own diamond, no shadow outside it, no text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 16. Map pins and toggle icons (attach assets/art/ui/reference/chatgpt-2026-12-17/bootleg_city_ui_sprite_atlas.png)
+Small icons drawn over the city at a fixed screen size. Cut each into `assets/art/ui/icons/`.
+```
+Using the attached icon sheet as the exact style reference (same engraved brass-and-ink 1920s look, same line weight), draw a set of 10 small game icons, each readable at 24 pixels, centred on its own square with lots of space around it, in one neat grid:
+1. a round map pin, plain white centre (the game tints it with a gang colour)
+2. a diamond map pin, plain white centre (a front business)
+3. a round amber warning pin with an exclamation mark
+4. a red X made of two crossed splintered planks (destroyed)
+5. a small round yellow order pin
+6. a small pennant flag on a thin pole, plain white cloth (tinted in game)
+7. a speaker / horn (sound on)
+8. the same speaker with a small red cross (sound off)
+9. a sun
+10. a crescent moon
+No text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 17. Back-yard dirt texture (no reference needed)
+Replaces the self-painted `assets/art/ground/yard.png` (inner yards of blocks).
+```
+A seamless, tileable TOP-DOWN texture of a 1920s city back yard: packed grey-brown dirt with cinders, a few cracked flagstones half sunk in the mud, puddle stains, scattered bits of gravel and straw. Hand-painted pixel-art look, muted palette, even flat lighting with no shadows or highlights that would show when tiled, no objects taller than a pebble. Square image, edges must wrap seamlessly left-right and top-bottom. No text.
+```
