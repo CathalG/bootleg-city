@@ -20,7 +20,6 @@ const ART_PIER := "res://assets/art/sprites/motorway/pier.png"
 const LANES := [-0.85, -0.3, 0.3, 0.85]      ## across the deck from its middle; +v lanes drive +u
 const LANE_SPEED := [1.7, 1.25, 1.25, 1.7]   ## lots per second: fast lanes on the outside
 const CAR_SPACING := 3.2                      ## lots between cars in a lane, on average
-const FADE := 1.2                             ## cars fade in and out over this many lots at the city's edges
 const DECK_AFTER := 50.0                      ## deck pieces sort after everything else in their gap
 const CARS_AFTER := 60.0                      ## and the cars on them after the deck
 
@@ -64,12 +63,16 @@ func items() -> Array:
 	var sc: float = _deck[2]
 	var size := tex.get_size() / sc
 	var piece := CityPlaceholders.DECK_PIECE
-	var u := 0.0
-	while u < span - 0.001:
+	# on past the map both ways, into the dark (IsoCityView.edge_light dims each piece)
+	var reach := view.out_reach()
+	var u := -reach
+	while u < span + reach - 0.001:
 		var p := IsoCityView.world(u, m) - Vector2(0, IsoCityView.MOTOR_H)
 		var r := Rect2(p - o / sc, size)
 		var centre := Vector2(u + piece * 0.5, m)
-		_items.append([view._mover_gap(centre), centre.x + centre.y + DECK_AFTER, {"tex": tex, "rect": r, "flip": false}, r])
+		var light := view.edge_light(centre)
+		if light > 0.01:
+			_items.append([view._mover_gap(centre), centre.x + centre.y + DECK_AFTER, {"tex": tex, "rect": r, "flip": false, "light": light}, r])
 		u += piece
 	# piers on both kerbs, three to a block
 	var ptex: Texture2D = _pillar[0]
@@ -77,12 +80,16 @@ func items() -> Array:
 	var ps: float = _pillar[2]
 	var psize := ptex.get_size() / ps
 	var w: float = view._lw[k]
-	for seg in maxi(grid.width, grid.height):
+	var rings := IsoCityView.OUT_RINGS
+	for seg in range(-rings, maxi(grid.width, grid.height) + rings):
 		for f in [0.5, 1.5, 2.5]:
 			for c in [view._ls[k] + 0.2, view._ls[k] + w - 0.2]:
-				var at := Vector2(view._bs(seg) + f, c)
+				var at := Vector2(view.cell_start(seg) + f, c)
+				var light := view.edge_light(at)
+				if light <= 0.01:
+					continue
 				var r := Rect2(IsoCityView.world(at.x, at.y) - po / ps, psize)
-				_items.append([view._mover_gap(at), at.x + at.y, {"tex": ptex, "rect": r, "flip": false}, r])
+				_items.append([view._mover_gap(at), at.x + at.y, {"tex": ptex, "rect": r, "flip": false, "light": light}, r])
 	return _items
 
 
@@ -90,11 +97,12 @@ func spawn() -> void:
 	cars.clear()
 	if line() < 0:
 		return
-	var span := view._span()
+	var reach := view.out_reach()
+	var span := view._span() + reach
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1929
 	for li in LANES.size():
-		var u := rng.randf_range(0.0, CAR_SPACING)
+		var u := rng.randf_range(-reach, -reach + CAR_SPACING)
 		while u < span:
 			var kind: String = IsoCityView.VEHICLE_KINDS[rng.randi() % IsoCityView.VEHICLE_KINDS.size()]
 			cars.append({"u": u, "lane": LANES[li], "dir": 1 if LANES[li] > 0.0 else -1, "speed": LANE_SPEED[li], "kind": kind})
@@ -104,9 +112,11 @@ func spawn() -> void:
 func step(delta: float) -> void:
 	if cars.is_empty():
 		return
-	var span := view._span()
+	# round and round, out of sight in the dark beyond each end of the map
+	var reach := view.out_reach()
+	var length := view._span() + reach * 2.0
 	for car in cars:
-		car["u"] = fposmod(car["u"] + car["dir"] * car["speed"] * delta, span)
+		car["u"] = fposmod(car["u"] + reach + car["dir"] * car["speed"] * delta, length) - reach
 
 
 func car_units(car: Dictionary) -> Vector2:
@@ -123,10 +133,9 @@ func car_sort(car: Dictionary) -> Array:
 
 func draw_car(car: Dictionary) -> void:
 	var at := car_units(car)
-	var span := view._span()
-	var a := clampf(minf(at.x, span - at.x) / FADE, 0.0, 1.0)
+	var a := view.edge_light(at)
 	if a <= 0.01:
-		return
+		return                            ## out in the dark
 	var heading := IsoCityView.world(car["dir"], 0).normalized()
 	var kind: String = car["kind"]
 	var tex: Texture2D = view._car_tex.get(kind + "/" + view._facing(heading))
@@ -141,6 +150,5 @@ func draw_car(car: Dictionary) -> void:
 		var ahead := p + heading * IsoCityView.UNIT_W * 0.3
 		var g := Vector2(IsoCityView.UNIT_W * 0.28, IsoCityView.UNIT_H * 0.28)
 		view._c.draw_texture_rect(view._glow, Rect2(ahead - g, g * 2.0), false, Color(1, 0.9, 0.6, 0.5 * lights * a))
-	var col := view._amb(Color.WHITE)
-	col.a = a
+	var col := view._amb(IsoCityView.shade(a))
 	view._blit(tex, Rect2(Vector2(p.x - w * 0.5, p.y - h * 0.62), Vector2(w, h)), false, col)

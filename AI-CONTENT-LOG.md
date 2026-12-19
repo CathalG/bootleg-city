@@ -47,6 +47,7 @@ Tool names used below:
 | Citizen street life code (`scripts/ui/city_citizens.gd`: schedules, footpath routing, crossings, trams/taxis, night crowds, hover label) | Claude | 2026-12-19 | n/a (code) | claude/project-thread-09t8sk |
 | Overhead tram wires and poles (`iso_city_view.gd` `_build_wire_sprites()`, `_overhead()`): wires painted in code; poles reuse the Gemini telephone pole (sheet-01) until a real pole sprite lands | Claude (code-drawn, no generated images) | 2026-12-19 | n/a (code); pole prompt PROMPTS.md #14 | claude/project-thread-e9sjk0 |
 | City layout stand-ins painted in code: church, factory, pier warehouse, park railings, elevated motorway deck and piers, harbour water, quay, piers and boats (`scripts/ui/city_placeholders.gd`, `city_motorway.gd`, `city_harbour.gd`, `iso_city_view.gd`); Gemini prompts for the real sprites in `assets/art/PROMPTS.md` #18-25 | Claude (code-drawn, no generated images) | 2026-12-19 | n/a (code); prompts PROMPTS.md #18-25 | claude/project-thread-bkp6cy |
+| City beyond the map edge: non-selectable outskirts blocks on every land side and a far shore across the harbour, fading to black, with traffic, trams, motorway and boats running off into the dark (`scripts/ui/city_outskirts.gd`, `iso_city_view.gd`); buildings reuse the existing Gemini sprites | Claude (code; pictures are existing Gemini sprites) | 2026-12-19 | Thread "Extend the city beyond the map edge" | claude/project-thread-zuamqj |
 
 ## 2. Art: UI / HUD (player-facing)
 

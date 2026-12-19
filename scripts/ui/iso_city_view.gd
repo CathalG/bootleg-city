@@ -253,6 +253,17 @@ var _walk_clock := 0.0
 var citizens: CityCitizens         ## real citizens walking their day (scripts/ui/city_citizens.gd)
 var motorway: CityMotorway         ## the elevated motorway and its traffic (scripts/ui/city_motorway.gd)
 var harbour: CityHarbour           ## boats on the water behind the docks (scripts/ui/city_harbour.gd)
+var outskirts: CityOutskirts       ## the dark city beyond the map's edge (scripts/ui/city_outskirts.gd)
+var _dark_layer: Node2D            ## the darkness over the outskirts' ground, and black beyond
+var _far_layer: Node2D             ## the far shore's buildings, behind everything else
+## The city goes on past the map: OUT_RINGS rows of non-selectable blocks on
+## each side (a far shore across the harbour), fading to black. The street
+## grid's lines and cells carry on into them with negative or past-the-end
+## indices (line_start / line_width); the depth bands are offset by OUT_RINGS
+## so the blocks and traffic out there sort like the city's own.
+const OUT_RINGS := 3
+const FADE_FROM := 0.3             ## lots past the city's edge where the dark starts
+const HARBOUR_EDGE := -9.0         ## v where the dark starts across the water (beyond the channel)
 var _harbour_layer: Node2D
 var _harbour_shown := false
 var _gang_looks := []              ## gangster walk sheets (6-frame walks); hoods use these when present
@@ -342,6 +353,10 @@ func _ready() -> void:
 	motorway.build_sprites()
 	harbour = CityHarbour.new()
 	harbour.view = self
+	outskirts = CityOutskirts.new()
+	outskirts.view = self
+	for art_name: String in CityOutskirts.EXTRA_ART:
+		_load_art(art_name)
 	for art_name in [POLE_ART, POLE_FALLBACK]:
 		if ResourceLoader.exists(ART + art_name + ".png"):
 			_tex["pole"] = _sprite(ART + art_name + ".png")
@@ -367,6 +382,10 @@ func _ready() -> void:
 	_marks_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_band_mat = ShaderMaterial.new()
 	_band_mat.shader = preload("res://scripts/ui/city_band.gdshader")
+	_dark_layer = _make_layer(_draw_dark_layer)        ## over every ground layer, under every building
+	_far_layer = _make_layer(_draw_far_layer)
+	_far_layer.material = _band_mat
+	_far_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_bands_holder = Control.new()
 	_bands_holder.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_bands_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -629,13 +648,13 @@ func _quad(u: float, v: float, w: float, h: float, mat: String, rot := 0) -> voi
 ## The streets leaving junction (ju, jv), as unit steps.
 func _arm_set(ju: int, jv: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	if street_open(0, jv, ju):
+	if road_open(0, jv, ju):
 		out.append(Vector2i(1, 0))
-	if street_open(0, jv, ju - 1):
+	if road_open(0, jv, ju - 1):
 		out.append(Vector2i(-1, 0))
-	if street_open(1, ju, jv):
+	if road_open(1, ju, jv):
 		out.append(Vector2i(0, 1))
-	if street_open(1, ju, jv - 1):
+	if road_open(1, ju, jv - 1):
 		out.append(Vector2i(0, -1))
 	return out
 
@@ -662,9 +681,9 @@ func _turns_for(piece: String, arms: Array[Vector2i]) -> int:
 ## A second-sheet junction piece fitted to the junction's kerbs, turned to fit.
 func _piece(ju: int, jv: int, mat: String, rot: int) -> void:
 	var span := PIECE_KERB.y - PIECE_KERB.x
-	var wu := _lw[ju] / span
-	var wv := _lw[jv] / span
-	_quad(_ls[ju] - PIECE_KERB.x * wu, _ls[jv] - PIECE_KERB.x * wv, wu, wv, mat, rot)
+	var wu := line_width(ju) / span
+	var wv := line_width(jv) / span
+	_quad(line_start(ju) - PIECE_KERB.x * wu, line_start(jv) - PIECE_KERB.x * wv, wu, wv, mat, rot)
 
 
 ## A junction piece fitted so its corner kerbs meet the four streets' kerbs.
@@ -673,10 +692,10 @@ func _junction(ju: int, jv: int, mat: String) -> void:
 	if tex == null:
 		return
 	var span := ROAD_KERB.y - ROAD_KERB.x
-	var wu := _lw[ju] / span
-	var wv := _lw[jv] / span
-	var u0 := _ls[ju] - ROAD_KERB.x * wu
-	var v0 := _ls[jv] - ROAD_KERB.x * wv
+	var wu := line_width(ju) / span
+	var wv := line_width(jv) / span
+	var u0 := line_start(ju) - ROAD_KERB.x * wu
+	var v0 := line_start(jv) - ROAD_KERB.x * wv
 	var pts := _diamond(u0, v0, wu, wv)
 	_quad_add(mat, tex, pts, _cols4(Color.WHITE), PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]))
 
@@ -708,7 +727,7 @@ func _ensure_bands() -> void:
 	if grid == null:
 		return
 	if _band_layers.is_empty():
-		var bands := grid.width + grid.height - 1
+		var bands := band_count()
 		for i in bands:
 			_gap_layers.append(_make_layer(_draw_gap.bind(i), _bands_holder))
 			_gap_layers[-1].material = _grade_mat
@@ -730,12 +749,15 @@ func _ensure_bands() -> void:
 	_block_sig.clear()
 	_block_data.clear()
 	for block: Block in grid.blocks.values():
-		var i := block.grid_x + block.grid_y
+		var i := block.grid_x + block.grid_y + OUT_RINGS
 		if i >= _band_layers.size():
 			continue
 		var item := _make_layer(_draw_block_item.bind(block), _band_layers[i])
 		item.use_parent_material = true
 		_block_items[block.block_id] = item
+	outskirts.attach(_band_layers)
+	_far_layer.queue_redraw()
+	_dark_layer.queue_redraw()
 	for layer in _band_layers:
 		layer.queue_redraw()
 	_tail_layer.queue_redraw()
@@ -748,7 +770,7 @@ func _gap_of(at: Vector2) -> int:
 	var k := 0
 	while k < _band_centre.size() and _band_centre[k] < s:
 		k += 1
-	return clampi(k, 0, _gap_layers.size() - 1)
+	return clampi(k + OUT_RINGS, 0, _gap_layers.size() - 1)
 
 
 ## The gap for something on the streets (cars, people, signals) at (u, v): in
@@ -757,17 +779,95 @@ func _gap_of(at: Vector2) -> int:
 ## gap a + b. (_gap_of, by diagonal centre, put people on a block's far
 ## footpath in front of its buildings for half the block's length.)
 func _mover_gap(at: Vector2) -> int:
-	var a := 0
-	while a + 1 < _ls.size() and _ls[a + 1] <= at.x:
-		a += 1
-	var b := 0
-	while b + 1 < _ls.size() and _ls[b + 1] <= at.y:
-		b += 1
-	return clampi(a + b, 0, _gap_layers.size() - 1)
+	return clampi(_line_index(at.x) + _line_index(at.y) + OUT_RINGS, 0, _gap_layers.size() - 1)
+
+
+## Depth bands: one per block diagonal, the outskirts' included.
+func band_count() -> int:
+	var count := maxi(grid.width, grid.height)
+	return 2 * (count + OUT_RINGS - 1) + OUT_RINGS + 1
+
+
+## The last line at or before t (u or v, in lots): the index of the street
+## line, or of the block cell just past it. Out past the city's edges the
+## lines carry on, a side street every block.
+func _line_index(t: float) -> int:
+	if t < _ls[0]:
+		return floori((t - _ls[0]) / (3.0 + SIDE_W))
+	var last := _ls.size() - 1
+	var beyond := _ls[last] + _lw[last] + 3.0
+	if t >= beyond:
+		return last + 1 + floori((t - beyond) / (3.0 + SIDE_W))
+	var k := 0
+	while k + 1 <= last and _ls[k + 1] <= t:
+		k += 1
+	return k
+
+
+## Where street line k starts, in lots, for any k: inside the map it is the
+## map's own line; outside, side streets carry on every 3 + SIDE_W lots.
+func line_start(k: int) -> float:
+	_plan_lines()
+	var last := _ls.size() - 1
+	if k < 0:
+		return _ls[0] + k * (3.0 + SIDE_W)
+	if k > last:
+		return _ls[last] + _lw[last] + 3.0 + (k - last - 1) * (3.0 + SIDE_W)
+	return _ls[k]
+
+
+func line_width(k: int) -> float:
+	_plan_lines()
+	return _lw[k] if k >= 0 and k < _lw.size() else SIDE_W
+
+
+func line_mid(k: int) -> float:
+	return line_start(k) + line_width(k) * 0.5
+
+
+## The near corner of block cell i (u or v), inside the map or out.
+func cell_start(i: int) -> float:
+	return line_start(i) + line_width(i)
+
+
+## How far the outskirts reach past the city's last street, in lots.
+func out_reach() -> float:
+	return OUT_RINGS * (3.0 + SIDE_W)
+
+
+## Is this stretch of street open, inside the map or out in the outskirts?
+## (Streets inside follow street_open; outside, every street is open, as far as
+## the last ring, and only on the land: the -v side is the harbour.)
+func road_open(axis: int, line: int, seg: int) -> bool:
+	var count := maxi(grid.width, grid.height)
+	if line >= 0 and line <= count and seg >= 0 and seg < count:
+		return street_open(axis, line, seg)
+	if axis == 0:
+		return line >= 0 and line <= count + OUT_RINGS and seg >= -OUT_RINGS and seg < count + OUT_RINGS
+	return line >= -OUT_RINGS and line <= count + OUT_RINGS and seg >= 0 and seg < count + OUT_RINGS
+
+
+## How much light reaches (u, v): 1 on the map, falling to 0 in the dark a few
+## blocks out. Everything out there (ground, buildings, traffic, boats) uses it.
+func edge_light(at: Vector2) -> float:
+	var n := _span()
+	var dx := maxf(0.0, maxf(-at.x, at.x - n) - FADE_FROM)
+	var dy := maxf(0.0, maxf(HARBOUR_EDGE - at.y, at.y - n) - FADE_FROM)
+	var d := sqrt(dx * dx + dy * dy)
+	if d <= 0.0:
+		return 1.0
+	# steepest just past the edge, so the map's own last street still reads as its edge
+	return pow(1.0 - clampf(d / (out_reach() - FADE_FROM), 0.0, 1.0), 1.7)
+
+
+## A modulate that dims a sprite towards black by edge light l.
+static func shade(l: float) -> Color:
+	return Color(l, l, l, 1.0)
 
 
 func _world_layers() -> Array[Node2D]:
-	var out: Array[Node2D] = [_ground_layer, _harbour_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer]
+	var out: Array[Node2D] = [_ground_layer, _harbour_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer,
+			_dark_layer, _far_layer]
 	out.append_array(_band_layers)
 	out.append_array(_gap_layers)
 	out.append(_edges_layer)
@@ -809,6 +909,8 @@ func _redraw_all() -> void:
 			if _block_sig.get(block.block_id) != sig:
 				_block_sig[block.block_id] = sig
 				item.queue_redraw()
+		if outskirts.set_lights(lights_on):
+			_far_layer.queue_redraw()
 		_update_shade()
 		for layer in _gap_layers:
 			layer.queue_redraw()
@@ -1441,6 +1543,8 @@ func _plan_lines() -> void:
 
 func is_avenue(k: int) -> bool:
 	_plan_lines()
+	if k < 0 or k >= _lw.size():
+		return false                  ## the outskirts' own streets are side streets
 	return _lw[k] > SIDE_W + 0.01 and k != grid.motorway_line
 
 
@@ -1844,6 +1948,17 @@ func _draw_harbour_layer() -> void:
 		harbour.draw(_harbour_layer)
 
 
+func _draw_dark_layer() -> void:
+	if grid != null:
+		outskirts.draw_dark(_dark_layer)
+
+
+func _draw_far_layer() -> void:
+	_c = _far_layer
+	if grid != null:
+		outskirts.draw_far()
+
+
 func _draw_marks_layer() -> void:
 	_c = _marks_layer
 	if grid == null:
@@ -1999,7 +2114,7 @@ func _draw_gap(i: int) -> void:
 			4: citizens.draw_walker(m[1])
 			6: motorway.draw_car(m[1])
 			3: _draw_signal(m[1])
-			5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(Color.WHITE))
+			5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(shade(m[1].get("light", 1.0))))
 			_: _draw_prop(m[1])
 
 
@@ -2138,6 +2253,7 @@ func _draw_ground() -> void:
 	for ju in range(count + 1):
 		for jv in range(count + 1):
 			_paint(_ls[ju] - 0.1, _ls[jv] - 0.1, _lw[ju] + 0.2, _lw[jv] + 0.2, "flags", COBBLE)
+	outskirts.draw_ground()
 	_draw_harbour_ground()
 	# Pavements round every block, then the yard in the middle.
 	for block: Block in grid.blocks.values():
@@ -2196,31 +2312,7 @@ func _draw_ground() -> void:
 				var g := minf(_lw[ju], _lw[jv]) * 0.78
 				_quad(_street_mid(ju) - g * 0.5, _street_mid(jv) - g * 0.5, g, g, "grass", (ju + jv) % 4)
 				continue
-			var avenue := is_avenue(ju) or is_avenue(jv)
-			var set := _arm_set(ju, jv)
-			if arms == 2 and set.has(-set[0]):
-				# straight on (the cross street is paved over): carry the street through
-				var along_v: bool = set[0].x == 0
-				var line := ju if along_v else jv
-				var cross := jv if along_v else ju
-				var piece := _lw[line] / span
-				var x0 := _ls[line] - ROAD_KERB.x * piece
-				_strip(along_v, x0, x0 + piece, _ls[cross], _ls[cross] + _lw[cross], "road", 0.0, 1.0, piece)
-				if not is_avenue(line):
-					_pass = 8
-					_strip(along_v, _ls[line] + 0.03, _ls[line] + _lw[line] - 0.03, _ls[cross], _ls[cross] + _lw[cross], "setts", 0.0, 1.0, _lw[line], 0.03)
-			elif avenue and arms == 4:
-				_junction(ju, jv, "junction")
-			elif avenue and arms == 3 and _turns_for("t-junction", set) >= 0:
-				_piece(ju, jv, "t-junction", _turns_for("t-junction", set))
-			elif avenue and arms == 2 and _turns_for("corner", set) >= 0:
-				_piece(ju, jv, "corner", _turns_for("corner", set))
-			elif not avenue and arms == 2 and _turns_for("setts-corner", set) >= 0:
-				_piece(ju, jv, "setts-corner", _turns_for("setts-corner", set))
-			elif not avenue:
-				_piece(ju, jv, "setts-cross", 0)
-			else:
-				_junction(ju, jv, "junction-plain")
+			_junction_piece(ju, jv, arms)
 	# Tram tracks down the middle of the avenues, through their junctions.
 	_pass = 10
 	var gauge := TRAM_TRACKS.y - TRAM_TRACKS.x
@@ -2247,6 +2339,38 @@ func _draw_ground() -> void:
 	_batch_flush()
 
 
+## An open junction's ground piece, chosen by which streets leave it (inside
+## the map or out in the outskirts).
+func _junction_piece(ju: int, jv: int, arms: int) -> void:
+	_pass = 7
+	var span := ROAD_KERB.y - ROAD_KERB.x
+	var avenue := is_avenue(ju) or is_avenue(jv)
+	var set := _arm_set(ju, jv)
+	if arms == 2 and set.has(-set[0]):
+		# straight on (the cross street is paved over): carry the street through
+		var along_v: bool = set[0].x == 0
+		var line := ju if along_v else jv
+		var cross := jv if along_v else ju
+		var piece := line_width(line) / span
+		var x0 := line_start(line) - ROAD_KERB.x * piece
+		_strip(along_v, x0, x0 + piece, line_start(cross), line_start(cross) + line_width(cross), "road", 0.0, 1.0, piece)
+		if not is_avenue(line):
+			_pass = 8
+			_strip(along_v, line_start(line) + 0.03, line_start(line) + line_width(line) - 0.03, line_start(cross), line_start(cross) + line_width(cross), "setts", 0.0, 1.0, line_width(line), 0.03)
+	elif avenue and arms == 4:
+		_junction(ju, jv, "junction")
+	elif avenue and arms == 3 and _turns_for("t-junction", set) >= 0:
+		_piece(ju, jv, "t-junction", _turns_for("t-junction", set))
+	elif avenue and arms == 2 and _turns_for("corner", set) >= 0:
+		_piece(ju, jv, "corner", _turns_for("corner", set))
+	elif not avenue and arms == 2 and _turns_for("setts-corner", set) >= 0:
+		_piece(ju, jv, "setts-corner", _turns_for("setts-corner", set))
+	elif not avenue:
+		_piece(ju, jv, "setts-cross", 0)
+	else:
+		_junction(ju, jv, "junction-plain")
+
+
 ## A park: lawn edge to edge inside the railings, gravel paths from a gate in
 ## the middle of each side to a round in the middle (where the statue,
 ## fountain or bandstand stands).
@@ -2265,7 +2389,7 @@ func _draw_park_ground(block: Block) -> void:
 
 const WATER_DEEP := Color(0.10, 0.17, 0.21)
 const WATER_NEAR := Color(0.16, 0.25, 0.28)
-const WATER_REACH := 10.0           ## lots of open water beyond the quay
+const WATER_REACH := 9.6            ## lots of open water beyond the quay, to the far shore
 const QUAY := 0.32                  ## stone quay between the water and the waterfront street
 const PIER_W := 0.62
 const PIER_LEN := 2.9
@@ -2291,8 +2415,8 @@ func harbour_piers() -> Array:
 ## Water behind the waterfront (the -v edge), the stone quay, and timber piers.
 func _draw_harbour_ground() -> void:
 	var n := _span()
-	var u0 := -14.0
-	var u1 := n + 14.0
+	var u0 := -out_reach() - 1.0        ## on into the dark either side
+	var u1 := n + out_reach() + 1.0
 	_pass = 0
 	var steps := 5
 	for i in steps:
@@ -2352,6 +2476,20 @@ func _draw_harbour_ground() -> void:
 			_quad_add("bollard", null, _diamond(bu - 0.035, bv - 0.035, 0.07, 0.07), _cols4(Color(0.08, 0.08, 0.08)), PackedVector2Array())
 
 
+## An open street on line k (u-line if along_v, else v-line) from t0 to t1:
+## the road piece fitted to its kerbs, with setts laid on a side street.
+func _road_seg(along_v: bool, k: int, t0: float, t1: float) -> void:
+	var a := line_start(k)
+	var w := line_width(k)
+	var piece := w / (ROAD_KERB.y - ROAD_KERB.x)
+	var x0 := a - ROAD_KERB.x * piece
+	_pass = 5
+	_strip(along_v, x0, x0 + piece, t0, t1, "road", 0.0, 1.0, piece)
+	if not is_avenue(k):
+		_pass = 6
+		_strip(along_v, a + 0.03, a + w - 0.03, t0, t1, "setts", 0.0, 1.0, w, 0.03)
+
+
 func _foot(k: int) -> float:
 	return FOOT_AVENUE if is_avenue(k) else FOOT_SIDE
 
@@ -2364,35 +2502,41 @@ func _draw_footpaths() -> void:
 		var o := _origin(block)
 		var gx := block.grid_x
 		var gy := block.grid_y
-		var fu0 := _foot(gx)            ## footpath width along the street on u-line gx (the -u side)
-		var fu1 := _foot(gx + 1)
-		var fv0 := _foot(gy)
-		var fv1 := _foot(gy + 1)
 		var mv := street_open(0, gy, gx)       ## -v side
 		var pv := street_open(0, gy + 1, gx)   ## +v side
 		var mu := street_open(1, gx, gy)       ## -u side
 		var pu := street_open(1, gx + 1, gy)   ## +u side
-		if mv:
-			_strip(false, o.y - fv0, o.y, o.x, o.x + 3.0, "footpath-mv", 0.0, 1.0, fv0 * FOOT_PERIOD_FAR)
-		if pv:
-			_strip(false, o.y + 3.0, o.y + 3.0 + fv1, o.x, o.x + 3.0, "footpath-pv", 1.0, 0.0, fv1 * FOOT_PERIOD_NEAR)
-		if mu:
-			_strip(true, o.x - fu0, o.x, o.y, o.y + 3.0, "footpath-mu", 0.0, 1.0, fu0 * FOOT_PERIOD_FAR)
-		if pu:
-			_strip(true, o.x + 3.0, o.x + 3.0 + fu1, o.y, o.y + 3.0, "footpath-pu", 1.0, 0.0, fu1 * FOOT_PERIOD_NEAR)
-		# corners: [open along u?, open along v?, square, corner art, u-street strip, v-street strip]
-		_foot_corner(mv, mu, Rect2(o.x - fu0, o.y - fv0, fu0, fv0), "footpath-top",
-				["footpath-mv", false, o.y - fv0, o.y, 0.0, 1.0, fv0 * FOOT_PERIOD_FAR],
-				["footpath-mu", true, o.x - fu0, o.x, 0.0, 1.0, fu0 * FOOT_PERIOD_FAR])
-		_foot_corner(mv, pu, Rect2(o.x + 3.0, o.y - fv0, fu1, fv0), "footpath-right",
-				["footpath-mv", false, o.y - fv0, o.y, 0.0, 1.0, fv0 * FOOT_PERIOD_FAR],
-				["footpath-pu", true, o.x + 3.0, o.x + 3.0 + fu1, 1.0, 0.0, fu1 * FOOT_PERIOD_NEAR])
-		_foot_corner(pv, mu, Rect2(o.x - fu0, o.y + 3.0, fu0, fv1), "footpath-left",
-				["footpath-pv", false, o.y + 3.0, o.y + 3.0 + fv1, 1.0, 0.0, fv1 * FOOT_PERIOD_NEAR],
-				["footpath-mu", true, o.x - fu0, o.x, 0.0, 1.0, fu0 * FOOT_PERIOD_FAR])
-		_foot_corner(pv, pu, Rect2(o.x + 3.0, o.y + 3.0, fu1, fv1), "footpath-bottom",
-				["footpath-pv", false, o.y + 3.0, o.y + 3.0 + fv1, 1.0, 0.0, fv1 * FOOT_PERIOD_NEAR],
-				["footpath-pu", true, o.x + 3.0, o.x + 3.0 + fu1, 1.0, 0.0, fu1 * FOOT_PERIOD_NEAR])
+		_footpaths_round(o, gx, gy, mv, pv, mu, pu)
+
+
+## The footpaths round block cell (gx, gy) with its near corner at o, on the
+## sides whose street is open (the outskirts' blocks use this too).
+func _footpaths_round(o: Vector2, gx: int, gy: int, mv: bool, pv: bool, mu: bool, pu: bool) -> void:
+	var fu0 := _foot(gx)
+	var fu1 := _foot(gx + 1)
+	var fv0 := _foot(gy)
+	var fv1 := _foot(gy + 1)
+	if mv:
+		_strip(false, o.y - fv0, o.y, o.x, o.x + 3.0, "footpath-mv", 0.0, 1.0, fv0 * FOOT_PERIOD_FAR)
+	if pv:
+		_strip(false, o.y + 3.0, o.y + 3.0 + fv1, o.x, o.x + 3.0, "footpath-pv", 1.0, 0.0, fv1 * FOOT_PERIOD_NEAR)
+	if mu:
+		_strip(true, o.x - fu0, o.x, o.y, o.y + 3.0, "footpath-mu", 0.0, 1.0, fu0 * FOOT_PERIOD_FAR)
+	if pu:
+		_strip(true, o.x + 3.0, o.x + 3.0 + fu1, o.y, o.y + 3.0, "footpath-pu", 1.0, 0.0, fu1 * FOOT_PERIOD_NEAR)
+	# corners: [open along u?, open along v?, square, corner art, u-street strip, v-street strip]
+	_foot_corner(mv, mu, Rect2(o.x - fu0, o.y - fv0, fu0, fv0), "footpath-top",
+			["footpath-mv", false, o.y - fv0, o.y, 0.0, 1.0, fv0 * FOOT_PERIOD_FAR],
+			["footpath-mu", true, o.x - fu0, o.x, 0.0, 1.0, fu0 * FOOT_PERIOD_FAR])
+	_foot_corner(mv, pu, Rect2(o.x + 3.0, o.y - fv0, fu1, fv0), "footpath-right",
+			["footpath-mv", false, o.y - fv0, o.y, 0.0, 1.0, fv0 * FOOT_PERIOD_FAR],
+			["footpath-pu", true, o.x + 3.0, o.x + 3.0 + fu1, 1.0, 0.0, fu1 * FOOT_PERIOD_NEAR])
+	_foot_corner(pv, mu, Rect2(o.x - fu0, o.y + 3.0, fu0, fv1), "footpath-left",
+			["footpath-pv", false, o.y + 3.0, o.y + 3.0 + fv1, 1.0, 0.0, fv1 * FOOT_PERIOD_NEAR],
+			["footpath-mu", true, o.x - fu0, o.x, 0.0, 1.0, fu0 * FOOT_PERIOD_FAR])
+	_foot_corner(pv, pu, Rect2(o.x + 3.0, o.y + 3.0, fu1, fv1), "footpath-bottom",
+			["footpath-pv", false, o.y + 3.0, o.y + 3.0 + fv1, 1.0, 0.0, fv1 * FOOT_PERIOD_NEAR],
+			["footpath-pu", true, o.x + 3.0, o.x + 3.0 + fu1, 1.0, 0.0, fu1 * FOOT_PERIOD_NEAR])
 
 
 ## One block corner (sq, in lots). u_open: the street along u beside it is open
@@ -2423,7 +2567,7 @@ func street_open(axis: int, line: int, seg: int) -> bool:
 
 ## How many streets leave junction (jx, jy).
 func _arms(jx: int, jy: int) -> int:
-	return int(street_open(0, jy, jx)) + int(street_open(0, jy, jx - 1)) + int(street_open(1, jx, jy)) + int(street_open(1, jx, jy - 1))
+	return int(road_open(0, jy, jx)) + int(road_open(0, jy, jx - 1)) + int(road_open(1, jx, jy)) + int(road_open(1, jx, jy - 1))
 
 
 ## Mostly a regular grid, with a few superblocks: clusters of 2x2 or 2x3
@@ -2802,32 +2946,23 @@ func _draw_walker(w: Dictionary) -> void:
 
 ## Junction (jx, jy) in lot units.
 func _node_at(j: Vector2i) -> Vector2:
-	return Vector2(_street_mid(j.x), _street_mid(j.y))
+	return Vector2(line_mid(j.x), line_mid(j.y))
 
 
 ## The open streets leaving junction j, as unit steps in junction space.
 func _exits(j: Vector2i) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	if street_open(0, j.y, j.x):
-		out.append(Vector2i(1, 0))
-	if street_open(0, j.y, j.x - 1):
-		out.append(Vector2i(-1, 0))
-	if street_open(1, j.x, j.y):
-		out.append(Vector2i(0, 1))
-	if street_open(1, j.x, j.y - 1):
-		out.append(Vector2i(0, -1))
-	return out
+	return _arm_set(j.x, j.y)
 
 
 ## How far a car stays clear of junction j's middle when it runs along d:
 ## half the width of the street it is crossing.
 func _clear(j: Vector2i, d: Vector2i) -> float:
-	return (_lw[j.x] if d.x != 0 else _lw[j.y]) * 0.5
+	return (line_width(j.x) if d.x != 0 else line_width(j.y)) * 0.5
 
 
 ## The right-hand lane's offset from the centre line for heading d, in lots.
 func _lane(d: Vector2i, j: Vector2i) -> Vector2:
-	var w := _lw[j.y] if d.x != 0 else _lw[j.x]
+	var w := line_width(j.y) if d.x != 0 else line_width(j.x)
 	# Avenues: beside the tram tracks. Side streets: in the middle of the half of
 	# the roadway between the centre and the footpath, so cars stay off the kerb.
 	var off := w * 0.23 if w > 1.5 else (w * 0.5 - FOOT_SIDE) * 0.5
@@ -2840,14 +2975,16 @@ func _spawn_cars() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1927
 	var count := maxi(grid.width, grid.height)
-	for jx in range(count + 1):
-		for jy in range(count + 1):
+	for jx in range(-OUT_RINGS, count + OUT_RINGS + 1):
+		for jy in range(0, count + OUT_RINGS + 1):
 			var j := Vector2i(jx, jy)
 			for d: Vector2i in _exits(j):
 				if d.x < 0 or d.y < 0:
 					continue
 				var along := is_avenue(jy) if d.x != 0 else is_avenue(jx)
 				var busy := 0.5 if along else 0.2
+				if not _in_city(j) or not _in_city(j + d):
+					busy = 0.12               ## the outskirts: quieter streets, mostly in the dark
 				for dir in [d, -d]:
 					var from: Vector2i = j if dir == d else j + d
 					if rng.randf() < busy:
@@ -2976,6 +3113,42 @@ func _route(car: Dictionary) -> void:
 	car["s"] = minf(car["s"], car["len0"])
 
 
+## Is junction j on the map (not out in the outskirts)?
+func _in_city(j: Vector2i) -> bool:
+	var count := maxi(grid.width, grid.height)
+	return j.x >= 0 and j.y >= 0 and j.x <= count and j.y <= count
+
+
+## Is junction j on the outskirts' last line, out in the dark?
+func _out_edge(j: Vector2i) -> bool:
+	var count := maxi(grid.width, grid.height)
+	return j.x <= -OUT_RINGS or j.x >= count + OUT_RINGS or j.y >= count + OUT_RINGS
+
+
+## A car that drove off into the dark comes back on another street from the
+## dark, heading in: the city's traffic seems to come from far beyond the map.
+func _re_enter(car: Dictionary) -> void:
+	var count := maxi(grid.width, grid.height)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = car["rng"]
+	car["rng"] = rng.randi()
+	var side := rng.randi() % 3
+	var k := rng.randi_range(0, count + OUT_RINGS - 1)
+	match side:
+		0:                                  ## from the -u side
+			car["from"] = Vector2i(-OUT_RINGS, k)
+			car["dir"] = Vector2i(1, 0)
+		1:                                  ## from the +u side
+			car["from"] = Vector2i(count + OUT_RINGS, k)
+			car["dir"] = Vector2i(-1, 0)
+		_:                                  ## from the +v side
+			car["from"] = Vector2i(rng.randi_range(-OUT_RINGS + 1, count + OUT_RINGS - 1), count + OUT_RINGS)
+			car["dir"] = Vector2i(0, -1)
+	car["s"] = 0.0
+	car["v"] = car["cruise"]
+	car.erase("head")
+
+
 func _bez(car: Dictionary, t: float) -> Vector2:
 	var u := 1.0 - t
 	return car["p1"] * u * u * u + car["c1"] * 3.0 * u * u * t + car["c2"] * 3.0 * u * t * t + car["p2"] * t * t * t
@@ -3070,6 +3243,8 @@ func _drive(delta: float) -> void:
 				car["dir"] = car["next"]
 				car["piece"] = 0
 				car["s"] = spill
+				if _out_edge(car["from"]):
+					_re_enter(car)            ## gone into the dark: another car comes in somewhere else
 				_route(car)
 	for car in _cars:
 		if not car.get("tram", false):
@@ -3243,9 +3418,19 @@ func _spawn_trams() -> void:
 				var whole := first == 0 and seg == count
 				var lo := 0.0 if whole else _street_mid(first)
 				var hi := n if whole else _street_mid(seg)
+				var wrap := whole
+				if whole:
+					# on out into the dark beyond the map; along v the line starts
+					# at the waterfront, where the tram turns back (double-ended)
+					hi = n + out_reach()
+					if axis == 0:
+						lo = -out_reach()
+					else:
+						lo = _street_mid(0) + 0.6
+						wrap = false
 				for dir in [-1, 1]:
 					_cars.append({"axis": axis, "line": _street_mid(k), "width": _lw[k], "dir": dir, "tram": true,
-							"t": lerpf(lo, hi, rng.randf()), "speed": 0.55, "kind": 0, "lo": lo, "hi": hi, "wrap": whole})
+							"t": lerpf(lo, hi, rng.randf()), "speed": 0.55, "kind": 0, "lo": lo, "hi": hi, "wrap": wrap})
 
 
 func _car_depth(car: Dictionary) -> float:
@@ -3281,6 +3466,9 @@ func _facing(screen_dir: Vector2) -> String:
 
 func _draw_car(car: Dictionary) -> void:
 	var at := _car_units(car)
+	var light := edge_light(at)
+	if light < 0.02:
+		return                            ## out in the dark
 	var p := world(at.x, at.y)
 	var tex: Texture2D
 	var w: float
@@ -3307,8 +3495,8 @@ func _draw_car(car: Dictionary) -> void:
 	if lights > 0.05 and heading.y > 0.0:
 		var ahead := p + heading * UNIT_W * 0.3
 		var g := Vector2(UNIT_W * 0.28, UNIT_H * 0.28)
-		_c.draw_texture_rect(_glow, Rect2(ahead - g, g * 2.0), false, Color(1, 0.9, 0.6, 0.5 * lights))
-	_blit(tex, r, false, _amb(Color.WHITE))
+		_c.draw_texture_rect(_glow, Rect2(ahead - g, g * 2.0), false, Color(1, 0.9, 0.6, 0.5 * lights * light))
+	_blit(tex, r, false, _amb(shade(light)))
 
 
 func _draw_building(block: Block, i: int, clip := Vector2(-INF, INF), drawer: Block = null) -> void:
@@ -3482,6 +3670,14 @@ func _draw_shadows() -> void:
 			var far := Color(0, 0, 0.04, alpha * 0.4)
 			_quad_add("shadow", null, _diamond(lot.x + inset, lot.y + inset, wu + l * 1.1, wv + 0.03),
 					PackedColorArray([near, far, far, near]), PackedVector2Array())
+	for lot: Array in outskirts.lots():
+		var tex: Texture2D = _tex[lot[1]]
+		var l := reach * tex.get_height() / float(tex.get_width())
+		var near := Color(0, 0, 0.04, alpha * 0.95)
+		var far := Color(0, 0, 0.04, alpha * 0.4)
+		var at: Vector2 = lot[0]
+		_quad_add("shadow", null, _diamond(at.x + inset, at.y + inset, 1.0 - inset * 2.0 + l * 1.1, 1.0 - inset * 2.0 + 0.03),
+				PackedColorArray([near, far, far, near]), PackedVector2Array())
 	_batch_flush()
 
 
@@ -3491,6 +3687,10 @@ func _draw_lamps() -> void:
 	var r := Vector2(UNIT_W * 0.75, UNIT_H * 0.75)
 	for block: Block in grid.blocks.values():
 		var o := _origin(block)
+		for c in [Vector2(-WALK * 0.5, -WALK * 0.5), Vector2(3.0 + WALK * 0.5, 3.0 + WALK * 0.5)]:
+			var p := world(o.x + c.x, o.y + c.y)
+			_c.draw_texture_rect(_glow, Rect2(p - r, r * 2.0), false, col)
+	for o: Vector2 in outskirts.corners():       ## the outskirts' lamps (the dark over them dims these)
 		for c in [Vector2(-WALK * 0.5, -WALK * 0.5), Vector2(3.0 + WALK * 0.5, 3.0 + WALK * 0.5)]:
 			var p := world(o.x + c.x, o.y + c.y)
 			_c.draw_texture_rect(_glow, Rect2(p - r, r * 2.0), false, col)

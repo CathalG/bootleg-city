@@ -20,7 +20,7 @@ var _cols := PackedColorArray()
 const LANE_IN := -4.4         ## v of the channel lane heading +u (and in to the piers)
 const LANE_OUT := -6.6        ## v of the lane heading -u
 const BERTH_OFF := 0.62       ## a moored boat lies this far along u from its pier's middle
-const OFF_MAP := 12.0         ## lots beyond the city's ends where boats appear and vanish
+const OFF_MAP := 14.5         ## lots beyond the city's ends where boats appear and vanish (in the dark: IsoCityView.out_reach)
 const TURN_RATE := 1.4        ## radians per second
 
 ## Kinds: length / beam in lots, freeboard px, colours, upper works [x0, x1, y0, y1, z0, z1, colour] in hull lengths/beams.
