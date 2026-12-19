@@ -309,7 +309,7 @@ func _draw_far_ground() -> void:
 			view._pass = 5
 			view._strip(true, x0, x0 + piece, t0, t1, "road", 0.0, 1.0, piece)
 			view._pass = 6
-			view._strip(true, a + 0.03, a + w - 0.03, t0, t1, "setts", 0.0, 1.0, w, 0.03)
+			view._setts(true, a, w, t0, t1)
 		for row in FAR_ROWS + 1:
 			var jv := street - row * (3.0 + sw)
 			view._pass = 7
@@ -326,7 +326,7 @@ func _far_road(along_v: bool, a: float, t0: float, t1: float) -> void:
 	view._pass = 5
 	view._strip(along_v, x0, x0 + piece, t0, t1, "road", 0.0, 1.0, piece)
 	view._pass = 6
-	view._strip(along_v, a + 0.03, a + w - 0.03, t0, t1, "setts", 0.0, 1.0, w, 0.03)
+	view._setts(along_v, a, w, t0, t1)
 
 
 # ---------------------------------------------------------------- the dark

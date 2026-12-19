@@ -25,7 +25,7 @@ var fascia := CityPlaceholders.DECK_FASCIA   ## world px from the road surface t
 
 const ART_PIER := "res://assets/art/sprites/motorway/pier.png"
 const ART_DECK := "res://assets/art/sprites/motorway/"
-const LANES := [-0.85, -0.3, 0.3, 0.85]      ## across the deck from its middle; +v lanes drive +u
+const LANES := [-0.64, -0.21, 0.21, 0.64]    ## across the deck from its middle, on the painted lanes (road half-width ~0.85); +v lanes drive +u
 const LANE_SPEED := [1.7, 1.25, 1.25, 1.7]   ## lots per second: fast lanes on the outside
 const CAR_SPACING := 3.2                      ## lots between cars in a lane, on average
 const DECK_AFTER := 50.0                      ## deck pieces sort after everything else in their gap
@@ -141,9 +141,12 @@ func spawn() -> void:
 	var span := view._span() + reach
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1929
+	var length := view._span() + reach * 2.0
 	for li in LANES.size():
-		var u := rng.randf_range(-reach, -reach + CAR_SPACING)
-		while u < span:
+		var first := rng.randf_range(-reach, -reach + CAR_SPACING)
+		var u := first
+		# stop a spacing short of the first car, so the lane never laps onto it
+		while u < span and u < first + length - CAR_SPACING * 0.7:
 			var kind: String = IsoCityView.VEHICLE_KINDS[rng.randi() % IsoCityView.VEHICLE_KINDS.size()]
 			cars.append({"u": u, "lane": LANES[li], "dir": 1 if LANES[li] > 0.0 else -1, "speed": LANE_SPEED[li], "kind": kind})
 			u += CAR_SPACING * rng.randf_range(0.7, 1.4)
@@ -163,12 +166,13 @@ func car_units(car: Dictionary) -> Vector2:
 	return Vector2(car["u"], mid() + car["lane"])
 
 
-## [gap, depth] to sort a deck car by: the gap of its front end, so the deck
-## piece it is driving onto never paints over its bonnet.
+## [gap, depth] to sort a deck car by: the gap of its +u end, whichever way
+## it drives, so no deck piece it overlaps is drawn after it. (By its front end,
+## cars driving -u lost their back half under the next piece of deck.)
 func car_sort(car: Dictionary) -> Array:
 	var at := car_units(car)
-	var front := at + Vector2(0.3 * car["dir"], 0)
-	return [view._mover_gap(front), at.x + at.y + CARS_AFTER]
+	var end := Vector2(at.x + 0.3 + _deck_len * 0.5, mid())   ## the middle of the last piece under it
+	return [view._mover_gap(end), at.x + at.y + CARS_AFTER]
 
 
 func draw_car(car: Dictionary) -> void:

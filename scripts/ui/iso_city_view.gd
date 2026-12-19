@@ -104,7 +104,7 @@ const ALLEY_STEPS := 5
 const ALLEY_WALL := 0.6         ## how dark the foot of a wall facing into its block is
 const ALLEY_SHADE := 0.42       ## how dark the ground between a block's buildings is (0 = none)
 const TREE_TINT := Color(0.84, 0.86, 0.76)   ## city foliage: sooty and dusty, not park green
-const PLAZA_BITS := ["sheet-07/bench", "sheet-07/planter-a", "sheet-07/lamp-double", "sheet-07/planter-b", "sheet-07/bench"]
+const PLAZA_BITS := ["sheet-07/bench", "sheet-07/planter-a", "sheet-07/lamp-double", "sheet-07/planter-b", "sheet-07/bench", "vegetation/hedge-railed"]
 const YARD_BITS := ["sheet-07/bench", "sheet-07/hedge", "sheet-07/planter-a", "vegetation/flower-patch",
 		"vegetation/topiary-urns", "vegetation/planter-bed", "vegetation/tree-shrubby"]
 const BASE_DROP := 0.07
@@ -676,6 +676,16 @@ func _strip(along_v: bool, a: float, b: float, t0: float, t1: float, mat: String
 			uvs.append(Vector2(corner[2], along / period))
 			cols.append(Color(1, 1, 1, corner[3]))
 		_quad_add(mat, tex, pts, cols, uvs)
+
+
+## Granite setts on a street on line k between t0 and t1, laid at one size
+## whatever the street's width: the texture (one side street wide, a gutter
+## down its middle) repeats across a wider street, centred, so a wide street
+## (under the motorway) gets more setts, not bigger ones, and its gutters fall
+## at the kerbs and the middle.
+func _setts(along_v: bool, a: float, w: float, t0: float, t1: float) -> void:
+	var n := w / SIDE_W
+	_strip(along_v, a + 0.03, a + w - 0.03, t0, t1, "setts", 0.5 - n * 0.5, 0.5 + n * 0.5, SIDE_W, 0.03)
 
 
 ## A whole texture laid once over a (u, v) rectangle, turned rot quarter turns.
@@ -2219,11 +2229,26 @@ func _sort_movers() -> void:
 		var r: Rect2 = item[3]
 		if tall.intersects(r):
 			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5])
+	# Deck cars are drawn MOTOR_H above their ground point, so they are culled
+	# by where they appear (by their ground point, the ones near the bottom of
+	# the screen vanished). Cars that overlap on screen go in one gap, the
+	# nearer drawn last, so a car in the far lane never paints over the near one.
+	var deck_cars := []
 	for car in motorway.cars:
 		var at := motorway.car_units(car)
-		if seen.has_point(world(at.x, at.y)):
+		if seen.has_point(world(at.x, at.y) - Vector2(0, MOTOR_H)):
 			var srt := motorway.car_sort(car)
-			_gap_movers[mini(srt[0], gaps - 1)].append([srt[1], car, 6])
+			deck_cars.append([srt[1], car, mini(srt[0], gaps - 1), world(at.x, at.y)])
+	deck_cars.sort_custom(func(a, b): return a[0] < b[0])
+	var reach_x := UNIT_W * CAR_WIDTH
+	var reach_y := UNIT_H * 0.6
+	for i in deck_cars.size():
+		var c: Array = deck_cars[i]
+		for j in i:
+			var d: Array = deck_cars[j]       ## farther than c
+			if d[2] > c[2] and absf(d[3].x - c[3].x) < reach_x and absf(d[3].y - c[3].y) < reach_y:
+				c[2] = d[2]
+		_gap_movers[c[2]].append([c[0], c[1], 6])
 	# Traffic lights: a post on two corners of each lit junction, one for each direction.
 	for j: Vector2i in _signal_list():
 		for axis in 2:
@@ -2256,14 +2281,17 @@ func _sort_movers() -> void:
 	_gap_busy = busy
 
 
-## Where junction j's light for traffic along axis stands: on the near corner
-## to the right of the traffic it faces, in the pavement.
+## Where junction j's light for traffic along axis stands: on the corner to
+## the right of the traffic it faces, right at the kerb (the footpaths lie
+## inside each street's width, so the kerb is a footpath's width in from its edge).
+const SIGNAL_KERB := 0.07           ## lots back from the kerb line, so the post stands on the kerbstone
 func _signal_at(j: Vector2i, axis: int) -> Vector2:
-	var e := WALK * 0.55
-	var u0 := _ls[j.x] - e
-	var u1 := _ls[j.x] + _lw[j.x] + e
-	var v0 := _ls[j.y] - e
-	var v1 := _ls[j.y] + _lw[j.y] + e
+	var fu := _foot(j.x) - SIGNAL_KERB
+	var fv := _foot(j.y) - SIGNAL_KERB
+	var u0 := _ls[j.x] + fu
+	var u1 := _ls[j.x] + _lw[j.x] - fu
+	var v0 := _ls[j.y] + fv
+	var v1 := _ls[j.y] + _lw[j.y] - fv
 	return Vector2(u1, v0) if axis == 0 else Vector2(u0, v1)
 
 
@@ -2488,7 +2516,7 @@ func _draw_ground() -> void:
 				_strip(along_v, x0, x0 + piece, t0, t1, "road", 0.0, 1.0, piece)
 				if not is_avenue(k):
 					_pass = 6
-					_strip(along_v, a + 0.03, a + w - 0.03, t0, t1, "setts", 0.0, 1.0, w, 0.03)
+					_setts(along_v, a, w, t0, t1)
 	# Junctions: zebra crossings where an avenue meets a busy junction, plain ones elsewhere.
 	for ju in range(count + 1):
 		for jv in range(count + 1):
@@ -2546,13 +2574,24 @@ func _junction_piece(ju: int, jv: int, arms: int) -> void:
 		_strip(along_v, x0, x0 + piece, line_start(cross), line_start(cross) + line_width(cross), "road", 0.0, 1.0, piece)
 		if not is_avenue(line):
 			_pass = 8
-			_strip(along_v, line_start(line) + 0.03, line_start(line) + line_width(line) - 0.03, line_start(cross), line_start(cross) + line_width(cross), "setts", 0.0, 1.0, line_width(line), 0.03)
+			_setts(along_v, line_start(line), line_width(line), line_start(cross), line_start(cross) + line_width(cross))
 	elif avenue and arms == 4:
 		_junction(ju, jv, "junction")
 	elif avenue and arms == 3 and _turns_for("t-junction", set) >= 0:
 		_piece(ju, jv, "t-junction", _turns_for("t-junction", set))
 	elif avenue and arms == 2 and _turns_for("corner", set) >= 0:
 		_piece(ju, jv, "corner", _turns_for("corner", set))
+	elif not avenue and maxf(line_width(ju), line_width(jv)) > SIDE_W * 1.25:
+		# a wide side street (under the motorway): the junction pieces are drawn
+		# for a square crossing and would stretch, so carry its setts through
+		var along_v := line_width(ju) >= line_width(jv)
+		var line := ju if along_v else jv
+		var cross := jv if along_v else ju
+		var piece := line_width(line) / span
+		var x0 := line_start(line) - ROAD_KERB.x * piece
+		_strip(along_v, x0, x0 + piece, line_start(cross), line_start(cross) + line_width(cross), "road", 0.0, 1.0, piece)
+		_pass = 8
+		_setts(along_v, line_start(line), line_width(line), line_start(cross), line_start(cross) + line_width(cross))
 	elif not avenue and arms == 2 and _turns_for("setts-corner", set) >= 0:
 		_piece(ju, jv, "setts-corner", _turns_for("setts-corner", set))
 	elif not avenue:
@@ -2687,7 +2726,7 @@ func _road_seg(along_v: bool, k: int, t0: float, t1: float) -> void:
 	_strip(along_v, x0, x0 + piece, t0, t1, "road", 0.0, 1.0, piece)
 	if not is_avenue(k):
 		_pass = 6
-		_strip(along_v, a + 0.03, a + w - 0.03, t0, t1, "setts", 0.0, 1.0, w, 0.03)
+		_setts(along_v, a, w, t0, t1)
 
 
 func _foot(k: int) -> float:
@@ -2964,7 +3003,8 @@ func _props() -> Array:
 			var bit: String = YARD_BITS[rng.randi() % YARD_BITS.size()]
 			if _tex.has(bit):
 				_prop_list.append({"art": bit, "at": o + Vector2(1.5, 1.5), "band": gx + gy, "block": block, "depth": o.x + o.y + 3.0,
-						"flip": rng.randf() < 0.5, "width": 0.2, "foot": 0.8})
+						"flip": rng.randf() < 0.5, "width": 0.3 if bit.begins_with("vegetation/") else 0.2,
+						"foot": 0.92 if bit.begins_with("vegetation/") else 0.8})
 	_prop_list.sort_custom(func(p, q): return p["at"].x + p["at"].y < q["at"].x + q["at"].y)
 	return _prop_list
 
