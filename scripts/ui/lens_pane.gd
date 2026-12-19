@@ -744,7 +744,7 @@ func _business_more(block: Block, slot: int) -> Control:
 func racket_spec(block: Block, slot: int) -> Dictionary:
 	var b: Business = block.businesses[slot]
 	var r := RacketDefs.get_def(b.racket_id)
-	var cat_icon := {"Liquor": "crate", "Gambling": "racket", "Vice": "racket", "Money": "cash"}
+	var cat_icon := {"Liquor": "crate", "Gambling": "racket-gambling", "Vice": "racket-vice", "Money": "cash"}
 	var s := {
 		"key": "racket:%s/%d" % [block.block_id, slot], "kind": "racket",
 		"pic": HudBrass.icon_tex(cat_icon.get(r.get("category", ""), "racket")), "pic_kind": "icon",
@@ -910,11 +910,11 @@ func order_spec(index: int) -> Dictionary:
 	s["links"] = links
 	var actions: Array = []
 	if ActionCatalog.uses_mode(id):
-		actions.append({"icon": "", "text": "Day" if night else "Night", "tip": "Do it %s instead." % ("loud, by day" if night else "quietly, at night"),
+		actions.append({"icon": "day" if night else "night", "text": "Day" if night else "Night", "tip": "Do it %s instead." % ("loud, by day" if night else "quietly, at night"),
 			"cb": func(_b):
 				o["mode"] = "loud" if night else "quiet"
 				changed.emit()})
-	actions.append({"icon": "", "text": "✕", "tip": "Cancel it and get the action back.", "cb": func(_b): cancel_order.emit(index)})
+	actions.append({"icon": "cancel", "text": "Cancel", "tip": "Cancel it and get the action back.", "cb": func(_b): cancel_order.emit(index)})
 	s["actions"] = actions
 	return s
 
