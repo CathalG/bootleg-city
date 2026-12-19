@@ -192,6 +192,22 @@ static func _tag(text: String, colour: Color) -> Label:
 	l.add_theme_font_override("font", HudBrass.serif(true))
 	l.add_theme_font_size_override("font_size", 10)
 	l.add_theme_color_override("font_color", HudBrass.CREAM)
+	var art := HudBrass.art("tag-small.png")
+	if art != null:
+		## the enamel tag (ui/tag.png at label size), tinted per status
+		var t := StyleBoxTexture.new()
+		t.texture = art
+		t.set_texture_margin_all(6)
+		t.modulate_color = colour.lightened(0.15)
+		t.content_margin_left = 7
+		t.content_margin_right = 7
+		t.content_margin_top = 2
+		t.content_margin_bottom = 2
+		l.add_theme_stylebox_override("normal", t)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+		l.add_theme_constant_override("outline_size", 2)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		return l
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = colour
 	bg.set_corner_radius_all(2)
@@ -326,7 +342,11 @@ class Picture extends Control:
 			var inner := r.grow(-4)
 			inner.size.y -= 3
 			## studio backdrop for people, a dusk sky for buildings
-			draw_rect(inner, Color(0.55, 0.47, 0.36) if kind == "portrait" else Color(0.62, 0.56, 0.46))
+			var back := HudBrass.art("backdrop-studio.png" if kind == "portrait" else "backdrop-sky.png")
+			if back != null:
+				draw_texture_rect(back, inner, false)
+			else:
+				draw_rect(inner, Color(0.55, 0.47, 0.36) if kind == "portrait" else Color(0.62, 0.56, 0.46))
 			if tex != null:
 				var ts := tex.get_size()
 				var k := maxf(inner.size.x / ts.x, inner.size.y / ts.y) if kind == "portrait" else minf(inner.size.x / ts.x, inner.size.y / ts.y) * 1.25
