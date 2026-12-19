@@ -18,7 +18,12 @@ was talking to him in a chat that already had the earlier placeholder prompts
   repeats sheet a's brownstone back and is not used.
 - `25-vegetation.webp`: trees (maple in a grate, spruce, railed oak, birch, young
   tree in a guard), small spruce, shrubby tree, railed hedges, wildflowers,
-  topiary urns, ivy trellis, planter bed. Prompt not saved: ask Cathal for it.
+  topiary urns, ivy trellis, planter bed. Cathal's prompt:
+
+  > can you geneerate a sprite sheet with some urban vegaetation and trees elements
+  > that are suited to the 1920s chicago feel - the current ones are a bit too bright
+  > green and tropical looking this should be more coniferous i guess? although not
+  > all you decide what looks good
 
 Raw downloads (random uuid names) are filed on the Desktop in
 `gangsters-successor/gemini-sheets/2026-12-19/` under these names.
