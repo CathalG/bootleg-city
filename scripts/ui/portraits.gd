@@ -10,7 +10,8 @@ class_name Portraits
 
 const PAINTED := "res://assets/art/portraits/%d.png"
 ## Painted studio portraits by kind and skin tone, <kind>-<n>-<skin>.png
-## (gangster, businessman, workman, woman, older-woman, newsboy): a person of
+## (gangster, businessman, workman, woman, woman-evening, older-woman, older-man,
+## young-man, police, priest, newsboy): a person of
 ## that kind and skin gets one, picked by id. Only the skin tone that matches.
 const KINDS := "res://assets/art/portraits/kinds/"
 const CITIZENS := "res://assets/art/sprites/citizens/"
@@ -43,27 +44,57 @@ static func is_painted(p: Person, gangster := false) -> bool:
 
 
 ## The painted portrait for this person's kind and skin, or "".
+## Tries the most specific kind first (police, priest, older-man, young-man,
+## woman-evening), then the general one, each only in a matching skin tone.
 static func kind_portrait(p: Person, gangster := false) -> String:
 	var kinds := _index(KINDS)
 	if kinds.is_empty():
 		return ""
-	var kind := "gangster" if gangster else _kind_of(p)
-	if kind.begins_with("woman"):
-		kind = "woman" if kinds.has("woman") else kind
-	if not kinds.has(kind):
-		return ""
-	var pool: Array = kinds[kind].get(_skin_of(p), [])
-	return pool[p.id % pool.size()] if not pool.is_empty() else ""
+	for kind in _kinds_for(p, gangster):
+		if not kinds.has(kind):
+			continue
+		for skin in _skins_for(p):
+			var pool: Array = kinds[kind].get(skin, [])
+			if not pool.is_empty():
+				return pool[p.id % pool.size()]
+	return ""
 
 
-static func _kind_of(p: Person) -> String:
+static func _kinds_for(p: Person, gangster: bool) -> Array:
+	if gangster:
+		return ["gangster"]
 	if p.age < 16:
-		return "newsboy"
+		return ["newsboy"]
 	if p.gender == "F":
-		return "older-woman" if p.age >= 55 else ("woman-evening" if p.age < 30 and p.id % 3 == 0 else "woman-day")
-	if _manual(p):
-		return "workman"
-	return "businessman"
+		if p.age >= 55:
+			return ["older-woman", "woman"]
+		return ["woman-evening", "woman"] if p.age < 30 and p.id % 3 == 0 else ["woman"]
+	var job := p.occupation.to_lower()
+	var out: Array = []
+	if "police" in job or "patrolman" in job:
+		out.append("police")
+	if "priest" in job or "curate" in job:
+		out.append("priest")
+	if p.age >= 55:
+		out.append("older-man")
+	elif p.age < 25:
+		out.append("young-man")
+	out.append("workman" if _manual(p) else "businessman")
+	return out
+
+
+## Skin tones to try, best match first (brown falls back to dark, Chinese to
+## asian then olive).
+static func _skins_for(p: Person) -> Array:
+	var skin := _skin_of(p)
+	match skin:
+		"brown":
+			return ["brown", "dark"]
+		"dark":
+			return ["dark", "brown"]
+	if p.ethnicity == "chinese":
+		return ["asian", "olive"]
+	return [skin]
 
 
 ## Which walk sheet a person wears (same rules as CityCitizens._look_for).
