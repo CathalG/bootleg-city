@@ -472,7 +472,7 @@ func _build_lens_pane() -> void:
 	lens.anchor_left = 1.0
 	lens.anchor_right = 1.0
 	lens.anchor_bottom = 1.0
-	lens.offset_left = -DRAWER_W - GAP
+	lens.offset_left = -DRAWER_W - GAP - LensPane.TAB_W   ## its folder tabs stand in the gap by the map
 	lens.offset_right = -GAP
 	lens.offset_top = GAP + TOP_H + GAP
 	lens.offset_bottom = -GAP - BOTTOM_H - GAP
@@ -672,7 +672,7 @@ func _set_drawer_open(open: bool) -> void:
 	## the city sits inside the bezel.
 	map_frame.offset_left = GAP + ActionMenu.WIDTH + GAP
 	map_frame.offset_top = GAP + TOP_H + GAP
-	map_frame.offset_right = -GAP - DRAWER_W - GAP     ## the right column is always there: cards or ledger
+	map_frame.offset_right = -GAP - DRAWER_W - LensPane.TAB_W - 2.0     ## the right column is always there: cards or ledger
 	map_frame.offset_bottom = -GAP - BOTTOM_H - GAP
 	var b := HudBrass.bezel_inset()
 	city_view.offset_left = map_frame.offset_left + b
@@ -1087,7 +1087,7 @@ func _refresh_orders_list() -> void:
 		var idx := i
 		chip.pressed.connect(func():
 			_set_drawer_open(false)
-			lens.open_lens(2)
+			lens.open_lens("orders", "This week")
 			lens.show_order(idx))
 		var bid: String = o.get("block_id", "")
 		var slot: int = o.get("slot", -1)
@@ -1770,6 +1770,8 @@ func _on_end_turn_pressed() -> void:
 	TurnManager.end_turn()
 	results = TurnManager.last_results.duplicate()
 	results.append_array(heat_entries)
+	lens.last_week = results
+	lens.open_lens("orders", "Last week")     ## the week's news, where the orders were
 	_refresh_all()
 	if drawer.visible:
 		drawer.current_tab = 1
