@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bootleg City game screen</title>
+<meta name="claude:search" content="A clickable wireframe of the main screen of Bootleg City, a 1920s crime strategy game. Pick a crew, choose an action, tap a building on an isometric city map, stack the week's orders and press Start week to watch them play out, then read the newspaper. Dark bottle green and brass panels with a parchment detail pane. Also called a UI mockup, HUD prototype or game interface layout.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Limelight&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <header id="top">
+    <button id="infl" aria-label="Influence, fear and popularity"></button>
+    <button id="heat" aria-label="Police heat"></button>
+    <button id="cash" aria-label="Cash"></button>
+    <div id="lays" role="group" aria-label="Map overlays"></div>
+    <div id="date"></div>
+    <button id="menu" aria-label="Main menu"></button>
+  </header>
+  <main id="map">
+    <canvas id="cv" aria-label="City map"></canvas>
+    <section id="acts" aria-label="Actions" hidden></section>
+    <button id="goal"></button>
+    <div id="hint" role="status" hidden></div>
+    <nav id="who" aria-label="Boss and crews"></nav>
+    <div id="talk" aria-live="polite" hidden></div>
+  </main>
+  <aside id="side">
+    <div id="tabs" role="tablist"></div>
+    <div id="pane"></div>
+  </aside>
+  <footer id="bar">
+    <button id="pie" aria-label="Actions left"></button>
+    <div id="stack" aria-label="Orders this week"></div>
+    <button id="go"></button>
+  </footer>
+  <div id="over" hidden></div>
+  <div id="notes" hidden></div>
+</div>
+<script src="pack.js"></script>
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
