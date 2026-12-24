@@ -2017,6 +2017,8 @@ func blocks_between(a: Vector2, b: Vector2) -> Array[Block]:
 func fit_city() -> void:
 	if grid == null or size.x < 10.0:
 		return
+	if _glide != null:
+		_glide.kill()
 	var n := _span()
 	var map_w := n * UNIT_W
 	var map_h := n * UNIT_H
@@ -2037,6 +2039,8 @@ func _on_resized() -> void:
 
 ## Put the camera on a point of the map (in units) at a zoom, at once.
 func look_at_units(at: Vector2, z: float) -> void:
+	if _glide != null:
+		_glide.kill()
 	zoom = clampf(z, 0.15, 2.0)
 	_zoom_target = zoom
 	pan = size * 0.5 - world(at.x, at.y) * zoom
