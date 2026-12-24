@@ -42,6 +42,16 @@ Tool names used below:
 | `assets/art/ground/yard.png` | Painted procedurally by Claude-written code | 2026-12-17 | n/a (code) | iso-city-view, perf-smooth |
 | `assets/art/fx/cloud-noise.png` (weather shader noise) | Generated procedurally by Claude-written code | 2026-12-17 | n/a (code) | iso-city-view, perf-smooth |
 | Street trees tinted for soot, traffic-light sprites | Code-drawn / tinted in Claude-written `iso_city_view.gd` | 2026-12-17 | n/a (code) | perf-smooth |
+| `assets/art/reference/walk-sheets-2026-12-19/` (8 walk-cycle sheets: gangster-a, gangster-b, businessman, workman, woman-day, woman-evening, older-woman, newsboy; from `1920s-chicago-characters-sprite-sheets.zip`) | Gemini (Nano Banana) | 2026-12-19 | `assets/art/PROMPTS.md` #12 | claude/project-thread-09t8sk |
+| `assets/art/sprites/citizens/*`, `assets/art/sprites/gangsters/*` (sliced 6x3 walk/idle grids) | Source above, keyed and cut by Claude-written `assets/art/tools/slice_walk_sheet.py` | 2026-12-19 | PROMPTS.md #12 | claude/project-thread-09t8sk |
+| Citizen street life code (`scripts/ui/city_citizens.gd`: schedules, footpath routing, crossings, trams/taxis, night crowds, hover label) | Claude | 2026-12-19 | n/a (code) | claude/project-thread-09t8sk |
+| Overhead tram wires and poles (`iso_city_view.gd` `_build_wire_sprites()`, `_overhead()`): wires painted in code; poles reuse the Gemini telephone pole (sheet-01) until a real pole sprite lands | Claude (code-drawn, no generated images) | 2026-12-19 | n/a (code); pole prompt PROMPTS.md #14 | claude/project-thread-e9sjk0 |
+| City layout stand-ins painted in code: church, factory, pier warehouse, park railings, elevated motorway deck and piers, harbour water, quay, piers and boats (`scripts/ui/city_placeholders.gd`, `city_motorway.gd`, `city_harbour.gd`, `iso_city_view.gd`); Gemini prompts for the real sprites in `assets/art/PROMPTS.md` #18-25 | Claude (code-drawn, no generated images) | 2026-12-19 | n/a (code); prompts PROMPTS.md #18-25 | claude/project-thread-bkp6cy |
+| `assets/art/reference/gemini-2026-12-19/` (16 sheets, filenames start with the prompt numbers they answer: `01-02-08-signals-poles-railings`, `03-07-rubble-dock-warehouses`, `04-church`, `05-factory`, `06-pier-warehouse`, `09-11-motorway-harbour-pieces`, `10-16-water-yard-textures`, `12-boat-tug`, `13-boat-barge`, `14-boat-lighter`, `15-boat-steamer`; raw downloads kept on the Desktop in `gangsters-successor/gemini-sheets/2026-12-19/`) | Gemini (Nano Banana), run by Cathal | 2026-12-19 | `assets/art/GEMINI-PLACEHOLDER-PROMPTS.md` #1-16 | claude/project-thread-a4isyc |
+| Cut from those: `sprites/landmarks/` (church, factory, pier-warehouse, dock-warehouse-1..3, + `lights/`, `outline/`), `sprites/rubble/`, `sprites/signals/`, `sprites/tram/`, `sprites/park/`, `sprites/motorway/` (deck-1..7, pier), `sprites/harbour/`, `sprites/boats/<kind>/<dir>.png`, `ground/water.png`, `ground/yard.png` (replaces the code-painted yard) | Gemini source, keyed, warped onto footprints and sliced by Claude-written `assets/art/tools/cut_placeholder_sheets.py` (+ `make_lights.py`) | 2026-12-19 | as above | claude/project-thread-a4isyc |
+| City beyond the map edge: non-selectable outskirts blocks on every land side and a far shore across the harbour, fading to black, with traffic, trams, motorway and boats running off into the dark (`scripts/ui/city_outskirts.gd`, `iso_city_view.gd`); buildings reuse the existing Gemini sprites | Claude (code; pictures are existing Gemini sprites) | 2026-12-19 | Thread "Extend the city beyond the map edge" | claude/project-thread-zuamqj |
+| `assets/art/reference/gemini-2026-12-19/23-terraces-corners-a`, `24-terraces-corners-b` (terraced, semi-detached and corner houses, front and back), `25-vegetation` (trees, shrubs, hedges, planters); raw downloads on the Desktop in `gangsters-successor/gemini-sheets/2026-12-19/` | Gemini (Nano Banana), run by Cathal | 2026-12-19 | `assets/art/reference/gemini-2026-12-19/PROMPTS-23-25.md` (23-24 and 25: Cathal's chat messages, quoted there) | claude/project-thread-uhrvdp |
+| Cut from those: `sprites/terraces/` (8 houses + 7 backs, `plots.json`, `lights/`, `outline/`), `sprites/vegetation/` (12 plants) | Gemini source, keyed and sliced by Claude-written `assets/art/tools/cut_terraces.py` (+ `make_lights.py`) | 2026-12-19 | as above | claude/project-thread-uhrvdp |
 
 ## 2. Art: UI / HUD (player-facing)
 
@@ -53,6 +63,12 @@ Tool names used below:
 | `assets/art/ui/props/` (ashtray, pen, pocket watch, wax seal), folder/tab/photo-frame art | ChatGPT source, cut by make_ui_sprites.py | 2026-12-17 | as above | claude/project-thread-ydr5pp |
 | Project files `ui/hud-v1..v4-*.png`, `ui/hud-folder-ledger.png` (HUD screenshots/mockups) | Mixed: game renders of Claude-written HUD code, plus ChatGPT art in v4+ | 2026-12-17 | n/a | Not shipped (reference only) |
 | HUD panels drawn in code (`scripts/ui/hud_style.gd`, `hud_brass.gd`) | Claude | 2026-12-17 | n/a (code) | HUD branch |
+| Placeholder person portraits (code-drawn sepia silhouettes), person cards, crew action meters, Personnel screen, extort pick rings and tick/X bar (`scripts/ui/person_card.gd`, `personnel_screen.gd`, `extort_area.gd`) | Claude | 2026-12-18 | n/a (code); real portraits planned for the asset pass | claude/project-thread-5pcn4q |
+| Painted territory overlay: per-gang fill, curved borders, contested stripes, holdout pulse (`scripts/ui/territory_paint.gd`, `territory_paint.gdshader`) | Claude (code-drawn, no generated images) | 2026-12-18 | n/a (code) | claude/project-thread-kaesvg |
+
+| Lens pane and cards: one card shape for businesses, people, gangsters, rackets and orders; Personnel / Businesses / Orders lenses; portraits cut from the Gemini walk sheets (`scripts/ui/lens_card.gd`, `lens_pane.gd`, `portraits.gd`); placeholder list `assets/art/PLACEHOLDERS.md`; prompts `assets/art/ui/PROMPTS.md` #8-9 | Claude (code; pictures are existing Gemini / ChatGPT sprites) | 2026-12-19 | Thread "Redesign the UI around lens cards", Cathal's UI brief | claude/project-thread-68c185 |
+| `assets/art/reference/gemini-2026-12-19/17-18-map-and-card-icons`, `19-card-bits`, `20-card-backdrops`, `21-portrait-gangster`, `22-portrait-businessman` | Gemini (Nano Banana), run by Cathal | 2026-12-19 | `assets/art/GEMINI-PLACEHOLDER-PROMPTS.md` #17-22 | claude/project-thread-a4isyc |
+| Cut from those: `assets/art/ui/icons/` (pin-*, flag, sound-on/off, day, night, add, heat, fortify, upgrade, zoom, racket-gambling, racket-vice, garrison, resistance, wage, income, captain, crew, cancel, history), `ui/tag*.png`, `bar-*.png`, `meter-*.png`, `arrow-*.png`, `label-box.png`, `toast-box.png`, `backdrop-*.png`, `photo-corners.png`, `assets/art/portraits/kinds/*.png` | Gemini source, cut by `cut_placeholder_sheets.py` | 2026-12-19 | as above | claude/project-thread-a4isyc |
 
 Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; log them here when they land.
 
@@ -61,8 +77,12 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | What | Tool / model | Date | Prompt ref | Branch / status |
 |---|---|---|---|---|
 | `assets/audio/ambience/city_distant_hum.mp3` (zoomed-out city bed, 30 s loop; original download `Distant_1920s_city_h_#4-1797552700915.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (free plan, run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `city_distant_hum` row | claude/project-thread-b71jt0 |
+| `assets/audio/ambience/traffic_mid_1..4.mp3` (mid-zoom traffic bed, 4 takes of 30 s; original downloads `1920s_city_street_tr_#1-4-*.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `traffic_mid` row | claude/project-thread-godlw7 |
+| `assets/audio/ambience/street_ambience_1..4.mp3` (zoomed-in street bed, 4 takes of 30 s; original downloads `Busy_1920s_city_side_#1-4-*.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `street_ambience` row | claude/project-thread-godlw7 |
+| `assets/audio/ambience/rain_loop_1..4.mp3` (rain bed for rain moods, 4 takes of 30 s; original downloads `Steady_rain_falling__#1-4-*.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `rain_loop` row | claude/project-thread-godlw7 |
+| `assets/audio/sfx/thunder_1..4.mp3` (storm thunder one-shots, 4 takes of 7 s; original downloads `(Loop_off,_6_to_8_se_#1-4-*.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `thunder` row | claude/project-thread-godlw7 |
 | `assets/audio/{ambience,shops,sfx,music}/*.ogg` (city beds, shop loops, horns, tram, zoomed-out music) | ElevenLabs Sound Effects / Music | Not generated yet (except rows above) | `assets/audio/PROMPTS.md` (= project files `audio/ELEVENLABS-PROMPTS.md`) | Planned. Add a row per file as each lands |
-| Placeholder noise beds (`scripts/ui/city_audio_placeholder.gd`) | Synthesised at runtime by Claude-written code (not generative AI) | 2026-12-17 | n/a | claude/project-thread-godlw7 (PR #3) |
+| Placeholder noise beds (`scripts/ui/city_audio_placeholder.gd`, removed 2026-12-18) | Synthesised at runtime by Claude-written code (not generative AI) | 2026-12-17 | n/a | claude/project-thread-godlw7 (PR #3) |
 
 ## 4. Text and data seen by players
 
@@ -74,6 +94,9 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | UI strings: building cards, week review, toasts, HUD labels (`scenes/main/main.gd`, `scripts/ui/*`) | Claude | 2026-12-16 onward | Project threads | main + branches |
 | `README.md`, `assets/art/README.md`, `ASSET-LIST.md`, `PROMPTS*.md` | Claude | 2026-12-15 onward | n/a | main + branches (internal, not shipped) |
 | Game vision doc and mechanics spec (claude.ai artifacts, see project memory `game-vision.md`) | Claude | 2026-12-16 onward | Project chat and threads | Internal design docs, not shipped |
+| Action menu text: categories, action names and tooltips, donation/bribe tiers, scouting reports, result lines (`scripts/data/action_catalog.gd`, `scripts/systems/action_system.gd`); racket blurbs and rules (`scripts/data/racket_defs.gd`; racket NAMES are placeholders taken from Gangsters: Organized Crime at Cathal's request, to be replaced before launch) | Claude | 2026-12-18 | Thread "Overhaul the action menu", Cathal's action brief; design in `docs/ACTIONS.md` | claude/project-thread-c37a06 |
+| Crew and personnel text: crew names, weapon and vehicle names and tooltips, recruit and thug wording, extort result lines (`scripts/data/crew_defs.gd`, `scripts/systems/crew_system.gd`, `scripts/ui/personnel_screen.gd`, `autoload/TurnManager.gd`) | Claude | 2026-12-18 | Thread "Build crews, captains and recruitment", Cathal's brief | claude/project-thread-5pcn4q |
+| Neighbourhood mix and new building names (church names, "Pier warehouse", "Factory", staff titles such as Wharfinger and Parish priest) (`scripts/systems/city_grid.gd`, `scripts/data/business_defs.gd`, `population_defs.gd`) | Claude | 2026-12-19 | Thread "Reshape the city into real neighbourhoods" | claude/project-thread-bkp6cy |
 
 ## 5. Code (internal; see Steam notes)
 
@@ -83,6 +106,7 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | All later commits authored "Claude" (iso view, traffic, moods/shaders, population, HUD, audio, perf) | Claude Code (Claude Opus 5.5) | 2026-12-16 onward | Commit messages carry `Claude-Session` links | main + all `claude/*`, `perf-smooth`, `iso-city-view` |
 | Asset tools: `assets/art/tools/slice_sheet.py`, `make_lights.py`, `make_ground.py`, `tools/make_ui_sprites.py`, builder page `assets/art/builder/index.html` | Claude | 2026-12-15 onward | n/a | main + branches |
 | Tests (`tests/`) | Claude | 2026-12-16 onward | n/a | main |
+| `docs/ui-wireframe/` (clickable wireframe of the main screen, not shipped; layout, code, placeholder names and dialogue; pictures packed from `assets/art`) | Claude (Opus 5.6) | 2026-12-24 | Cathal's sketch and brief in project chat | claude/project-thread-lbm2ht |
 
 ---
 
@@ -115,3 +139,5 @@ Draft wording for the Steam field (edit before use):
 > curated by the developer; sound effects and music made with ElevenLabs; and some
 > in-game text (citizen names, business and action descriptions) drafted with
 > Anthropic's Claude. No content is generated by AI while the game is running.
+| `assets/art/reference/gemini-2026-12-19/26-portraits-cast.webp`, `27-portraits-by-group.webp` (portrait sheets: workmen, older men and women, women, newsboys, police, priest, gangsters by ethnic group) | Gemini (Nano Banana), run by Cathal | 2026-12-19 | `assets/art/reference/gemini-2026-12-19/PROMPTS-26-27.md` (Cathal's requests to Gemini) | claude/project-thread-ijlb7y |
+| Cut from those: `assets/art/portraits/kinds/*.png` (40 portraits, by `assets/art/tools/cut_portrait_sheets.py`) | Gemini source, cut by Claude's script | 2026-12-19 | as above | claude/project-thread-ijlb7y |

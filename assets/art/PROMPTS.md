@@ -169,3 +169,138 @@ Row 4, poor and dying street trees: 10. stunted sapling in a bent, broken iron g
 
 Lay them out in a clean grid with generous empty space between trees, no text or labels, no shadows on the ground beyond the tree's own pit. Flat solid magenta (#FF00FF) background.
 ```
+
+## 12. Smooth walk cycles: gangster + citizens (v2, 2026-12-19: 8 frames, item in one hand) (attach reference/gangster-01.png for the first sheet)
+People only walk along the iso streets, so the game needs just TWO drawn headings: down-left (three-quarter front) and up-left (three-quarter back). The game mirrors them for down-right and up-right. Row 3 gives standing poses for people waiting at crossings or chatting outside bars. One character per sheet. After the first good sheet, attach THAT sheet as the style reference for every other one so all the people match.
+
+Slicer expects (6 or 8 walk frames both work): 3 rows, flat magenta (#FF00FF) background, figures in a neat grid with clear space between them, feet on one baseline per row, every figure the same height.
+
+```
+Pixel-art sprite sheet of ONE character for a 1920s isometric city game (2:1 isometric camera, light from the upper left, same style, outline weight and palette as the attached reference).
+
+CHARACTER: [paste one character line from the list below]
+
+Row 1: 8 frames of a smooth, relaxed walk cycle, walking towards the BOTTOM-LEFT of the screen (three-quarter front view). Frames: 1 left heel strikes (left foot forward), 2 weight onto left foot, 3 right leg passing, 4 right foot lifting forward, 5 right heel strikes (right foot forward), 6 weight onto right foot, 7 left leg passing, 8 left foot lifting forward. Small natural steps, knees soft, no high knees, no marching, no skipping; the body bobs only slightly.
+Row 2: the same 8-frame walk cycle walking towards the TOP-LEFT of the screen (three-quarter back view: we see the back of the head and coat).
+Row 3: 4 standing idle poses: facing bottom-left, facing top-left, facing straight down, facing left.
+
+In EVERY frame the head, chest, hips and feet all face the same direction as the row (no twisted torsos, the body never faces the opposite way to the legs, never turned more towards or away from the camera than the other frames). Anything carried (bag, basket, newspaper, gun, tin, purse) stays in the SAME hand, on the same side of the body, in every frame of both rows; only the free arm swings, opposite to the legs. Same character, same size, same clothes in every frame; feet on the same baseline in each row; frames evenly spaced in a grid with lots of empty space between them. Full body, nothing cropped. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text, labels or frame numbers.
+```
+
+Character lines (one per sheet; for variety, run a line again with a different skin tone, hair or coat colour):
+- **gangster-a**: the gangster from the attached sheet exactly: fedora, long dark overcoat, waistcoat and tie, tommy gun held across the body at the same angle in every frame.
+- **gangster-b**: a gangster in a pinstripe double-breasted suit and grey fedora, no long coat, hands empty, a pistol holstered under the jacket (not visible).
+- **businessman**: a city clerk/businessman in a three-piece brown suit, bowler or fedora hat, carrying a folded newspaper.
+- **workman**: a dock or factory worker in a flat cap, collarless shirt with rolled sleeves, braces, heavy work trousers and boots, a lunch tin in one hand.
+- **woman-day**: a woman in a mid-calf belted wool coat, cloche hat, low heels, carrying a shopping basket.
+- **woman-evening**: a young woman dressed for a night out: short beaded drop-waist dress, cloche hat with a feather, long necklace, small purse, bobbed hair.
+- **older-woman**: an older woman in a long dark skirt, shawl over her shoulders and a headscarf, carrying a string bag of groceries, slower shorter steps.
+- **newsboy**: a boy of about 12 in a newsboy cap, short trousers, long socks and a jacket, a satchel of newspapers on his shoulder (draw him about two-thirds the height of the men).
+
+
+## 13. Traffic light (attach reference/sheet-01-reference.png)
+Replaces the code-drawn signals (see PLACEHOLDERS.md). Cut into `sprites/signals/traffic-light-green.png`, `-amber.png`, `-red.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw a late-1920s American city TRAFFIC SIGNAL: a slim dark-green cast-iron post with a moulded base, topped by a single signal head with three round lenses stacked vertically (red at the top, amber in the middle, green at the bottom), each lens under a small hood visor. The head faces down-left towards the viewer.
+
+Draw it 3 times in one row with lots of space between them, identical in every way except which lamp is lit:
+1. green lit (bright, glowing), red and amber dark.
+2. amber lit, red and green dark.
+3. red lit, amber and green dark.
+
+Tall and thin, about the height of a street lamp in the reference. Same size and position in every copy, base on the same ground line, no ground, no shadow, no text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 14. Tram wire pole (attach reference/sheet-01-reference.png)
+Replaces the telephone pole the tram wires borrow. Save as `sprites/tram/catenary-pole.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw a 1920s American streetcar OVERHEAD-WIRE POLE as it stood on the kerb of a city avenue: a tall tapered steel pole painted dark green, with a decorative cast-iron base collar and a ball finial on top. Just below the top, a short crossarm or a ring clamp where a span wire would attach, running diagonally down-right across the image (along the isometric grid), with two small porcelain insulators on it.
+
+Draw 3 variants in one row with lots of space between them: 1. the plain pole; 2. the same pole with a street-name sign bracket halfway up; 3. a cheaper wooden pole (creosoted brown timber) with the same crossarm, for poorer districts.
+
+Each pole tall and thin (about twice the height of the street lamp in the reference), same height in every variant, base on the same ground line. No wires, no ground, no shadow, no text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 15. Rubble of a destroyed building (attach reference/sheet-01-reference.png)
+For torched or bombed lots. Save as `sprites/rubble/rubble-1.png`, `-2.png`, `-3.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw 3 DESTROYED BUILDING LOTS, each standing on exactly one square lot seen as a 2:1 diamond, the same lot size as the buildings in the reference:
+1. a burnt-out brick shop: two blackened wall stubs one storey high, collapsed roof beams, heaps of charred brick, wisps of smoke and a few glowing embers.
+2. a bombed storefront: the front blown out, rubble spilling onto the pavement, a hanging broken sign with no lettering, shattered glass.
+3. a cleared lot of rubble: low heaps of bricks and timber, a broken doorframe still standing, weeds starting.
+
+Same lot size and scale for all three, laid out in one row with lots of space between them. No ground beyond the lot's own diamond, no shadow outside it, no text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 16. Map pins and toggle icons (attach assets/art/ui/reference/chatgpt-2026-12-17/bootleg_city_ui_sprite_atlas.png)
+Small icons drawn over the city at a fixed screen size. Cut each into `assets/art/ui/icons/`.
+```
+Using the attached icon sheet as the exact style reference (same engraved brass-and-ink 1920s look, same line weight), draw a set of 10 small game icons, each readable at 24 pixels, centred on its own square with lots of space around it, in one neat grid:
+1. a round map pin, plain white centre (the game tints it with a gang colour)
+2. a diamond map pin, plain white centre (a front business)
+3. a round amber warning pin with an exclamation mark
+4. a red X made of two crossed splintered planks (destroyed)
+5. a small round yellow order pin
+6. a small pennant flag on a thin pole, plain white cloth (tinted in game)
+7. a speaker / horn (sound on)
+8. the same speaker with a small red cross (sound off)
+9. a sun
+10. a crescent moon
+No text or labels. Flat solid magenta (#FF00FF) background.
+```
+
+## 17. Back-yard dirt texture (no reference needed)
+Replaces the self-painted `assets/art/ground/yard.png` (inner yards of blocks).
+```
+A seamless, tileable TOP-DOWN texture of a 1920s city back yard: packed grey-brown dirt with cinders, a few cracked flagstones half sunk in the mud, puddle stains, scattered bits of gravel and straw. Hand-painted pixel-art look, muted palette, even flat lighting with no shadows or highlights that would show when tiled, no objects taller than a pebble. Square image, edges must wrap seamlessly left-right and top-bottom. No text.
+```
+
+## 18. Parish church filling a whole block (attach reference/sheet-01-reference.png)
+Replaces the code-painted church. Save as `sprites/landmarks/church.png`. Remember the asset-pass rule: the building fills its block to the edges.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw ONE large 1920s American Catholic PARISH CHURCH that fills an entire city block: a square plot seen as a 2:1 diamond, exactly 3 times as wide as one building lot in the reference. Grey limestone, a long nave with a steep slate roof, short transepts, tall arched stained-glass windows, and a square bell tower with a copper-green spire and cross at the front corner facing down-left, with the main doors at its foot. A small churchyard of grass and headstones and an iron fence fills the rest of the plot right to its edges. The plot's diamond must reach the left, right and bottom edges of the drawing (bottom corner of the plot at the bottom of the image). No street, no shadow beyond the plot, no text or signs. Flat solid magenta (#FF00FF) background.
+```
+Variants for later: a red-brick Protestant church, a synagogue, a Polish church with twin towers.
+
+## 19. Factory filling a dock block (attach reference/sheet-01-reference.png)
+Save as `sprites/landmarks/factory.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw ONE 1920s American FACTORY that fills an entire city block (a square plot seen as a 2:1 diamond, 3 times as wide as one lot in the reference): a long red-brick works with a sawtooth roof of glazed north lights, a three-storey brick office block with rows of windows along the down-left street side, a tall round brick chimney stack at the near corner, loading doors, and a cinder yard with crates and a parked delivery truck filling the plot to its edges. The plot's diamond reaches the left, right and bottom edges of the image. No street, no smoke beyond a faint wisp, no text or company names. Flat solid magenta (#FF00FF) background.
+```
+
+## 20. Pier warehouse spanning two blocks (attach reference/sheet-01-reference.png)
+The docks' unique building. Save as `sprites/landmarks/pier-warehouse.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw ONE very long 1920s waterfront PIER WAREHOUSE on a rectangular plot seen in 2:1 isometric: the plot is about 7 lots long running from upper-left to lower-right (along the isometric grid) and 3 lots deep. A corrugated-iron and timber shed with a low pitched roof running the full length, a row of big sliding cargo doors along the down-left side, clerestory windows above them, a gable end facing down-right with double cargo doors, a railway siding along the down-left edge of the plot, and a concrete apron filling the plot to its edges. The plot's corners reach the left, right and bottom edges of the image. No water, no ships, no text or painted names. Flat solid magenta (#FF00FF) background.
+```
+
+## 21. Dock warehouse, one lot (attach reference/sheet-01-reference.png)
+Replaces the borrowed wholesale warehouse. Save as `sprites/landmarks/dock-warehouse.png` (then point `ECON_ART["WAREHOUSE"]` at it).
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw 3 variants of a small 1920s DOCKSIDE BRICK WAREHOUSE, each on exactly one square lot like the buildings in the reference: three or four storeys of soot-stained brick, a hoist beam with a pulley over stacked loading doors, ground-floor cargo doors, barrels and crates on the pavement. Variant 2 with a painted (blank) wall sign and a water tank; variant 3 a timber-and-iron single-storey store. Laid out in one row with lots of space between them. No text, no shadow beyond the lot. Flat solid magenta (#FF00FF) background.
+```
+
+## 22. Park railings and gate posts (attach reference/sheet-01-reference.png)
+Optional: the code-drawn railings may be good enough.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw a short straight run of black WROUGHT-IRON PARK RAILING (spear-topped bars between two rails, about waist high on the people in the reference) running down-right along the isometric grid, and separately a matching gate post with a ball finial, and a pair of open iron park gates. Lots of space between the pieces. No ground, no shadow, no text. Flat solid magenta (#FF00FF) background.
+```
+
+## 23. Elevated motorway deck and piers (attach reference/sheet-01-reference.png)
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw pieces of a late-1920s ELEVATED HIGHWAY (like New York's West Side Elevated Highway): 1. a straight section of the deck running down-right along the isometric grid, four lanes of grey asphalt with white lane lines, low concrete parapets with ornamental panels on both edges, and a deep concrete fascia beam under the near edge; the two cut ends of the section must be clean straight lines so sections tile end to end. 2. a single square concrete support pier with a flared cap, tall enough that a tram passes under it. Lots of space between them, no ground, no shadow, no cars, no text. Flat solid magenta (#FF00FF) background.
+```
+
+## 24. Harbour water, quay and pier planks (no reference needed for water)
+```
+A seamless, tileable TOP-DOWN texture of dark harbour water in a 1920s port: grey-green, slightly oily, small choppy ripples and a few lighter glints, no boats or objects. Hand-painted pixel-art look, muted palette, even lighting. Square, edges wrap seamlessly. No text.
+```
+Then, with reference/sheet-01-reference.png attached: a long straight granite QUAY EDGE strip running down-right (dressed stone blocks, iron mooring rings, a bollard) and a TIMBER PIER section (weathered planks across, piles below), each tiling end to end. Flat solid magenta (#FF00FF) background.
+
+## 25. Boats in 8 headings (attach reference/sheet-01-reference.png and one of the vehicle sheets)
+One sheet per boat, like the cars (PROMPTS.md #8). Cut into `sprites/boats/<kind>/<s|sw|w|nw|n|ne|e|se>.png`.
+```
+Using the attached image as the exact style reference (same 2:1 isometric camera from the south, same hand-painted pixel-art look, dark outlines, muted 1920s palette, light from the upper left), draw the same 1920s harbour TUGBOAT 8 times in a 4 x 2 grid, one for each compass heading (south, south-west, west, north-west, north, north-east, east, south-east), identical scale and waterline in every view: black hull with a red boot-top, a rope fender on the bow, a white wheelhouse, a tall black funnel with a red band. Only the hull's waterline, no water around it, no wake, no shadow, no text. Flat solid magenta (#FF00FF) background.
+```
+Repeat with: a coal BARGE (long flat black hull, low deckhouse at the stern, heaped cargo), a covered LIGHTER (low hull, tarpaulin-covered cargo and crates), and a small coastal STEAMER (black hull, white two-deck superstructure, two buff funnels).
+

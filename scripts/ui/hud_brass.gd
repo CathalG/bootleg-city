@@ -47,6 +47,24 @@ static func art(path: String) -> Texture2D:
 	return tex
 
 
+## Icons that have no sprite of their own yet borrow the nearest one we
+## have. Each is listed in assets/art/PLACEHOLDERS.md until it gets its own.
+const STANDIN := {
+	"fortify": "muscle", "upgrade": "stats", "zoom": "territory", "racket": "safe",
+	"garrison": "muscle", "resistance": "rivals", "wage": "cash", "income": "cash",
+	"captain": "outfit", "crew": "people", "orders": "ledger", "history": "news",
+	"racket-gambling": "safe", "racket-vice": "safe",
+}
+
+
+## icons/<name>.png, else its stand-in's sprite, else null (Icon then draws it in code).
+static func icon_tex(name: String) -> Texture2D:
+	var tex := art("icons/%s.png" % name)
+	if tex == null and STANDIN.has(name):
+		tex = art("icons/%s.png" % STANDIN[name])
+	return tex
+
+
 static func _hash(x: int, y: int, seed: int) -> float:
 	var h := (x * 374761393 + y * 668265263 + seed * 2147483647) & 0x7fffffff
 	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
@@ -289,7 +307,7 @@ class Icon extends Control:
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	func _draw() -> void:
-		var tex := HudBrass.art("icons/%s.png" % icon)
+		var tex := HudBrass.icon_tex(icon)
 		if tex != null:
 			draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
 			return
@@ -429,6 +447,12 @@ class Trend extends Control:
 			return
 		var good := (dir > 0) == good_when_up
 		var c := UP if good else DOWN
+		## the brass arrows are green going up and red going down: use them when that's the right colour
+		var arrow: Texture2D = HudBrass.art("arrow-up.png" if dir > 0 else "arrow-down.png")
+		if arrow != null and good == (dir > 0):
+			var s: Vector2 = arrow.get_size() * (size.y / arrow.get_height())
+			draw_texture_rect(arrow, Rect2((size - s) * 0.5, s), false)
+			return
 		if dir > 0:
 			draw_colored_polygon(PackedVector2Array([Vector2(1, 12), Vector2(13, 12), Vector2(7, 2)]), c)
 		else:

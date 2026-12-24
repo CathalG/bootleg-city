@@ -36,6 +36,11 @@ const TABLE := {
 	# Not rolled randomly
 	Business.EconType.OFFICE:             {"name": "Office",                 "category": "office",       "income": 200, "weight": 0},
 	Business.EconType.RESIDENCE:          {"name": "Residence",              "category": "residence",    "income": 80,  "weight": 0},
+	# Placed by CityGrid (landmarks, docks), never rolled by weight alone
+	Business.EconType.CHURCH:             {"name": "Church",                 "category": "civic",        "income": 150, "weight": 0},
+	Business.EconType.WAREHOUSE:          {"name": "Warehouse",              "category": "construction", "income": 380, "weight": 0},
+	Business.EconType.FACTORY:            {"name": "Factory",                "category": "construction", "income": 900, "weight": 0},
+	Business.EconType.DOCK_SHED:          {"name": "Pier warehouse",         "category": "construction", "income": 1100, "weight": 0},
 }
 
 
@@ -47,17 +52,49 @@ static func category(econ_type) -> String:
 	return TABLE[econ_type]["category"]
 
 
-static func roll_type(rng: RandomNumberGenerator):
-	var total := 0
+static func roll_type(rng: RandomNumberGenerator, zone := ""):
+	var mult: Dictionary = ZONE_MIX.get(zone, {}).get("mult", {})
+	var extra: Dictionary = ZONE_MIX.get(zone, {}).get("extra", {})
+	var total := 0.0
 	for t in TABLE:
-		total += TABLE[t]["weight"]
-	var roll := rng.randi_range(1, total)
-	var acc := 0
+		total += TABLE[t]["weight"] * float(mult.get(t, 1.0)) + float(extra.get(t, 0.0))
+	var roll := rng.randf() * total
+	var acc := 0.0
 	for t in TABLE:
-		acc += TABLE[t]["weight"]
-		if acc > 0 and roll <= acc:
+		var w: float = TABLE[t]["weight"] * float(mult.get(t, 1.0)) + float(extra.get(t, 0.0))
+		acc += w
+		if w > 0.0 and roll <= acc:
 			return t
 	return Business.EconType.CAFE
+
+
+## Neighbourhood leanings. Every type keeps some chance everywhere (a block is
+## always mixed); "mult" scales a type's base weight, "extra" adds weight for
+## types that are never rolled citywide; "homes" is the range a block's share
+## of residences is rolled from.
+const ZONE_MIX := {
+	"tenement": {"homes": [0.45, 0.7], "mult": {
+		Business.EconType.CONVENIENCE_STORE: 4.0, Business.EconType.DELI: 3.0, Business.EconType.BARBERSHOP: 3.0,
+		Business.EconType.CAFE: 2.0, Business.EconType.SALON: 2.0, Business.EconType.BAR: 1.5,
+		Business.EconType.NIGHTCLUB: 0.4, Business.EconType.HOLDING_COMPANY: 0.2, Business.EconType.PROPERTY_INVESTMENTS: 0.2,
+		Business.EconType.FINANCIAL_SERVICES: 0.2, Business.EconType.WHOLESALE_SUPPLIER: 0.5, Business.EconType.WASTE_HAULING: 0.5}},
+	"offices": {"homes": [0.1, 0.25], "mult": {
+		Business.EconType.REAL_ESTATE_AGENCY: 5.0, Business.EconType.HOLDING_COMPANY: 8.0, Business.EconType.PROPERTY_INVESTMENTS: 8.0,
+		Business.EconType.FINANCIAL_SERVICES: 8.0, Business.EconType.CONTRACTOR: 2.0, Business.EconType.CAFE: 2.0,
+		Business.EconType.RESTAURANT: 2.0, Business.EconType.BARBERSHOP: 1.5, Business.EconType.CAR_WASH: 0.3,
+		Business.EconType.AUTO_BODY: 0.3, Business.EconType.WASTE_HAULING: 0.2, Business.EconType.NAIL_TATTOO: 0.5}},
+	"nightlife": {"homes": [0.15, 0.35], "mult": {
+		Business.EconType.NIGHTCLUB: 7.0, Business.EconType.BAR: 3.0, Business.EconType.POOL_HALL: 3.0,
+		Business.EconType.RESTAURANT: 2.5, Business.EconType.NAIL_TATTOO: 2.0, Business.EconType.HOLDING_COMPANY: 0.3,
+		Business.EconType.PROPERTY_INVESTMENTS: 0.3, Business.EconType.FINANCIAL_SERVICES: 0.3, Business.EconType.CONTRACTOR: 0.4,
+		Business.EconType.WASTE_HAULING: 0.3, Business.EconType.WHOLESALE_SUPPLIER: 0.4}},
+	"docks": {"homes": [0.05, 0.2], "mult": {
+		Business.EconType.WHOLESALE_SUPPLIER: 5.0, Business.EconType.WASTE_HAULING: 4.0, Business.EconType.AUTO_BODY: 3.0,
+		Business.EconType.CONTRACTOR: 3.0, Business.EconType.VENDING_SUPPLIER: 3.0, Business.EconType.BAR: 2.0,
+		Business.EconType.SALON: 0.3, Business.EconType.NIGHTCLUB: 0.3, Business.EconType.HOLDING_COMPANY: 0.1,
+		Business.EconType.PROPERTY_INVESTMENTS: 0.1, Business.EconType.FINANCIAL_SERVICES: 0.1, Business.EconType.REAL_ESTATE_AGENCY: 0.3},
+		"extra": {Business.EconType.WAREHOUSE: 30.0}},
+}
 
 
 static func roll_income(econ_type, rng: RandomNumberGenerator) -> int:

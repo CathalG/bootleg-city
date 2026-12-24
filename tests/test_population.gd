@@ -1,6 +1,6 @@
-extends SceneTree
-## Headless check of the citizen generator:
-##   godot --headless --path . --script res://tests/test_population.gd
+extends Node
+## Headless check of the citizen generator. Runs as a scene so the autoloads exist:
+##   godot --headless --path . res://tests/test_population.tscn
 ## Add `-- --csv=/some/path.csv` to also export everyone to a spreadsheet.
 ## Prints a summary of one city and fails (exit 1) if any rule is broken.
 
@@ -9,7 +9,7 @@ const SEED := 1925
 var failures: Array[String] = []
 
 
-func _init() -> void:
+func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	var pop := _make(SEED)
 	var ms := Time.get_ticks_msec() - t0
@@ -26,11 +26,11 @@ func _init() -> void:
 			print("Wrote %s: %s" % [arg.substr(6), error_string(pop.export_csv(arg.substr(6)))])
 	if failures.is_empty():
 		print("\nALL CHECKS PASSED")
-		quit(0)
+		get_tree().quit(0)
 	else:
 		for f in failures:
 			printerr("FAIL: ", f)
-		quit(1)
+		get_tree().quit(1)
 
 
 func _make(s: int) -> Population:

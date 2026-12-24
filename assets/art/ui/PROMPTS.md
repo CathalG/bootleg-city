@@ -84,6 +84,37 @@ extort, attack, intimidate, assault, torch, bribe, ledger, end-week, compass-sma
 > curled, with a steel paper clip at the top right. The picture area is flat
 > mid grey (it will be replaced by a sepia building picture).
 
+## 8. Lens card icon sheet → `icons/<name>.png` (2026-12-19, replaces stand-ins in PLACEHOLDERS.md)
+
+> [style line] A sprite sheet of 16 icons in a 4 by 4 grid, each centred in
+> its own square cell with plenty of empty space round it, all the same size
+> and line weight as the first icon sheet. Each icon is a small embossed brass
+> emblem with a dark outline, readable at 24 pixels. In order, left to right
+> and top to bottom: 1 a police badge (shield with a star), 2 sandbags piled
+> in a shop doorway, 3 a hammer crossed with a saw, 4 a magnifying glass over
+> a folded street map, 5 a pair of dice, 6 a lipstick and a garter, 7 a rifle
+> standing against a door, 8 a clenched fist, 9 a small pay envelope,
+> 10 a brass cash register, 11 a lapel pin shaped like a star, 12 three
+> fedoras in a row, 13 a crescent moon, 14 a sun, 15 a red ink "void" cross
+> stamp mark, 16 an open notebook with a pencil.
+
+Names in order: heat, fortify, upgrade, zoom, racket-gambling, racket-vice,
+garrison, resistance, wage, income, captain, crew, night, day, cancel, history.
+
+## 9. Portraits → `../portraits/<kind>-<n>-<skin>.png` (2026-12-19)
+
+> [style line, but: sepia photograph, not brass] A 1920s studio portrait
+> photograph, head and shoulders, three-quarter view, soft studio light,
+> plain mottled grey backdrop, sepia toned, slight film grain. Subject: [a
+> hard-faced Irish gangster in his twenties, dark overcoat and fedora | a
+> stout businessman in a three-piece suit | a dock workman in a flat cap |
+> a young woman in a cloche hat | an older woman in a shawl | a newsboy in a
+> cap]. One portrait per image, square, 512 x 512.
+
+Make several per kind and skin tone (light, olive, brown, dark) so two
+brothers in the same crew don't share a face. Until these exist, cards cut
+the face from the walk sheet (`scripts/ui/portraits.gd`).
+
 ---
 
 **Getting them into the game:** save each image into the project chat or

@@ -1,0 +1,122 @@
+{
+ "terrace-stoops": {
+  "bottom": [
+   186.5,
+   293.0
+  ],
+  "left": 186.5,
+  "right": 99.5
+ },
+ "semi-dormers": {
+  "bottom": [
+   129.5,
+   249.0
+  ],
+  "left": 128.5,
+  "right": 146.5
+ },
+ "corner-shop": {
+  "bottom": [
+   107.0,
+   226.0
+  ],
+  "left": 102.0,
+  "right": 165.0
+ },
+ "brownstone-row": {
+  "bottom": [
+   189.5,
+   277.0
+  ],
+  "left": 188.5,
+  "right": 100.5
+ },
+ "terrace-stoops_back": {
+  "bottom": [
+   184.0,
+   305.0
+  ],
+  "left": 184.0,
+  "right": 136.0
+ },
+ "semi-dormers_back": {
+  "bottom": [
+   130.5,
+   271.0
+  ],
+  "left": 129.5,
+  "right": 178.5
+ },
+ "corner-shop_back": {
+  "bottom": [
+   119.5,
+   273.0
+  ],
+  "left": 118.5,
+  "right": 146.5
+ },
+ "brownstone-row_back": {
+  "bottom": [
+   184.0,
+   296.0
+  ],
+  "left": 183.0,
+  "right": 157.0
+ },
+ "corner-fire-escape": {
+  "bottom": [
+   148.0,
+   246.0
+  ],
+  "left": 144.0,
+  "right": 125.0
+ },
+ "corner-turret": {
+  "bottom": [
+   151.5,
+   252.0
+  ],
+  "left": 151.5,
+  "right": 156.5
+ },
+ "corner-awnings": {
+  "bottom": [
+   107.5,
+   254.0
+  ],
+  "left": 102.5,
+  "right": 166.5
+ },
+ "brownstone-shop": {
+  "bottom": [
+   212.0,
+   273.0
+  ],
+  "left": 212.0,
+  "right": 80.0
+ },
+ "corner-fire-escape_back": {
+  "bottom": [
+   170.5,
+   283.0
+  ],
+  "left": 166.5,
+  "right": 126.5
+ },
+ "corner-turret_back": {
+  "bottom": [
+   156.5,
+   309.0
+  ],
+  "left": 155.5,
+  "right": 150.5
+ },
+ "corner-awnings_back": {
+  "bottom": [
+   123.5,
+   273.0
+  ],
+  "left": 121.5,
+  "right": 146.5
+ }
+}

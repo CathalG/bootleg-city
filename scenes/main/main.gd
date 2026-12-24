@@ -4,15 +4,18 @@ extends Control
 ## HudBrass (falls back to code drawing; sprites in assets/art/ui/ take over).
 ##   top bar      - outfit, cash and weekly net, police heat, actions, territory, muscle, rivals, week card, Ledger
 ##   map          - the city in a wood-and-brass bezel, compass rose, a tag for the block under the mouse
-##   ledger       - parchment page with folder tabs: Block / Last week / Rivals (Tab or the Ledger button)
-##   bottom row   - six action cards (keys 1-6), this week's orders, END OF WEEK (Enter)
+##   right column - LensPane (2026-12-19): the picked business / person / gangster / racket / order on one
+##                  card, then three lenses (Personnel, Businesses, Orders) made of the same cards.
+##                  Tab or the Ledger button swaps it for the ledger: Block / Last week / Rivals
+##   orders menu  - left column: Night/Day switch, then every action in one flat list grouped by type (ActionMenu)
+##   bottom row   - crews, Personnel, a one-line count of this week's orders (they live in the Orders lens), END OF WEEK (Enter)
 ## Plan the week: drag across blocks to select them, then queue orders.
 ## Nothing resolves until End Week. The previous desk look is in HudStyle.
 
 const GAP := 10.0
 const TOP_H := 68.0
 const BOTTOM_H := 78.0
-const DRAWER_W := 380.0
+const DRAWER_W := 420.0          ## right column: the lens pane, or the ledger in its place
 const WEEK_W := 168.0
 
 var selected_block: Block = null              ## primary block (info panel, single-target orders)
@@ -20,10 +23,13 @@ var selected_blocks: Array[Block] = []        ## everything inside the drag squa
 var hover_block_id: String = ""               ## block highlighted from a list entry
 var hover_slot_idx := -1                      ## slot highlighted from a list entry (-1: whole block)
 
-var target_kind := ""                         ## "", "soften" or "siege": waiting for a click on one business
-var target_action = 0
-var target_button: Button = null
+var target_kind := ""                         ## "" or "act": an ActionMenu order is waiting for a map click
+var target_action_id := ""                    ## ActionCatalog id being aimed
 var target_label := ""
+var patrol_path: Array = []                   ## block ids clicked so far for a patrol route
+var _options_popup: PopupMenu                 ## sub-choices (donation, bribe tier, racket, take/destroy)
+var _pending_order := {}                      ## order waiting on a pop-up choice
+var _reach_map := {}                          ## blocks the active crew can reach (vehicles); refreshed when an order is armed
 var _hot_block: Block = null                  ## block under the mouse
 var _hot_slot := -1
 
@@ -44,7 +50,8 @@ var desk: TextureRect               ## the baked wood (see _build_desk)
 var _desk_bake: SubViewport
 var map_frame: Panel
 var compass: HudBrass.Compass
-var drawer: TabContainer
+var drawer: TabContainer            ## the ledger (Tab); shares the right column with the lens pane
+var lens: LensPane                  ## the right column: picked-thing card + Personnel / Businesses / Orders
 var cash_label: Label
 var net_label: Label
 var heat_label: Label
@@ -58,12 +65,10 @@ var week_label: Label
 var date_label: Label
 var btn_details: Button
 
-var btn_extort: Button
-var btn_siege: Button
-var btn_intimidate: Button
-var btn_assault: Button
-var btn_trash: Button
-var btn_bribe: Button
+var action_menu: ActionMenu
+var crew_strip: HBoxContainer        ## bottom bar: one chip per crew with its action meter
+var personnel: PersonnelScreen       ## P: crews, gear, thugs, recruits
+var extort_area: ExtortArea          ## Extort: drag-pick businesses, tick or X
 var btn_end_turn: Button
 var orders_box: HFlowContainer
 var orders_hint: Label
@@ -94,11 +99,14 @@ func _ready() -> void:
 	_build_city()
 	_build_top_bar()
 	_build_bottom_bar()
+	_build_action_menu()
 	_build_drawer()
+	_build_lens_pane()
 	_build_overlays()
+	_build_personnel()
 	_build_props()
 	_mark_week_start()
-	_set_drawer_open(true)
+	_set_drawer_open(false)
 	_refresh_all()
 	_open_on_home.call_deferred()
 
@@ -304,7 +312,7 @@ func _build_top_bar() -> void:
 	week_card.add_child(card_row)
 	bar.add_child(week_card)
 
-	btn_details = _hud_button("Ledger", "Open or close the ledger: block, last week, rivals (Tab)")
+	btn_details = _hud_button("Ledger", "Swap the cards for the ledger: block, last week, rivals (Tab)")
 	btn_details.toggle_mode = true
 	btn_details.custom_minimum_size = Vector2(112, 0)
 	btn_details.add_theme_font_size_override("font_size", 18)
@@ -320,45 +328,6 @@ func _hud_button(text: String, tip: String) -> Button:
 	return b
 
 
-## An action card: icon, key number, name; the small figure is its heat.
-func _action_card(key: String, label: String, icon: String, heat_cost: String, tip: String) -> Button:
-	var b := _hud_button("", tip)
-	b.custom_minimum_size = Vector2(136, BOTTOM_H)
-	var box := HBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 14
-	box.offset_right = -10
-	box.offset_top = 8
-	box.offset_bottom = -8
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 8)
-	var left := VBoxContainer.new()
-	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.alignment = BoxContainer.ALIGNMENT_CENTER
-	left.add_theme_constant_override("separation", 0)
-	left.add_child(HudBrass.Icon.new(icon, 26))
-	var k := HudBrass.value(20)
-	k.text = key
-	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	left.add_child(k)
-	box.add_child(left)
-	var right := VBoxContainer.new()
-	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.alignment = BoxContainer.ALIGNMENT_CENTER
-	right.add_theme_constant_override("separation", 0)
-	var cost := Label.new()
-	cost.text = heat_cost
-	cost.add_theme_font_size_override("font_size", 11)
-	cost.add_theme_color_override("font_color", HudBrass.CAPTION)
-	right.add_child(cost)
-	var name := HudBrass.value(16)
-	name.text = label
-	right.add_child(name)
-	box.add_child(right)
-	b.add_child(box)
-	return b
-
-
 func _build_bottom_bar() -> void:
 	var row := HBoxContainer.new()
 	row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -368,31 +337,14 @@ func _build_bottom_bar() -> void:
 	row.offset_bottom = -GAP
 	row.add_theme_constant_override("separation", 8)
 	add_child(row)
-
-	var heat_of := func(a): return "+%d heat" % int(ActionDefs.TABLE[a]["heat"])
-	btn_extort = _action_card("1", "Extort", "extort", "low heat", "Lean on every business in the selected block(s) that isn't paying you yet.\nOne action per block.")
-	btn_siege = _action_card("2", "Attack", "attack", "your muscle", "Hit a rival's front with your muscle. Press, then click the front.")
-	btn_intimidate = _action_card("3", "Intimidate", "intimidate", heat_of.call(ActionDefs.Action.INTIMIDATE), "Soften a business that is holding out.")
-	btn_assault = _action_card("4", "Assault", "assault", heat_of.call(ActionDefs.Action.ASSAULT), "Rough up a holdout: softens more, small chance to wreck it.")
-	btn_trash = _action_card("5", "Torch", "torch", heat_of.call(ActionDefs.Action.TRASH), "Trash or torch a business: breaks resistance, often destroys it.")
-	btn_bribe = _action_card("6", "Bribe", "bribe", HudStyle.money(ActionDefs.BRIBE_COST), "Pay the police %s: -%d heat at End of Week." % [HudStyle.money(ActionDefs.BRIBE_COST), int(ActionDefs.BRIBE_HEAT_REDUCTION)])
-	btn_extort.pressed.connect(_on_extort_pressed)
-	btn_siege.pressed.connect(func(): _on_target_button(btn_siege, "siege", 0, "Attack"))
-	btn_intimidate.pressed.connect(func(): _on_target_button(btn_intimidate, "soften", ActionDefs.Action.INTIMIDATE, "Intimidate"))
-	btn_assault.pressed.connect(func(): _on_target_button(btn_assault, "soften", ActionDefs.Action.ASSAULT, "Assault"))
-	btn_trash.pressed.connect(func(): _on_target_button(btn_trash, "soften", ActionDefs.Action.TRASH, "Trash"))
-	btn_bribe.pressed.connect(_on_bribe_pressed)
-	for tb in [btn_siege, btn_intimidate, btn_assault, btn_trash]:
-		tb.toggle_mode = true
-	for b in [btn_extort, btn_siege, btn_intimidate, btn_assault, btn_trash, btn_bribe]:
-		row.add_child(b)
+	_build_crew_strip(row)
 
 	var orders := PanelContainer.new()
 	orders.add_theme_stylebox_override("panel", HudBrass.frame_box("leather", 12))
 	orders.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)
-	col.add_child(HudBrass.caption("This week's orders  ·  click one to cancel it"))
+	col.add_child(HudBrass.caption("This week's orders  ·  click one to see its card"))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -415,6 +367,28 @@ func _build_bottom_bar() -> void:
 	btn_end_turn.add_theme_color_override("font_color", HudBrass.BRASS_HI)
 	row.add_child(btn_end_turn)
 	btn_end_turn.pressed.connect(_on_end_turn_pressed)
+
+
+## The orders column on the left, between the top and bottom bars.
+func _build_action_menu() -> void:
+	action_menu = ActionMenu.new()
+	action_menu.anchor_bottom = 1.0
+	action_menu.offset_left = GAP
+	action_menu.offset_right = GAP + ActionMenu.WIDTH
+	action_menu.offset_top = GAP + TOP_H + GAP
+	action_menu.offset_bottom = -GAP - BOTTOM_H - GAP
+	action_menu.problem_of = _action_problem
+	action_menu.action_picked.connect(_on_action_picked)
+	action_menu.mode_changed.connect(func(_m):
+		if target_kind != "":
+			_set_status(_hover_text(_hot_block, _hot_slot)))
+	add_child(action_menu)
+	_options_popup = PopupMenu.new()
+	_options_popup.id_pressed.connect(_on_option_chosen)
+	## Cleared a frame later: some Godot versions hide the pop-up before they
+	## report the chosen item, which would drop the order.
+	_options_popup.popup_hide.connect(func(): (func(): _pending_order = {}).call_deferred())
+	add_child(_options_popup)
 
 
 func _build_drawer() -> void:
@@ -490,6 +464,77 @@ func _build_drawer() -> void:
 	gang_status_label = _ink_text()
 	rivals.add_child(gang_status_label)
 	drawer.add_child(rivals)
+
+
+## The right column's cards (scripts/ui/lens_pane.gd).
+func _build_lens_pane() -> void:
+	lens = LensPane.new()
+	lens.anchor_left = 1.0
+	lens.anchor_right = 1.0
+	lens.anchor_bottom = 1.0
+	lens.offset_left = -DRAWER_W - GAP - LensPane.TAB_W   ## its folder tabs stand in the gap by the map
+	lens.offset_right = -GAP
+	lens.offset_top = GAP + TOP_H + GAP
+	lens.offset_bottom = -GAP - BOTTOM_H - GAP
+	lens.city_view = city_view
+	lens.order_text = _act_or_order_text
+	add_child(lens)
+	lens.zoom_to.connect(_zoom_to_lot)
+	lens.order_on.connect(_order_from_card)
+	lens.cancel_order.connect(func(i):
+		if lens.context.get("kind", "") == "order":
+			lens.context = {}
+		_on_order_activated(i))
+	lens.hover_lot.connect(func(bid, slot):
+		if bid == "":
+			_clear_hover()
+		else:
+			hover_block_id = bid
+			hover_slot_idx = slot
+			_refresh_grid_colors())
+	lens.changed.connect(_refresh_all)
+	lens.notice.connect(_notice)
+	lens.open_personnel.connect(func(page):
+		_end_extort()
+		_exit_target_mode()
+		personnel.open(page)
+		_refresh_all())
+
+
+func _act_or_order_text(o: Dictionary) -> String:
+	return _act_text(o) if o.get("type", "") == "act" else _order_text(o)
+
+
+## Bring a lot into view (and light it) without moving further out than we are.
+func _zoom_to_lot(block: Block, slot: int) -> void:
+	if block == null:
+		return
+	slot = clampi(slot, 0, block.businesses.size() - 1)
+	city_view.look_at_units(city_view.lot_centre_units(block, slot), maxf(city_view.zoom, 0.7))
+	_show_lot(block, slot)
+
+
+## Light a lot on the map the way a click does; its card goes in the lens pane,
+## not over the map.
+func _show_lot(block: Block, slot: int) -> void:
+	city_view.inspect(block, slot, "")
+	city_view._card.visible = false    ## IsoCityView's floating card: the lens pane shows it now
+
+
+## A card's action button (Upgrade, Fortify, New order...): aim the order at
+## that lot at once, the same way a map click would.
+func _order_from_card(id: String, block: Block, slot: int, at: Vector2) -> void:
+	_exit_target_mode()
+	var why := _action_problem(id)
+	if why != "":
+		_on_turn_log(why)
+		return
+	var me := GameState.get_player()
+	target_action_id = id
+	_reach_map = CrewSystem.reachable_blocks(me, me.active_crew()) if me.has_crews() else {}
+	_aim_at(block, slot, at)
+	target_action_id = ""
+	_refresh_grid_colors()
 
 
 func _ink_text(plain := false) -> RichTextLabel:
@@ -613,18 +658,21 @@ func _place_props() -> void:
 	if _props.size() > 1:
 		var pen := _props[1]
 		pen.position = Vector2(vp.x - DRAWER_W - GAP + 16, vp.y - BOTTOM_H - GAP - 54)
+		pen.visible = drawer.visible    ## the pen lies across the ledger, not the cards
 
 
 func _set_drawer_open(open: bool) -> void:
 	drawer.visible = open
+	if lens != null:
+		lens.visible = not open
 	for p in _props:
 		p.visible = open
 	btn_details.set_pressed_no_signal(open)
 	## The map takes the desk between the bars and (when open) the ledger;
 	## the city sits inside the bezel.
-	map_frame.offset_left = GAP
+	map_frame.offset_left = GAP + ActionMenu.WIDTH + GAP
 	map_frame.offset_top = GAP + TOP_H + GAP
-	map_frame.offset_right = -GAP - (DRAWER_W + GAP if open else 0.0)
+	map_frame.offset_right = -GAP - DRAWER_W - LensPane.TAB_W - 2.0     ## the right column is always there: cards or ledger
 	map_frame.offset_bottom = -GAP - BOTTOM_H - GAP
 	var b := HudBrass.bezel_inset()
 	city_view.offset_left = map_frame.offset_left + b
@@ -637,6 +685,8 @@ func _set_drawer_open(open: bool) -> void:
 # ---------------------------------------------------------------- refresh
 
 func _refresh_all() -> void:
+	if lens != null:
+		lens.refresh()
 	_refresh_card()
 	_refresh_grid_colors()
 	_refresh_info_panel()
@@ -681,7 +731,7 @@ func _refresh_top_bar() -> void:
 		heat_col = Color(0.95, 0.7, 0.3)
 	heat_label.add_theme_color_override("font_color", heat_col)
 	heat_trend.set_dir(signi(int(round(me.heat - _week_start.get("heat", me.heat)))))
-	actions_label.text = "%d / %d" % [me.actions_left, me.max_actions()]
+	actions_label.text = "%d / %d" % [me.actions_remaining(), me.max_actions()]
 	var held := _held_counts(me.gang_id)
 	territory_label.text = "%d Block%s" % [held["blocks"], "" if held["blocks"] == 1 else "s"]
 	territory_label.get_parent().get_parent().get_parent().tooltip_text = "%d blocks fully controlled, %d businesses paying you or fronting for you.\nYou can only move into blocks next to ones you fully control." % [held["blocks"], held["businesses"]]
@@ -717,12 +767,62 @@ func _refresh_top_bar() -> void:
 
 
 func _refresh_buttons() -> void:
+	action_menu.refresh()
+	_refresh_crew_strip()
+	if personnel != null:
+		personnel.refresh()
+
+
+## Why an action in the menu can't be used right now ("" when it can).
+func _action_problem(id: String) -> String:
 	var me := GameState.get_player()
-	var no_actions := me.actions_left <= 0
-	btn_extort.disabled = no_actions or _targets().is_empty()
-	for b in [btn_siege, btn_intimidate, btn_assault, btn_trash]:
-		b.disabled = no_actions and target_button != b
-	btn_bribe.disabled = no_actions or me.cash < ActionDefs.BRIBE_COST
+	if me.actions_remaining() <= 0:
+		return "Out of actions this week."
+	if id == "extort" and me.has_crews() and me.active_crew().actions_left <= 0:
+		return "%s has no actions left this week." % me.active_crew().display_name()
+	var free_cash := me.cash - ActionSystem.pending_cash(TurnManager.pending_orders, me)
+	if id == "donate" and free_cash < 200:
+		return "Not enough cash (donations start at $200)."
+	if id == "open_racket" and free_cash < 250:
+		return "Not enough cash (rackets start at $250)."
+	return ""
+
+
+## Can this lot be clicked for the armed order? (also paints valid targets)
+func _slot_valid(block: Block, slot: int) -> bool:
+	var me := GameState.get_player()
+	match ActionCatalog.get_def(target_action_id).get("target", ""):
+		"business":
+			return ActionSystem.business_problem(target_action_id, block, slot, me, _reach_map, _buying(block, slot)) == ""
+		"block":
+			return ActionSystem.block_problem(target_action_id, block, me) == ""
+		"path":
+			return patrol_path.has(block.block_id) or ActionSystem.path_problem(patrol_path, block, me) == ""
+	return false
+
+
+## Is a Buy business order already queued for this lot? (a racket can follow it)
+func _buying(block: Block, slot: int) -> bool:
+	if target_action_id != "open_racket" or block == null:
+		return false
+	for o in TurnManager.pending_orders:
+		if o.get("action", "") == "open_business" and o.get("block_id", "") == block.block_id and o.get("slot", -1) == slot:
+			return true
+	return false
+
+
+func _target_problem(block: Block, slot: int) -> String:
+	var me := GameState.get_player()
+	match ActionCatalog.get_def(target_action_id).get("target", ""):
+		"business":
+			return ActionSystem.business_problem(target_action_id, block, slot, me, _reach_map, _buying(block, slot))
+		"block":
+			return ActionSystem.block_problem(target_action_id, block, me)
+		"path":
+			if not patrol_path.is_empty() and block != null and patrol_path[patrol_path.size() - 1] == block.block_id:
+				return ""
+			return ActionSystem.path_problem(patrol_path, block, me)
+	return "?"
 
 
 func _refresh_grid_colors() -> void:
@@ -731,7 +831,15 @@ func _refresh_grid_colors() -> void:
 	var block_orders := {}
 	for o in TurnManager.pending_orders:
 		var bid: String = o.get("block_id", "")
+		for pb in o.get("path", []):
+			block_orders[pb] = true
 		if bid == "":
+			continue
+		for t in o.get("targets", []):
+			if not marked.has(t["block_id"]):
+				marked[t["block_id"]] = [] as Array[int]
+			marked[t["block_id"]].append(t["slot"])
+		if o.has("targets"):
 			continue
 		if o.has("slot"):
 			if not marked.has(bid):
@@ -746,15 +854,35 @@ func _refresh_grid_colors() -> void:
 	city_view.focus_slot = hover_slot_idx
 	city_view.hot_block_id = _hot_block.block_id if _hot_block != null else ""
 	city_view.hot_slot = _hot_slot
-	city_view.target_mode = target_kind != ""
+	## Business orders dim everything but valid lots; block orders just outline
+	## the block under the mouse (and the patrol route so far).
+	var lot_aim: bool = target_kind != "" and ActionCatalog.get_def(target_action_id).get("target", "") == "business"
+	city_view.target_mode = lot_aim or _extorting()
+	city_view.block_aim = target_kind != "" and not lot_aim
 	city_view.valid_slots.clear()
-	if target_kind != "":
+	if _extorting():
+		## Out of actions: only what's painted stays lit, the rest goes dim.
+		if not extort_area.is_full():
+			for bid in extort_area.valid:
+				city_view.valid_slots[bid] = extort_area.valid[bid]
+		else:
+			for t in extort_area.picks:
+				if not city_view.valid_slots.has(t["block_id"]):
+					city_view.valid_slots[t["block_id"]] = [] as Array[int]
+				city_view.valid_slots[t["block_id"]].append(t["slot"])
+		for t in extort_area.picks:
+			if not marked.has(t["block_id"]):
+				marked[t["block_id"]] = [] as Array[int]
+			marked[t["block_id"]].append(t["slot"])
+	if lot_aim:
 		for block: Block in GameState.grid.blocks.values():
 			var valid: Array[int] = []
 			for i in range(block.businesses.size()):
-				if TurnManager.target_valid(block, i, me, target_kind):
+				if _slot_valid(block, i):
 					valid.append(i)
 			city_view.valid_slots[block.block_id] = valid
+	for bid in patrol_path:
+		block_orders[bid] = true
 	city_view.marked_slots = marked
 	city_view.marked_blocks = block_orders
 	city_view.redraw_all()
@@ -805,6 +933,21 @@ func _refresh_info_panel() -> void:
 	else:
 		text += "[color=#b01e12]locked[/color]\n[i][color=#6b5238]Take a neighbouring block completely to unlock this area.[/color][/i]\n"
 	text += "Hostility to you:  %d%%" % int(round(TerritorySystem.hostility_for(selected_block, GameState.get_player(), GameState.grid) * 100.0))
+	var feel: Array[String] = []
+	var fear: float = selected_block.fear.get(me, 0.0)
+	var goodwill: float = selected_block.goodwill.get(me, 0.0)
+	if fear >= 0.05:
+		feel.append("fear %d%%" % int(round(fear * 100)))
+	if goodwill >= 0.05:
+		feel.append("goodwill %d%%" % int(round(goodwill * 100)))
+	var guard := ActionSystem.guard_for(selected_block, me)
+	if guard > 0.0:
+		feel.append("guarded %d%%" % int(round(guard * 100)))
+	match GameState.get_player().bribe_tiers.get(selected_block.block_id, 0):
+		1: feel.append("cops look away")
+		2: feel.append("dirty cops")
+	if not feel.is_empty():
+		text += "\n[color=#6b5238]" + "  ·  ".join(feel) + "[/color]"
 	info_label.text = text
 
 	business_list.add_child(_rule())
@@ -818,6 +961,10 @@ func _refresh_info_panel() -> void:
 			Business.Status.FRONT: state = "[color=%s]front for %s[/color]  ·  garrison %d" % [col, _gang_short(b.owner_gang_id), b.garrison_strength]
 			Business.Status.RESISTING: state = "[color=#a0520f]holding out[/color]  ·  resists %d%%" % int(round(b.resistance * 100.0))
 			Business.Status.DESTROYED: state = "[color=#b01e12]destroyed[/color]"
+		if b.racket_id != "" and (b.owner_gang_id == me or b.is_scouted_by(me, GameState.current_turn)):
+			state += "  ·  [color=#7a1f6b]%s[/color]" % RacketDefs.racket_name(b.racket_id).to_lower()
+		elif b.is_scouted_by(me, GameState.current_turn) and b.owner_gang_id != me:
+			state += "  ·  scouted"
 		var line := _ink_text()
 		line.text = "[b]%s[/b] – %s\n[font_size=13][color=#5e4830]Earns %s a week  ·  pays %s[/color][/font_size]" % [BusinessDefs.display_name(b.econ_type), state, HudStyle.money(b.gross_income), HudStyle.money(b.base_protection_revenue)]
 		var slot := i
@@ -868,19 +1015,53 @@ func _refresh_gang_status() -> void:
 
 func _order_text(o: Dictionary) -> String:
 	match o["type"]:
-		"extort": return "Extort every non-paying business at %s" % o["block_id"]
+		"extort":
+			if o.has("targets"):
+				return "%s: extort %d businesses (%d action%s)" % [_crew_name(o), o["targets"].size(), o.get("cost", 1), "" if o.get("cost", 1) == 1 else "s"]
+			return "Extort every non-paying business at %s" % o["block_id"]
 		"siege": return "Attack %s at %s" % [o.get("label", "front"), o["block_id"]]
 		"soften": return "%s %s at %s" % [ActionDefs.action_name(o["action"]), o.get("label", "business"), o["block_id"]]
 		"bribe": return "Bribe the police"
+		"act": return _act_text(o)
 	return "?"
+
+
+## Full wording of an ActionMenu order (chip tooltip).
+func _act_text(o: Dictionary) -> String:
+	var id: String = o.get("action", "")
+	var t := ActionCatalog.action_name(id)
+	var opt: String = o.get("option", "")
+	match id:
+		"donate": t += " to a %s" % ActionCatalog.DONATIONS.get(opt, {}).get("name", "?").to_lower()
+		"bribe": t += ": %s" % ActionCatalog.BRIBES.get(opt, {}).get("name", "?").to_lower()
+		"open_racket": t += ": %s" % RacketDefs.racket_name(opt).to_lower()
+		"attack": t += " and %s" % ("take over" if opt == "take" else "destroy")
+	if o.has("path"):
+		t += " route " + " > ".join(o["path"])
+	elif o.has("label"):
+		t += " the %s at %s" % [o["label"], o["block_id"]]
+	else:
+		t += " at %s" % o.get("block_id", "")
+	if ActionCatalog.uses_mode(id):
+		t += "  (%s)" % ("quiet, at night" if o.get("mode", "loud") == "quiet" else "loud, by day")
+	var cost := ActionSystem.order_cost(o, GameState.get_player())
+	if cost > 0:
+		t += "\nCosts %s" % HudStyle.money(cost)
+	return t
 
 
 func _order_chip_text(o: Dictionary) -> String:
 	match o["type"]:
-		"extort": return "Extort %s" % o["block_id"]
+		"extort":
+			if o.has("targets"):
+				return "Extort ×%d" % o["targets"].size()
+			return "Extort %s" % o["block_id"]
 		"siege": return "Attack %s" % o["block_id"]
 		"soften": return "%s %s" % [ActionDefs.action_name(o["action"]).split("/")[0], o["block_id"]]
 		"bribe": return "Bribe"
+		"act":
+			var night := "☾ " if ActionCatalog.uses_mode(o.get("action", "")) and o.get("mode", "") == "quiet" else ""
+			return "%s%s %s" % [night, ActionCatalog.action_name(o.get("action", "")), o.get("block_id", "")]
 	return "?"
 
 
@@ -890,12 +1071,12 @@ func _refresh_orders_list() -> void:
 		if c != orders_hint:
 			c.queue_free()
 	if TurnManager.pending_orders.is_empty():
-		orders_hint.text = "No orders yet. Select a block and press 1 to extort it."
+		orders_hint.text = "No orders yet. Pick one from the Orders column on the left."
 		orders_box.add_child(orders_hint)
 		return
 	for i in TurnManager.pending_orders.size():
 		var o: Dictionary = TurnManager.pending_orders[i]
-		var chip := _hud_button(_order_chip_text(o) + "  ✕", _order_text(o) + "\nClick to cancel and get the action back.")
+		var chip := _hud_button(_order_chip_text(o), _act_or_order_text(o) + "\nClick to see its card (cancel it there).")
 		chip.add_theme_font_override("font", HudStyle.typewriter(true))
 		chip.add_theme_font_size_override("font_size", 13)
 		chip.add_theme_stylebox_override("normal", HudStyle.card_box(HudBrass.PARCH, HudBrass.PARCH_MUTED, 1, 2))
@@ -904,7 +1085,10 @@ func _refresh_orders_list() -> void:
 		chip.add_theme_color_override("font_color", HudBrass.PARCH_INK)
 		chip.add_theme_color_override("font_hover_color", HudBrass.LOCKED)
 		var idx := i
-		chip.pressed.connect(func(): _on_order_activated(idx))
+		chip.pressed.connect(func():
+			_set_drawer_open(false)
+			lens.open_lens("orders", "This week")
+			lens.show_order(idx))
 		var bid: String = o.get("block_id", "")
 		var slot: int = o.get("slot", -1)
 		chip.mouse_entered.connect(func():
@@ -1000,9 +1184,14 @@ func _hover_text(block: Block, slot: int) -> String:
 	if target_kind != "":
 		prefix = "%s: " % target_label
 	if block == null:
-		return prefix + ("click a business, right-click or Esc to cancel." if target_kind != "" else "")
-	if slot < 0:
-		return "%sBlock %s" % [prefix, block.block_id]
+		return prefix + (_aim_hint() if target_kind != "" else "")
+	var block_aim: bool = target_kind != "" and ActionCatalog.get_def(target_action_id).get("target", "") in ["block", "path"]
+	if slot < 0 or block_aim:
+		var bt := "%sBlock %s" % [prefix, block.block_id]
+		if block_aim:
+			var why := _target_problem(block, 0)
+			bt += ("  [%s]" % why) if why != "" else ("  " + _aim_hint())
+		return bt
 	var b: Business = block.businesses[slot]
 	var text := "%s (block %s): %s" % [BusinessDefs.display_name(b.econ_type), block.block_id, Business.Status.keys()[b.status].capitalize()]
 	if b.owner_gang_id != "":
@@ -1014,8 +1203,19 @@ func _hover_text(block: Block, slot: int) -> String:
 	if b.status == Business.Status.FRONT:
 		text += "  garrison %d" % b.garrison_strength
 	if target_kind != "":
-		text = prefix + text + ("" if TurnManager.target_valid(block, slot, GameState.player_gang_id, target_kind) else "  [not a valid target]")
+		var why := _target_problem(block, slot)
+		text = prefix + text + (("  [%s]" % why) if why != "" else "")
 	return text
+
+
+func _aim_hint() -> String:
+	match ActionCatalog.get_def(target_action_id).get("target", ""):
+		"block": return "click a block. Right-click or Esc cancels."
+		"path":
+			if patrol_path.is_empty():
+				return "click the first block of the route. Right-click or Esc cancels."
+			return "route %d/%d: click the next block, Enter (or the last block again) to confirm." % [patrol_path.size(), ActionCatalog.PATROL_MAX]
+	return "click a business. Right-click or Esc cancels."
 
 
 # ---------------------------------------------------------------- building card
@@ -1028,13 +1228,36 @@ func _inspect_at(pos: Vector2) -> void:
 	var slot: int = hit["slot"]
 	if block == null or slot < 0:
 		city_view.close_card()
+		if lens.context.get("kind", "") in ["business", "racket"]:
+			lens.clear_context()
 		return
-	city_view.inspect(block, slot, _card_text(block, slot))
+	_show_lot(block, slot)
+	lens.show_business(block, slot)
+	if drawer.visible:
+		_set_drawer_open(false)
 
 
+## The picked lot stays lit on the map; its details live on the lens card.
 func _refresh_card() -> void:
 	if city_view != null and city_view.inspect_block != null:
-		city_view.inspect(city_view.inspect_block, city_view.inspect_slot, _card_text(city_view.inspect_block, city_view.inspect_slot))
+		_show_lot(city_view.inspect_block, city_view.inspect_slot)
+
+
+## What the actions overhaul adds to a building card: rackets (yours, or a
+## rival's you've scouted), damage, and your scouting report.
+func _intel_text(block: Block, b: Business) -> String:
+	var me := GameState.get_player()
+	var t := ""
+	var scouted := b.is_scouted_by(me.gang_id, GameState.current_turn)
+	if b.racket_id != "" and (b.owner_gang_id == me.gang_id or scouted):
+		t += "Racket: [b]%s[/b], about $%d a week\n" % [RacketDefs.racket_name(b.racket_id), RacketDefs.weekly_income(b, block, GameState.grid)]
+	if b.damaged_until >= GameState.current_turn:
+		t += "[color=#b8601a]Trashed: takings halved until week %d[/color]\n" % (b.damaged_until + 1)
+	if b.status == Business.Status.DESTROYED and b.soft_respawn:
+		t += "[color=#9aa]The next tenant will scare easily.[/color]\n"
+	if scouted and b.owner_gang_id != me.gang_id:
+		t += "\n[i]Scouting report (fresh until week %d):[/i] %s\n" % [b.scouted_until[me.gang_id] + 1, ActionSystem.scout_report(b, me)]
+	return t
 
 
 func _card_text(block: Block, slot: int) -> String:
@@ -1059,6 +1282,7 @@ func _card_text(block: Block, slot: int) -> String:
 		Business.Status.DESTROYED:
 			t += "[color=#ad2a1f][b]Destroyed[/b][/color]: empty lot, rebuilding\n"
 	t += "\nEarns [b]$%d[/b] a turn\nProtection [b]$%d[/b] a turn\n" % [b.gross_income, b.base_protection_revenue]
+	t += _intel_text(block, b)
 	# Citizens come from the population system (its own branch until merged), so look it up loosely.
 	var population = GameState.get("population")
 	if population != null:
@@ -1102,6 +1326,10 @@ func _update_selection() -> void:
 
 
 func _on_grid_input(event: InputEvent) -> void:
+	if _extorting():
+		if not extort_area.handle_input(event) and event is InputEventMouseMotion:
+			_update_mouse_hover(event.position)
+		return
 	if target_kind != "":
 		_handle_target_input(event)
 		return
@@ -1147,28 +1375,118 @@ func _handle_target_input(event: InputEvent) -> void:
 			var block: Block = hit["block"]
 			if block == null:
 				return
-			var slot: int = hit["slot"]
-			if slot < 0 or not TurnManager.target_valid(block, slot, GameState.player_gang_id, target_kind):
-				_on_turn_log("Not a valid target for %s." % target_label)
-				return
-			var biz: Business = block.businesses[slot]
-			var order := {"type": target_kind, "block_id": block.block_id, "slot": slot, "label": BusinessDefs.display_name(biz.econ_type).to_lower()}
-			if target_kind == "soften":
-				order["action"] = target_action
-			if not TurnManager.queue_order(order):
-				_on_turn_log("Out of actions this week.")
-				return
-			_refresh_all()
+			_aim_at(block, hit["slot"], event.global_position)
+
+
+## A map click while an order is armed.
+func _aim_at(block: Block, slot: int, screen_pos: Vector2) -> void:
+	var me := GameState.get_player()
+	var def := ActionCatalog.get_def(target_action_id)
+	var kind: String = def.get("target", "")
+	if kind == "block" or kind == "path":
+		slot = 0
+	var why := _target_problem(block, slot)
+	if why != "":
+		_on_turn_log(why)
+		return
+	if kind == "path":
+		if not patrol_path.is_empty() and patrol_path[patrol_path.size() - 1] == block.block_id:
+			_confirm_patrol()
+			return
+		patrol_path.append(block.block_id)
+		_set_status(_hover_text(block, slot))
+		_refresh_grid_colors()
+		if patrol_path.size() >= ActionCatalog.PATROL_MAX:
+			_confirm_patrol()
+		return
+	var order := {"type": "act", "action": target_action_id, "block_id": block.block_id, "crew_id": "",
+		"mode": action_menu.mode if ActionCatalog.uses_mode(target_action_id) else "loud"}
+	if kind == "business":
+		order["slot"] = slot
+		order["label"] = BusinessDefs.display_name(block.businesses[slot].econ_type).to_lower()
+		if target_action_id == "open_business":
+			order["price"] = ActionSystem.open_business_price(block, block.businesses[slot], me)
+		elif target_action_id == "upgrade":
+			order["price"] = ActionSystem.upgrade_price(block.businesses[slot])
+	var options := ActionSystem.options_for(target_action_id, block, slot, me)
+	if options.is_empty():
+		_queue(order)
+		return
+	_pending_order = order
+	_options_popup.clear()
+	var free_cash := me.cash - ActionSystem.pending_cash(TurnManager.pending_orders, me)
+	for i in options.size():
+		var opt: Dictionary = options[i]
+		_options_popup.add_item(opt["label"], i)
+		_options_popup.set_item_metadata(i, opt["id"])
+		_options_popup.set_item_disabled(i, opt["disabled"] or opt["cost"] > free_cash)
+		_options_popup.set_item_tooltip(i, opt["tip"] + ("\nNot enough cash." if opt["cost"] > free_cash else ""))
+	_options_popup.position = Vector2i(screen_pos) + Vector2i(8, 8)
+	_options_popup.reset_size()
+	_options_popup.popup()
+
+
+func _on_option_chosen(id: int) -> void:
+	if _pending_order.is_empty():
+		return
+	var order := _pending_order.duplicate()
+	order["option"] = _options_popup.get_item_metadata(_options_popup.get_item_index(id))
+	_pending_order = {}
+	_queue(order)
+
+
+func _confirm_patrol() -> void:
+	if patrol_path.is_empty():
+		return
+	var order := {"type": "act", "action": "patrol", "block_id": patrol_path[0], "path": patrol_path.duplicate(), "crew_id": "", "mode": action_menu.mode}
+	patrol_path.clear()
+	_queue(order)
+
+
+## Queue an ActionMenu order if there's an action and the cash for it.
+## The order stays armed so you can aim the same order again.
+func _queue(order: Dictionary) -> void:
+	var me := GameState.get_player()
+	var cost := ActionSystem.order_cost(order, me)
+	if cost > 0 and me.cash - ActionSystem.pending_cash(TurnManager.pending_orders, me) < cost:
+		_on_turn_log("Not enough cash for that this week.")
+		return
+	if not TurnManager.queue_order(order):
+		_on_turn_log("Out of actions this week.")
+		_exit_target_mode()
+		_refresh_all()
+		return
+	_on_turn_log("Queued: " + _act_text(order).split("\n")[0])
+	_refresh_all()
+	if target_kind != "":
+		_set_status(_hover_text(_hot_block, _hot_slot))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	var hotkeys := {KEY_1: btn_extort, KEY_2: btn_siege, KEY_3: btn_intimidate, KEY_4: btn_assault, KEY_5: btn_trash, KEY_6: btn_bribe}
-	if hotkeys.has(event.keycode):
-		var b: Button = hotkeys[event.keycode]
-		if not b.disabled:
-			b.pressed.emit()
+	if event.keycode == KEY_P:
+		_toggle_personnel()
+		get_viewport().set_input_as_handled()
+		return
+	if personnel.visible and event.keycode == KEY_ESCAPE:
+		_toggle_personnel()
+		get_viewport().set_input_as_handled()
+		return
+	if _extorting():
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+			_confirm_extort()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_ESCAPE:
+			_end_extort()
+			get_viewport().set_input_as_handled()
+			return
+	if action_menu.handle_key(event.keycode):
+		get_viewport().set_input_as_handled()
+		return
+	if (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER) and not patrol_path.is_empty():
+		_confirm_patrol()
 		get_viewport().set_input_as_handled()
 		return
 	if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
@@ -1183,8 +1501,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if target_kind != "":
 			_exit_target_mode()
 			return
-		if city_view.inspect_block != null:
+		if city_view.inspect_block != null or not lens.context.is_empty():
 			city_view.close_card()
+			lens.clear_context()
 			return
 		selected_blocks.clear()
 		selected_block = null
@@ -1204,70 +1523,232 @@ func _targets() -> Array[Block]:
 
 
 func _on_extort_pressed() -> void:
-	## One action per block: the order goes after every business there that is
-	## not already paying you.
+	## Extort mode: drag a box over the map to pick businesses, then tick to
+	## queue one order for the active crew (one action per
+	## CrewDefs.EXTORT_PER_ACTION businesses) or X to drop it. Blocks already
+	## selected start picked. Pressing Extort again backs out.
+	if _extorting():
+		_end_extort()
+		return
 	_exit_target_mode()
-	var queued := 0
-	var out_of_actions := false
-	var blocked_by_rule := 0
-	for block in _targets():
-		if not TerritorySystem.can_operate_in(block, GameState.get_player(), GameState.grid):
-			blocked_by_rule += 1
-			continue
-		if TurnManager.extort_targets(block, GameState.player_gang_id).is_empty():
-			continue
-		if not TurnManager.queue_order({"type": "extort", "block_id": block.block_id}):
-			out_of_actions = true
-			break
-		queued += 1
-	if queued == 0:
-		if out_of_actions:
-			_on_turn_log("Out of actions this week.")
-		elif blocked_by_rule > 0:
-			_on_turn_log("You can only extort in blocks where you already operate, or next to a block you fully control.")
-		else:
-			_on_turn_log("Nothing to extort there.")
-	elif out_of_actions:
-		_on_turn_log("Queued %d block extortions, then ran out of actions." % queued)
-	else:
-		_on_turn_log("Queued extortion of %d block(s)." % queued)
+	var me := GameState.get_player()
+	var crew := me.active_crew()
+	var reach := CrewSystem.reachable_blocks(me, crew) if crew != null else {}
+	var queued := {}
+	for o in TurnManager.pending_orders:
+		for t in o.get("targets", []):
+			queued["%s|%d" % [t["block_id"], t["slot"]]] = true
+	var valid := {}
+	for block: Block in GameState.grid.blocks.values():
+		var slots: Array[int] = []
+		for i in block.businesses.size():
+			if TurnManager.extort_valid(block, i, me.gang_id, reach) and not queued.has("%s|%d" % [block.block_id, i]):
+				slots.append(i)
+		if not slots.is_empty():
+			valid[block.block_id] = slots
+	if valid.is_empty():
+		_on_turn_log("Nothing within reach to extort. Take a block completely, or get the crew a car.")
+		return
+	## Nothing starts picked: you paint what you want (up to what the crew can manage).
+	var room: int = (crew.actions_left if crew != null else me.actions_remaining()) * CrewDefs.EXTORT_PER_ACTION
+	extort_area.begin(valid, [], room)
+	action_menu.set_active("extort")
+	city_view.mouse_default_cursor_shape = Control.CURSOR_CROSS
+	_on_turn_log("Extort: paint over the businesses to lean on (right-click de-paints), then tick.")
+	_refresh_grid_colors()
+
+
+func _extorting() -> bool:
+	return extort_area != null and extort_area.visible
+
+
+func _extort_summary() -> void:
+	var me := GameState.get_player()
+	var crew := me.active_crew()
+	var n := extort_area.picks.size()
+	var cost := TurnManager.extort_cost(n)
+	var left := crew.actions_left if crew != null else me.actions_remaining()
+	var who := crew.display_name() if crew != null else "You"
+	var text := "%s  ·  extort %d business%s  ·  %d of %d action%s" % [who, n, "" if n == 1 else "es", cost, left, "" if left == 1 else "s"]
+	if n == 0:
+		text = "%s  ·  paint over businesses to pick them" % who
+	elif cost > left:
+		text += "  ·  too many for this crew"
+	elif extort_area.is_full():
+		text += "  ·  no actions left for more"
+	extort_area.set_summary(text, n > 0 and cost <= left)
+	_refresh_grid_colors()
+
+
+func _confirm_extort() -> void:
+	var picks: Array = extort_area.picks.duplicate()
+	if picks.is_empty():
+		return
+	var cost := TurnManager.extort_cost(picks.size())
+	var order := {"type": "extort", "targets": picks, "block_id": picks[0]["block_id"], "cost": cost, "crew_id": ""}
+	if not TurnManager.queue_order(order):
+		_on_turn_log("Not enough actions: that needs %d." % cost)
+		return
+	_on_turn_log("Queued: " + _order_text(order))
+	_end_extort()
 	_refresh_all()
 
 
-func _on_target_button(button: Button, kind: String, action, label: String) -> void:
-	## Action buttons that need a specific business: click the button, the
-	## cursor becomes a crosshair, then click the business on the map.
-	if target_button == button:
+func _end_extort() -> void:
+	if extort_area == null or not extort_area.visible:
+		return
+	extort_area.end()
+	action_menu.set_active("")
+	city_view.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	_refresh_grid_colors()
+
+
+func _crew_name(o: Dictionary) -> String:
+	var c := TurnManager.order_crew(GameState.get_player(), o)
+	return c.display_name() if c != null else "Your men"
+
+
+# ---------------------------------------------------------------- crews
+
+## Bottom bar, left: one chip per crew (name and a meter of the actions it
+## has left); clicking one makes it the crew new orders go to. Then the
+## Personnel button (P).
+func _build_crew_strip(row: HBoxContainer) -> void:
+	crew_strip = HBoxContainer.new()
+	crew_strip.add_theme_constant_override("separation", 6)
+	row.add_child(crew_strip)
+	var btn := _hud_button("PERSONNEL", "Crews, captains, weapons, vehicles, thugs and recruits (P)")
+	btn.custom_minimum_size = Vector2(150, BOTTOM_H)
+	btn.add_theme_font_size_override("font_size", 18)
+	btn.add_theme_color_override("font_color", HudBrass.BRASS_HI)
+	btn.pressed.connect(_toggle_personnel)
+	row.add_child(btn)
+
+
+func _refresh_crew_strip() -> void:
+	if crew_strip == null:
+		return
+	for c in crew_strip.get_children():
+		crew_strip.remove_child(c)
+		c.queue_free()
+	var me := GameState.get_player()
+	for i in me.crews.size():
+		var crew: Crew = me.crews[i]
+		var active := i == me.active_crew_idx
+		var b := _hud_button("", "%s: %d of %d actions left this week, strength %d.\nClick to give new orders to this crew." % [
+			crew.display_name(), crew.actions_left, CrewSystem.max_actions(crew), int(round(CrewSystem.strength(crew)))])
+		b.toggle_mode = true
+		b.set_pressed_no_signal(active)
+		b.custom_minimum_size = Vector2(170, BOTTOM_H)
+		var col := VBoxContainer.new()
+		col.set_anchors_preset(Control.PRESET_FULL_RECT)
+		col.offset_left = 14
+		col.offset_right = -12
+		col.offset_top = 10
+		col.offset_bottom = -10
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_theme_constant_override("separation", 4)
+		var name_l := HudBrass.value(16)
+		name_l.text = crew.display_name()
+		name_l.clip_text = true
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if active:
+			name_l.add_theme_color_override("font_color", HudBrass.BRASS_HI)
+		col.add_child(name_l)
+		var meter_row := HBoxContainer.new()
+		meter_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		meter_row.add_theme_constant_override("separation", 6)
+		var meter := PersonCard.ActionMeter.new()
+		meter.set_actions(crew.actions_left, CrewSystem.max_actions(crew))
+		meter_row.add_child(meter)
+		var n := HudBrass.caption("%d / %d" % [crew.actions_left, CrewSystem.max_actions(crew)])
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		meter_row.add_child(n)
+		col.add_child(meter_row)
+		b.add_child(col)
+		var idx := i
+		b.pressed.connect(func():
+			me.active_crew_idx = idx
+			if _extorting():
+				_end_extort()
+				_on_extort_pressed()     ## re-aim with the new crew's reach
+			_refresh_all())
+		crew_strip.add_child(b)
+
+
+func _build_personnel() -> void:
+	personnel = PersonnelScreen.new()
+	personnel.anchor_right = 1.0
+	personnel.anchor_bottom = 1.0
+	personnel.offset_left = GAP + ActionMenu.WIDTH + GAP
+	personnel.offset_right = -GAP
+	personnel.offset_top = GAP + TOP_H + GAP
+	personnel.offset_bottom = -GAP - BOTTOM_H - GAP
+	personnel.visible = false
+	personnel.changed.connect(_refresh_all)
+	personnel.closed.connect(_toggle_personnel)
+	personnel.notice.connect(_notice)
+	add_child(personnel)
+	extort_area = ExtortArea.new(city_view)
+	extort_area.picks_changed.connect(_extort_summary)
+	extort_area.confirmed.connect(_confirm_extort)
+	extort_area.cancelled.connect(_end_extort)
+	city_view.add_child(extort_area)
+
+
+func _toggle_personnel() -> void:
+	if personnel.visible:
+		personnel.visible = false
+	else:
+		_end_extort()
+		_exit_target_mode()
+		personnel.open()
+	_refresh_all()
+
+
+func _on_action_picked(id: String) -> void:
+	## Pick an order in the menu, then aim it on the map. Picking the armed
+	## order again puts it away.
+	if id == target_action_id:
 		_exit_target_mode()
 		return
+	if id == "extort" and _extorting():
+		_end_extort()
+		return
 	_exit_target_mode()
-	target_kind = kind
-	target_action = action
-	target_button = button
-	target_label = label
-	button.set_pressed_no_signal(true)
+	var why := _action_problem(id)
+	if why != "":
+		_on_turn_log(why)
+		return
+	if ActionCatalog.get_def(id).get("target", "") == "selection":
+		if id == "extort":
+			_on_extort_pressed()
+		return
+	target_kind = "act"
+	target_action_id = id
+	var me := GameState.get_player()
+	_reach_map = CrewSystem.reachable_blocks(me, me.active_crew()) if me.has_crews() else {}
+	target_label = ActionCatalog.action_name(id)
+	patrol_path.clear()
+	action_menu.set_active(id)
 	city_view.mouse_default_cursor_shape = Control.CURSOR_CROSS
-	_on_turn_log("%s: click a business on the map. Right-click or Esc to cancel." % label)
+	_on_turn_log("%s: %s" % [target_label, _aim_hint()])
 	_set_status(_hover_text(_hot_block, -1))
 	_refresh_grid_colors()
 
 
 func _exit_target_mode() -> void:
-	if target_button != null:
-		target_button.set_pressed_no_signal(false)
+	_end_extort()
 	target_kind = ""
-	target_button = null
+	target_action_id = ""
 	target_label = ""
+	patrol_path.clear()
+	if action_menu != null:
+		action_menu.set_active("")
 	city_view.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	_set_status("")
 	_refresh_grid_colors()
-
-
-func _on_bribe_pressed() -> void:
-	if not TurnManager.queue_order({"type": "bribe", "block_id": ""}):
-		_on_turn_log("Out of actions this week.")
-		return
-	_refresh_all()
 
 
 func _on_order_activated(index: int) -> void:
@@ -1277,6 +1758,7 @@ func _on_order_activated(index: int) -> void:
 
 
 func _on_end_turn_pressed() -> void:
+	_end_extort()
 	_exit_target_mode()
 	heat_entries.clear()
 	hover_block_id = ""
@@ -1288,6 +1770,8 @@ func _on_end_turn_pressed() -> void:
 	TurnManager.end_turn()
 	results = TurnManager.last_results.duplicate()
 	results.append_array(heat_entries)
+	lens.last_week = results
+	lens.open_lens("orders", "Last week")     ## the week's news, where the orders were
 	_refresh_all()
 	if drawer.visible:
 		drawer.current_tab = 1

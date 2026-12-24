@@ -1,0 +1,42 @@
+# Placeholders: code-drawn stand-ins that need real sprites
+
+Everything the game draws in code (or with a borrowed sprite) where real art should go.
+When a sprite lands, delete its row. Prompts live in `assets/art/PROMPTS.md` (city, by number)
+and `assets/art/ui/PROMPTS.md` (UI). "Drop-in" means the code already loads the file if it
+exists, so the sprite just needs saving at that path.
+
+## City
+
+2026-12-19: the Gemini sheets for GEMINI-PLACEHOLDER-PROMPTS.md #1-22 landed and
+replaced the church, factory, pier warehouse, dock warehouses (3 looks), rubble,
+traffic lights, tram poles, park railings, motorway deck and piers, harbour water,
+yard dirt, boats (4 kinds x 8 headings), map pins, map toggles, every lens-card
+icon, tags, bars, cartridge meter, arrows and card backdrops. Cut by
+`assets/art/tools/cut_placeholder_sheets.py`. What is left:
+
+| What | Where in code | Sprite needed | Prompt ref |
+|---|---|---|---|
+| Tram wires (contact wire over each track, span wires, hangers) | `iso_city_view.gd` `_build_wire_sprites()` | Probably keep as code: they're thin anti-aliased lines. Only replace if the art pass wants copper glints | none |
+| Water edge: quay wall face, pier decks and side faces, bollards (flat colour quads; the water itself is now `ground/water.png`) | `IsoCityView._draw_harbour_ground()` | Cut but not placed yet: `sprites/harbour/quay-edge.png`, `pier-planks.png`, `bollard.png`, `rope-crates.png` (the quay and pier pieces run down-right, so they need fitting to the quay's geometry) | GEMINI-PLACEHOLDER-PROMPTS.md #11 |
+| Park gates in the gap mid-side (left open) | `IsoCityView._park_props()` | Cut, not placed: `sprites/park/gates.png` (pair of open gates between two posts) | GEMINI-PLACEHOLDER-PROMPTS.md #8 |
+| Block order flag (yellow pennant on a block with a queued order) | `iso_city_view.gd` `_draw_block_highlights()` | Cut, not wired: `ui/icons/flag.png` (white cloth for tinting) | GEMINI-PLACEHOLDER-PROMPTS.md #17 |
+| Hover label box (citizen name/job), mood toast box, Ctrl "+" add badge | `iso_city_view.gd` `_draw_hover_citizen()`, `_draw_screen_layer()` | Cut, not wired: `ui/label-box.png`, `ui/toast-box.png`, `ui/icons/add.png` | GEMINI-PLACEHOLDER-PROMPTS.md #17, #19 |
+| Missing building art (plain brown diamond) | `iso_city_view.gd` `_draw_building()` | None: only shows if a building's PNG is missing | none |
+| Block selection outlines, territory paint, extort drag ring, light glow | `_draw_block_highlights()`, `territory_paint.gd`, `extort_area.gd`, `_build_glow()` | None: overlays that are meant to be code | none |
+
+## UI
+
+Lens pane and cards (PR #14, `claude/project-thread-68c185`). Rows marked
+"stand-in" already show a real sprite, just one borrowed from something else
+(`HudBrass.STANDIN` maps the missing icon names); dropping `icons/<name>.png`
+in replaces it. Portraits: a painted `assets/art/portraits/<person_id>.png`
+replaces the walk-sheet crop.
+
+| What | Where in code | Sprite needed | Prompt ref |
+|---|---|---|---|
+| Person portraits on cards (painted for light-skinned gangsters and businessmen only; everyone else still a walk-sheet crop) | `scripts/ui/portraits.gd`: `assets/art/portraits/<person_id>.png`, then `portraits/kinds/<kind>-<n>-<skin>.png`, then the walk-sheet crop | More runs of GEMINI-PLACEHOLDER-PROMPTS.md #21-26: every kind (gangster, businessman, workman, woman, older-woman, newsboy) x skin (light, olive, brown, dark), several faces each so brothers differ | GEMINI-PLACEHOLDER-PROMPTS.md #21-26 |
+| Racket icon for a racket with no category (stand-in: `safe`) | `HudBrass.STANDIN` `racket` | None needed unless a new category appears (Gambling and Vice have their own now) | n/a |
+| Portrait fallback silhouette (fedora / cloche) | `scripts/ui/person_card.gd` `Portrait._draw_silhouette` (only when no walk sheet loads) | None once portraits exist; delete the code | n/a |
+
+Everything else in the HUD (frames, folder pages and tabs, compass, clock, desk
+props, most icons, building pictures on cards) is already sprite art.

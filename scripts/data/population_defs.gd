@@ -206,8 +206,12 @@ const BUSINESS_STAFF := {
 	Business.EconType.PROPERTY_INVESTMENTS: {"owner": "Investor", "staff": ["Clerk", "Rent collector"], "min": 1, "max": 3},
 	Business.EconType.FINANCIAL_SERVICES: {"owner": "Banker", "staff": ["Teller", "Bookkeeper", "Clerk"], "min": 3, "max": 6},
 	Business.EconType.RESIDENCE:          {"owner": "Landlord", "staff": ["Janitor"], "min": 0, "max": 1},
+	Business.EconType.CHURCH:             {"owner": "Parish priest", "staff": ["Curate", "Sexton", "Housekeeper"], "min": 1, "max": 3},
+	Business.EconType.WAREHOUSE:          {"owner": "Warehouseman", "staff": ["Laborer", "Teamster", "Clerk"], "min": 2, "max": 5},
+	Business.EconType.FACTORY:            {"owner": "Factory boss", "staff": ["Factory hand", "Machinist", "Foreman", "Laborer", "Clerk"], "min": 20, "max": 40},
+	Business.EconType.DOCK_SHED:          {"owner": "Wharfinger", "staff": ["Longshoreman", "Dockworker", "Checker", "Teamster", "Clerk"], "min": 15, "max": 30},
 }
-const FEMALE_JOBS := ["Waitress", "Hatcheck girl", "Dancer", "Hairdresser", "Manicurist", "Proprietress"]
+const FEMALE_JOBS := ["Housekeeper", "Waitress", "Hatcheck girl", "Dancer", "Hairdresser", "Manicurist", "Proprietress"]
 const ANY_GENDER_JOBS := ["Clerk", "Musician", "Bookkeeper", "Counterman", "Cook"]
 const YOUTH_JOBS := ["Delivery boy", "Rack boy", "Shoeshine boy"]   ## open to 14 and up
 
