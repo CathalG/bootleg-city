@@ -86,6 +86,17 @@ func _ready() -> void:
 	await _frames(20)
 	await _shot("12-week")
 	_check("plan cleared", TurnManager.pending_orders.is_empty())
+	var bar: Control = main.order_bar._go
+	await _click(bar.global_position + bar.size * 0.5)
+	for k in 60:
+		if not main.paper.visible:
+			await _frames(1)
+	_check("the button skips to the newspaper", main.paper.visible and not main.planning.visible)
+	await _frames(40)
+	await _shot("12b-paper")
+	var go: Control = main.paper._go
+	await _click(go.global_position + go.size * 0.5)
+	_check("Plan next week goes back to the plan", main.planning.visible and not main.paper.visible and pane.page["kind"] == "idle")
 	pane.open_tab("businesses")
 	await _frames(3)
 	await _shot("13-businesses")

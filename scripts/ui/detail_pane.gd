@@ -10,6 +10,7 @@ class_name DetailPane
 ## The pane reads the game state and draws it. Anything that changes the game
 ## or the map goes out through the signals; main.gd calls refresh() after.
 
+signal paper_wanted                    ## last week's newspaper, again
 signal opened(page: Dictionary, followed: bool)     ## a new page; followed: from a name on the pane, not the map
 signal hover_lot(block_id: String, slot: int)       ## "" clears
 signal cancel_order(index: int)
@@ -923,7 +924,7 @@ func _page_rivals() -> void:
 		_p("%s in cash, %s a week. Heat %d." % [HudStyle.money(g.cash), HudStyle.signed_money(TurnManager.income_breakdown(gang_id)["net"]), int(round(g.heat))])
 
 
-## How the last week went. Stands in until the newspaper takes over.
+## How the last week went, order by order; the newspaper has the rest.
 func _page_week() -> void:
 	if last_week.is_empty():
 		_page_idle()
@@ -933,6 +934,7 @@ func _page_week() -> void:
 	var dh := int(round(last_week["heat"]))
 	_p("[b]%s[/b] cash,  [b]%+d[/b] businesses,  [b]%+d[/b] heat%s" % [HudStyle.signed_money(dc), last_week["businesses"], dh,
 			",  [b]%+d[/b] blocks" % last_week["blocks"] if last_week["blocks"] != 0 else ""])
+	_buttons([Deco.big("Read the newspaper", func(): paper_wanted.emit(), "", true)])
 	var groups := {"Your outfit": [], "The police": [], "Rivals": []}
 	for r in last_week["results"]:
 		groups["The police" if r.get("police", false) else ("Your outfit" if r["gang_id"] == GameState.player_gang_id else "Rivals")].append(r)

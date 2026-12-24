@@ -2044,6 +2044,44 @@ func look_at_units(at: Vector2, z: float) -> void:
 	view_moved.emit()
 
 
+## A picture of the city as it stands, with no territory paint, pins or order
+## lines: `px` canvas pixels round the point `at` (in units). The camera goes
+## there and back, so hide what lies over the map first. Null without a display.
+func photograph(at: Vector2, z: float, px: Vector2) -> Image:
+	if DisplayServer.get_name() == "headless":
+		return null
+	if _glide != null:
+		_glide.kill()
+	var was_zoom := zoom
+	var was_pan := pan
+	var extras: Array = [_wash_layer, _marks_layer, _routes_layer, _routes_over, _edges_layer, _screen_layer]
+	extras = extras.filter(func(layer): return layer.visible)
+	for layer in extras:
+		layer.visible = false
+	close_card()
+	## No view_moved and no mouse while it's away: a hover would light the map up again.
+	var was_filter := mouse_filter
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zoom = clampf(z, 0.15, 2.0)
+	_zoom_target = zoom
+	pan = size * 0.5 - world(at.x, at.y) * zoom
+	redraw_all()
+	for k in 3:                ## the layers redraw over the next frames
+		await RenderingServer.frame_post_draw
+	var shot := get_viewport().get_texture().get_image()
+	var to_px := get_viewport().get_final_transform() * get_global_transform_with_canvas()
+	var frame: Rect2 = to_px * Rect2((size - px) * 0.5, px)
+	shot = shot.get_region(Rect2i(frame).intersection(Rect2i(Vector2i.ZERO, shot.get_size())))
+	for layer in extras:
+		layer.visible = true
+	zoom = was_zoom
+	_zoom_target = was_zoom
+	pan = was_pan
+	mouse_filter = was_filter
+	redraw_all()
+	return shot
+
+
 ## Move the camera to a point of the map (in units) over a moment.
 func glide_to(at: Vector2, z: float) -> void:
 	if _glide != null:

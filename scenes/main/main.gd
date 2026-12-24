@@ -11,10 +11,11 @@ extends Control
 ## Planning is three moves: pick someone, pick an action, pick a place. With a
 ## building already picked, the action is enough.
 ##
-## All of it hangs off `planning`, so the screens that will play the week out
-## (watching it happen, then the newspaper) can hide it and keep the city.
-## Until those exist, Start week resolves at once and the pane opens on what
-## happened: see _resolve_week() and _show_week().
+## All of it hangs off `planning`, so the screens that play the week out can
+## hide it and keep the city. Start week resolves everything at once; the people
+## involved say how it went (_show_week, a stand-in for the screen that will
+## show it happening), then the newspaper covers the map until the player is
+## ready to plan again (_end_week).
 ## Look and widgets: Deco. Rules: ActionSystem, CrewSystem, TurnManager.
 
 const EDGE := 18.0
@@ -32,6 +33,7 @@ var pane: DetailPane
 var personnel: PersonnelScreen       ## P: weapons, cars and thugs
 var extort_area: ExtortArea
 var speaker: SpeakerPane
+var paper: NewspaperScreen           ## the end of the week
 
 var overlay := "turf"
 var aiming := ""                     ## ActionCatalog id waiting for a click on the map
@@ -61,6 +63,9 @@ var _tag: Label
 var _legend: Label
 var _notice_box: Label
 var _notice_tween: Tween
+var _reporting := false               ## the week is being talked through; planning waits
+var _corner: Control                  ## the speaker, the map's legend and the name under the mouse
+var _hush: Control                    ## keeps the mouse off the plan meanwhile
 var _heat_news: Array = []           ## arrests and raids, gathered while a week resolves
 
 
@@ -77,6 +82,9 @@ func _ready() -> void:
 	_build_map_widgets()
 	_build_bars()
 	_build_personnel()
+	paper = NewspaperScreen.new()
+	paper.closed.connect(_plan_next_week)
+	add_child(paper)
 	_refresh_all()
 	_open_on_home.call_deferred()
 
@@ -180,9 +188,13 @@ func _build_map_widgets() -> void:
 	speaker.line_started.connect(func(line):
 		if speaker.is_playing():
 			_focus_lot(line["block_id"], line["slot"]))
-	speaker.finished.connect(func(): _focus_lot("", -1))
+	speaker.finished.connect(func():
+		_focus_lot("", -1)
+		if _reporting:
+			_end_week())
 	corner.add_child(speaker)
 	planning.add_child(corner)
+	_corner = corner
 
 	_notice_box = _map_tag(Color(Deco.PANEL, 0.96), Deco.INK)
 	_notice_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -251,7 +263,18 @@ func _build_bars() -> void:
 		_focus_lot("" if spot.is_empty() else spot[0].block_id, -1 if spot.is_empty() else spot[1]))
 	order_bar.boss_page.connect(func(): pane.open_tab("people"))
 	order_bar.start_week.connect(_start_week)
+	pane.paper_wanted.connect(func():
+		planning.visible = false
+		paper.reopen())
 	planning.add_child(order_bar)
+
+	_hush = Control.new()
+	_hush.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hush.mouse_filter = Control.MOUSE_FILTER_STOP
+	_hush.visible = false
+	planning.add_child(_hush)
+	planning.move_child(_corner, -1)      ## the speaker can still be clicked on
+	planning.move_child(order_bar, -1)    ## and the big button skips the lot
 
 
 ## The gear ledger keeps its brass look until it gets its own redesign.
@@ -909,7 +932,11 @@ func _confirm_extort() -> void:
 
 # ---------------------------------------------------------------- the week
 
+## Carry out the plan; or, while the week is being talked through, get on to its end.
 func _start_week() -> void:
+	if _reporting:
+		speaker.skip()
+		return
 	_stop_aiming()
 	personnel.visible = false
 	_show_week(_resolve_week())
@@ -938,14 +965,38 @@ static func _tally(me: GangData) -> Dictionary:
 	return t
 
 
-## Stands in for the watch phase and the newspaper: the news, in the pane.
+## Stands in for the screen that will show the week happening: everyone
+## involved says how it went, over the map. Then the newspaper.
 func _show_week(result: Dictionary) -> void:
 	pane.last_week = result
 	pane.open({"kind": "week"})
 	var lines: Array = []
 	for r in result["results"]:
 		lines.append_array(Dialogue.scene(r))
+	if lines.is_empty():
+		_end_week()
+		return
+	_set_reporting(true)
 	speaker.play(lines)
+
+
+func _set_reporting(on: bool) -> void:
+	_reporting = on
+	_hush.visible = on
+	order_bar.set_skipping(on)
+
+
+## The week is over: hand the screen to the newspaper.
+func _end_week() -> void:
+	_set_reporting(false)
+	speaker.clear()
+	planning.visible = false
+	paper.present(pane.last_week, city_view)
+
+
+func _plan_next_week() -> void:
+	planning.visible = true
+	pane.open({"kind": "idle"})
 
 
 func _on_heat_event(gang_id: String, log: Dictionary) -> void:
@@ -1005,7 +1056,15 @@ func _on_menu_action(id: String) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo) or not planning.visible:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if _reporting or not planning.visible:       ## only one way to go: on
+		if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+			if _reporting:
+				speaker.skip()
+			else:
+				paper.close()
+			get_viewport().set_input_as_handled()
 		return
 	var me := GameState.get_player()
 	match event.keycode:

@@ -72,6 +72,29 @@ static func print_face() -> Font:
 	return _font("OldStandard-Regular.ttf")
 
 
+static func print_bold() -> Font:
+	return _font("OldStandard-Bold.ttf")
+
+
+static func print_italic() -> Font:
+	return _font("OldStandard-Italic.ttf")
+
+
+## Newspaper headlines: the narrow gothic of the wood-type trays.
+static func headline() -> Font:
+	return _font("LeagueGothic-Regular.ttf")
+
+
+## The newspaper's own name.
+static func blackletter() -> Font:
+	return _font("UnifrakturCook-Bold.ttf")
+
+
+## Somebody's pen on notepaper.
+static func handwriting() -> Font:
+	return _font("NothingYouCouldDo-Regular.ttf")
+
+
 # ---------------------------------------------------------------- style boxes
 
 static func box(bg: Color, border := Color.TRANSPARENT, width := 0, radius := 0, pad := 0.0) -> StyleBoxFlat:
@@ -336,6 +359,9 @@ class Pie extends Control:
 		var c := size * 0.5
 		var r := size.x * 0.48
 		draw_circle(c, r, Color("#08100d"))
+		if total == 1 and left > 0:        ## one slice is the whole wheel, which can't be cut as a wedge
+			draw_circle(c, r, Deco.BRASS)
+			return
 		for i in total:
 			if i < total - left:
 				continue
