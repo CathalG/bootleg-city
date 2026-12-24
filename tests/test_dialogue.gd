@@ -15,10 +15,11 @@ func _ready() -> void:
 	_greetings()
 	_week()
 	_every_outcome()
+	_voices()
 	_pane()
 	var saved := FileAccess.get_file_as_string(Glossary.PATH).replace("\r", "")
 	_expect(saved == Glossary.build(), "docs/GLOSSARY.md is up to date (else run tools/make_glossary.tscn)")
-	_expect(finished == 5, "every section ran to the end")
+	_expect(finished == 6, "every section ran to the end")
 	print("\nALL DIALOGUE CHECKS PASSED" if failures == 0 else "\n%d DIALOGUE CHECKS FAILED" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -33,7 +34,7 @@ func _me() -> GangData:
 
 
 func _good(l: Dictionary) -> bool:
-	return not l.is_empty() and l["text"] != "" and not "{" in l["text"] and l["name"] != "" and l["face"] != null and LineDefs.MOODS.has(l["mood"])
+	return not l.is_empty() and l["text"] != "" and not "{" in l["text"] and not "~" in l["text"] and l["name"] != "" and l["face"] != null and LineDefs.MOODS.has(l["mood"])
 
 
 ## Nothing is missing from the tables.
@@ -152,6 +153,41 @@ func _every_outcome() -> void:
 	_expect(bad.is_empty(), "every outcome is spoken %s" % [bad])
 	for kind in LineDefs.POLICE:
 		_expect(Dialogue.scene({"gang_id": _me().gang_id, "action": "police", "outcome": kind, "people": [owner.id] if kind == "arrested" else []}).size() == LineDefs.POLICE[kind].size(), "police: " + kind)
+	finished += 1
+
+
+## Every community, every action, everybody: greetings, bystanders, men at work.
+func _voices() -> void:
+	for group in PopulationDefs.GROUPS:
+		var v: Dictionary = VoiceDefs.GROUPS.get(group, {})
+		var whole: bool = v.has("work") and v.has("victim") and v.has("greet") and v["greet"].keys().size() == 4 and ["violence", "torch", "kill", "squeeze", "kindness"].all(func(k): return v["react"].has(k))
+		_expect(whole, "%s has a full voice" % group)
+	var people: Array = GameState.population.people.slice(0, 3000).filter(func(p): return p.age >= 5 and not p.deceased)
+	var heard := {}
+	var wrong := 0
+	for p: Person in people:
+		var key: String = Dialogue.greeting(p)["key"]
+		if key.begins_with("voice/"):
+			heard[key.get_slice("/", 1)] = true
+			wrong += int(key.get_slice("/", 1) != p.ethnicity)
+	_expect(wrong == 0 and heard.size() == PopulationDefs.GROUPS.size(), "people greet you as their own community would (%s)" % ", ".join(heard.keys()))
+	var man := _me().crews[0].captain
+	for id in ActionCatalog.ACTIONS:
+		var quiet := people.slice(0, 200).filter(func(p): return CrewSystem.find_gangster(_me(), p.id) == null and not _good(Dialogue.reaction(p, id, p))).size()
+		_expect(quiet == 0, "everyone reacts to %s" % id)
+		_expect(_good(Dialogue.doing({"action": id, "person_id": man.person_id})), "%s: said while doing it" % id)
+	var home := man.person().home_block_id
+	var seen := Dialogue.witnesses({"action": "torch", "block_id": home, "slot": 1}, 3)
+	_expect(seen.size() == 3 and seen.all(_good), "a fire draws a crowd: %s" % " / ".join(seen.map(func(l): return l["text"])))
+	## A line only an immigrant would say never comes from someone born here.
+	var born_here := 0
+	for p: Person in people:
+		if not p.born_abroad:
+			for path in [["greet", "neutral"], ["greet", "afraid"], ["greet", "aggressive"], ["greet", "respectful"], ["react", "torch"], ["victim", "torch"]]:
+				for key in Dialogue._voice(p, path)["keys"]:
+					var raw: Array = VoiceDefs.GROUPS[p.ethnicity][path[0]][path[1]]
+					born_here += int(raw[int(key.get_file())].begins_with("~"))
+	_expect(born_here == 0, "only immigrants talk of the old country")
 	finished += 1
 
 

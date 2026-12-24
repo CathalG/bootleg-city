@@ -1,16 +1,20 @@
 extends RefCounted
 class_name Dialogue
-## Finds the right words. Three questions, all answered with lines for the
+## Finds the right words. Five questions, all answered with lines for the
 ## SpeakerPane (or anything else that wants to show or voice them):
 ##   greeting(person, business)   someone was picked
 ##   accepted(order)              an order was taken on
 ##   scene(result)                how an order turned out: the man sent, then
 ##                                the people it was done to
+##   doing(order)                 what the man sent says while he's at it
+##   witnesses(result)            what people nearby make of it
+## The last two are for the watch phase: nothing shows them yet.
 ## A line is a Dictionary: {key, text, mood, name, detail, face, person_id,
 ## block_id, slot}. key names the words (greet/owner/afraid/0), for voices.
 ##
 ## Reads the game, never changes it, and never touches GameState.rng, so what
-## people say can't alter what happens. The words are in LineDefs.
+## people say can't alter what happens. The words are in LineDefs, and in
+## VoiceDefs for how each community talks, bystanders and men at work.
 
 const BOLD_TRAITS := ["Hot-headed", "Brawler", "Proud", "Tough"]
 const LOYAL_TRAITS := ["Loyal", "Devout", "Hard-working"]
@@ -20,7 +24,7 @@ const EXTORT_VOICES := 3         ## owners heard after one extort order
 static var _used := {}           ## pool key -> how many times it has been drawn from
 
 
-# ---------------------------------------------------------------- the three questions
+# ---------------------------------------------------------------- the five questions
 
 ## What someone says when picked; {} if there's nobody to say it. Picking an
 ## owner through their building or by name gives the same line all week.
@@ -35,8 +39,16 @@ static func greeting(p: Person, b: Business = null) -> Dictionary:
 	if role == "owner" and mood == "neutral":
 		var type: String = Business.EconType.keys()[b.econ_type]
 		pool = _pool(LineDefs.BUSINESS, ["business", type])
-	var n: int = -1 if role in ["captain", "gangster"] else hash([p.id, GameState.current_turn])
-	return _line(pool, p, b, n)
+	if role in ["captain", "gangster"]:
+		return _line(_either(pool, _voice(p, ["work"]), _draw("work", 3) == 2), p, b)
+	var n := absi(hash([p.id, GameState.current_turn]))
+	## Citizens mostly talk the way their community does; owners do half the
+	## time, once they feel strongly enough to stop talking shop.
+	if role == "citizen":
+		pool = _either(pool, _voice(p, ["greet", mood]), n % 3 != 0)
+	elif role in ["owner", "landlord"] and mood != "neutral":
+		pool = _either(pool, _voice(p, ["greet", mood]), n % 2 == 0)
+	return _line(pool, p, b, n / 6)
 
 
 static func boss_greeting() -> Dictionary:
@@ -54,7 +66,59 @@ static func accepted(order: Dictionary) -> Dictionary:
 	## Now and then a plain "On it" instead of the action's own words.
 	if pool["lines"].is_empty() or _draw("accept", 3) == 2:
 		pool = _pool(LineDefs.ACCEPT, ["accept", "any"])
-	return _line(pool, _person(order.get("gangster_id", -1)), null, -1, target)
+	var man := _person(order.get("gangster_id", -1))
+	return _line(_either(pool, _voice(man, ["work"]), _draw("work", 5) == 4), man, null, -1, target)
+
+
+## What the man sent says in the middle of the job. Takes an order from the
+## plan or an entry of TurnManager.last_results; {} if there's no such job.
+static func doing(order: Dictionary) -> Dictionary:
+	var action: String = order.get("action", order.get("type", ""))
+	var b := _business(order.get("block_id", ""), order.get("slot", -1))
+	var common := _pool(VoiceDefs.DOING, ["doing", action, "neutral"])
+	if ActionCatalog.is_money(action):
+		return _boss_line(common, b)
+	var man := _person(order.get("person_id", order.get("gangster_id", -1)))
+	if man == null:
+		return {}
+	var own := _pool(VoiceDefs.DOING, ["doing", action, mood_of(man)])
+	return _line(_either(common, own, _draw("doing", 2) == 1), man, b, -1, _target(order, b))
+
+
+## What one bystander makes of an action. {} from your own men, who know
+## better than to comment. about: who it was done to.
+static func reaction(p: Person, action: String, about: Person = null) -> Dictionary:
+	if p == null or p.deceased or not VoiceDefs.KINDS.has(action) or CrewSystem.find_gangster(GameState.get_player(), p.id) != null:
+		return {}
+	var kind: String = VoiceDefs.KINDS[action]
+	var role := role_of(p, null)
+	var mood := mood_of(p)
+	if VoiceDefs.ROLE_REACT.has(role):
+		return _line(_pool(VoiceDefs.ROLE_REACT, ["react", role, kind, mood]), p, null, -1, about)
+	var common := _pool(VoiceDefs.REACT, ["react", action, mood])
+	return _line(_either(common, _voice(p, ["react", kind]), _draw("react", 2) == 1), p, null, -1, about)
+
+
+## Up to `count` people who live on the block an order happened on, each with
+## something to say about it. The owner and your own men stay out of it.
+static func witnesses(result: Dictionary, count := 2) -> Array:
+	var out: Array = []
+	var ids: Array = GameState.population.people_living_in_block(result.get("block_id", ""))
+	if ids.is_empty():
+		return out
+	var about := _target(result, _business(result.get("block_id", ""), result.get("slot", -1)))
+	var from := absi(hash([result.get("action", ""), result.get("block_id", ""), GameState.current_turn])) % ids.size()
+	for i in ids.size():
+		if out.size() >= count:
+			break
+		var p := _person(ids[(from + i * 7) % ids.size()])     ## 7: past the rest of the household
+		if p.age < 5 or (about != null and p.id == about.id) or out.any(func(l): return l["person_id"] == p.id):
+			continue
+		var l := reaction(p, result.get("action", ""), about)
+		if not l.is_empty():
+			l["block_id"] = result["block_id"]
+			out.append(l)
+	return out
 
 
 ## Everything said about one entry of TurnManager.last_results, in order.
@@ -69,9 +133,7 @@ static func scene(result: Dictionary) -> Array:
 	var outcome: String = result.get("outcome", "done")
 	var doer := _outcome_pool(action, outcome, "doer")
 	var b := _business(result.get("block_id", ""), result.get("slot", -1))
-	var target := _person(result.get("victim_id", -1))
-	if target == null:
-		target = speaker_for(b)
+	var target := _target(result, b)
 	if ActionCatalog.is_money(action):
 		out.append(_boss_line(doer, b))
 	else:
@@ -89,7 +151,13 @@ static func scene(result: Dictionary) -> Array:
 		if victim == null or victim.deceased:
 			victim = speaker_for(b)
 		var mood := mood_of(victim, b) if victim != null else "neutral"
-		out.append(_line(_outcome_pool(action, outcome, "victim", mood), victim, b, -1, target))
+		var said := _outcome_pool(action, outcome, "victim", mood)
+		if outcome == "done" and victim != null:
+			if action == "torch":
+				said = _either(said, _voice(victim, ["victim", "torch"]), _draw("victim", 2) == 0)
+			elif mood == "aggressive" and VoiceDefs.KINDS[action] == "violence":
+				said = _either(said, _voice(victim, ["victim", "hurt"]), _draw("victim", 2) == 0)
+		out.append(_line(said, victim, b, -1, target))
 	out = out.filter(func(l): return not l.is_empty())
 	for l in out:
 		l["block_id"] = l["block_id"] if l["block_id"] != "" else result.get("block_id", "")
@@ -252,6 +320,27 @@ static func _pool(table: Dictionary, path: Array) -> Dictionary:
 	return {"key": key, "lines": at if at is Array else []}
 
 
+## A pool from the way someone's community talks (VoiceDefs.GROUPS), without
+## the lines only an immigrant would say if they were born here. keys: each
+## line's own, since leaving some out moves the rest up.
+static func _voice(p: Person, path: Array) -> Dictionary:
+	if p == null:
+		return {"key": "", "lines": []}
+	var pool := _pool(VoiceDefs.GROUPS, ["voice", p.ethnicity] + path)
+	var out := {"key": "%s%s" % [pool["key"], "+" if p.born_abroad else ""], "lines": [], "keys": []}
+	for i in pool["lines"].size():
+		var text: String = pool["lines"][i]
+		if p.born_abroad or not text.begins_with("~"):
+			out["lines"].append(text.trim_prefix("~"))
+			out["keys"].append("%s/%d" % [pool["key"], i])
+	return out
+
+
+## `other` when `want` it and it has anything to say, else `pool`.
+static func _either(pool: Dictionary, other: Dictionary, want: bool) -> Dictionary:
+	return other if not other["lines"].is_empty() and (want or pool["lines"].is_empty()) else pool
+
+
 ## Next number for a pool, so its lines come round in turn and never twice
 ## running.
 static func _draw(key: String, size: int) -> int:
@@ -295,7 +384,7 @@ static func _finish(pool: Dictionary, n: int, name: String, detail: String, face
 	var she := about != null and about.gender == "F"
 	var text: String = lines[i].format({"boss": "Mr. " + GameState.get_player().boss_name.get_slice(" ", 1),
 			"he": "she" if she else "he", "He": "She" if she else "He", "him": "her" if she else "him", "his": "her" if she else "his"})
-	return {"key": "%s/%d" % [pool["key"], i], "text": text, "mood": mood, "name": name, "detail": detail, "face": face,
+	return {"key": pool["keys"][i] if pool.has("keys") else "%s/%d" % [pool["key"], i], "text": text, "mood": mood, "name": name, "detail": detail, "face": face,
 		"person_id": id, "block_id": block.block_id if block != null else "", "slot": block.businesses.find(b) if block != null else -1}
 
 
@@ -303,6 +392,12 @@ static func _finish(pool: Dictionary, n: int, name: String, detail: String, face
 
 static func _person(id: int) -> Person:
 	return GameState.population.get_person(id) if id >= 0 else null
+
+
+## Who a job was done to: the owner at the time, or whoever answers the door.
+static func _target(result: Dictionary, b: Business) -> Person:
+	var p := _person(result.get("victim_id", -1))
+	return p if p != null else speaker_for(b)
 
 
 static func _business(block_id: String, slot: int) -> Business:
