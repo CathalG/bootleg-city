@@ -227,13 +227,14 @@ static func figure(size := 17, bold := true) -> Label:
 	return l
 
 
-## The in-game date for a turn: week 1 starts Monday 7 January 1929.
+## The in-game date for a turn: week 1 starts Monday 5 January 1920,
+## the week the brothers meet at the docks, days before Prohibition.
 static func date_for_turn(turn: int) -> String:
 	const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 	var days := [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-	var year := 1929
+	var year := 1920
 	var month := 0
-	var day := 7 + turn * 7
+	var day := 5 + turn * 7
 	while true:
 		var dim: int = days[month]
 		if month == 1 and year % 4 == 0 and (year % 100 != 0 or year % 400 == 0):
@@ -245,7 +246,7 @@ static func date_for_turn(turn: int) -> String:
 		if month == 12:
 			month = 0
 			year += 1
-	return "%s %d, %d" % [MONTHS[month], day, year]
+	return "%d %s %d" % [day, MONTHS[month], year]
 
 
 # ---------------------------------------------------------------- widgets

@@ -6,5 +6,5 @@ Turn-based 1920s organised crime sim, built in Godot 4.7 (GDScript). Open `proje
 - `scripts/systems/population.gd`, `scripts/data/person.gd`, `scripts/data/population_defs.gd` — the citizens: about 10,000 named people with ages, families, traits, ethnic neighbourhoods, homes and jobs, rebuilt identically from `GameState.world_seed`
 - `tests/` — headless checks, e.g. `godot --headless --path . res://tests/test_population.tscn`
 - `scenes/main/` — main scene and UI
-- `scripts/ui/` — isometric city view, HUD, lens pane and action menu
+- `scripts/ui/` — isometric city view and the game screen (`deco.gd` is its look; `top_bar`, `action_menu`, `crew_row`, `order_bar`, `detail_pane` its parts)
 - `assets/art/` — isometric art pipeline: Gemini reference sheets, cut sprites, `catalog.json`, the sheet cutter tool and a browser-based grid builder. See `assets/art/README.md`.

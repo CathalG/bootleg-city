@@ -182,8 +182,15 @@ var planner_page := false
 var zoom := 0.5
 var pan := Vector2.ZERO            ## screen position of world origin
 var _panning := false
-var _add_mode := false
-var _last_mouse := Vector2.ZERO            ## Ctrl/Shift held: show a "+" by the cursor
+var map_buttons := true            ## draw the cycle and mute buttons on the map (the game screen has them in its menu)
+var show_turf := true:             ## the painted territory; map overlays with their own colours turn it off
+	set(v):
+		show_turf = v
+		if _wash_layer != null:
+			_wash_layer.visible = v
+			_edges_layer.visible = v
+var block_tint := {}               ## block_id -> Color painted over the block (map overlays)
+var _glide: Tween
 var _fitted := false
 
 # --- building card (click a building to inspect it)
@@ -2002,9 +2009,40 @@ func look_at_units(at: Vector2, z: float) -> void:
 	view_moved.emit()
 
 
+## Move the camera to a point of the map (in units) over a moment.
+func glide_to(at: Vector2, z: float) -> void:
+	if _glide != null:
+		_glide.kill()
+	var z0 := zoom
+	var z1 := clampf(z, 0.15, 2.0)
+	var from := to_world(size * 0.5)
+	var to := world(at.x, at.y)
+	_glide = create_tween()
+	_glide.tween_method(func(t: float):
+		zoom = lerpf(z0, z1, t)
+		_zoom_target = zoom
+		pan = size * 0.5 - from.lerp(to, t) * zoom
+		_camera_moved(), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+## Drag the map by this many pixels.
+func pan_by(delta: Vector2) -> void:
+	if _glide != null:
+		_glide.kill()
+	pan += delta
+	_camera_moved()
+
+
+## Person id of whoever is under the mouse on the street, or -1.
+func person_under_mouse() -> int:
+	return -1 if _hover_citizen.is_empty() or _hover_citizen.get("gone", true) else int(_hover_citizen["pid"])
+
+
 ## Wheel zoom eases towards its target over a few frames, keeping the point
 ## under the cursor still.
 func _zoom_at(s: Vector2, factor: float) -> void:
+	if _glide != null:
+		_glide.kill()
 	_zoom_target = clampf(_zoom_target * factor, 0.15, 2.0)
 	_zoom_anchor = s
 
@@ -2090,14 +2128,10 @@ func _process(delta: float) -> void:
 		_cycle_hold += delta
 		if _cycle_hold >= CYCLE_HOLD:
 			_cycle_next()
-	_place_cycle_button()
+	if map_buttons:
+		_place_cycle_button()
 	if _toast_left > 0.0:
 		_toast_left -= delta
-		redraw_screen()
-	var add := not target_mode and (Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_META))
-	if add != _add_mode or (add and get_local_mouse_position() != _last_mouse):
-		_add_mode = add
-		_last_mouse = get_local_mouse_position()
 		redraw_screen()
 	var d := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
@@ -2415,12 +2449,6 @@ func _draw_screen_layer() -> void:
 		var at := Vector2((size.x - hud_right - tw) * 0.5, hud_top + 44)
 		_c.draw_rect(Rect2(at + Vector2(-14, -28), Vector2(tw + 28, 40)), Color(0, 0, 0, 0.6 * a))
 		_c.draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.9, 0.7, a))
-	if _add_mode and Rect2(Vector2.ZERO, size).has_point(_last_mouse):
-		var c := _last_mouse + Vector2(18, 18)
-		_c.draw_circle(c, 9.0, Color(0, 0, 0, 0.8))
-		_c.draw_circle(c, 7.5, Color(0.3, 0.85, 0.4))
-		_c.draw_line(c + Vector2(-4.5, 0), c + Vector2(4.5, 0), Color.WHITE, 2.0)
-		_c.draw_line(c + Vector2(0, -4.5), c + Vector2(0, 4.5), Color.WHITE, 2.0)
 
 
 ## Who the person under the mouse is and where they're going.
@@ -2893,6 +2921,8 @@ func _draw_block_highlights() -> void:
 	for block: Block in grid.blocks.values():
 		var poly := _block_poly(block, WALK + 0.08)
 		poly.append(poly[0])
+		if block_tint.has(block.block_id):
+			_c.draw_colored_polygon(_block_poly(block, WALK + 0.08), block_tint[block.block_id])
 		if block.block_id == focus_block_id:
 			_c.draw_colored_polygon(_block_poly(block, WALK + 0.08), Color(1, 1, 0.3, 0.18))
 			_c.draw_polyline(poly, Color(1, 1, 0.3), 3.0 * px)

@@ -32,6 +32,7 @@ func reset_new_game(new_seed: int = 0) -> void:
 	player.gang_id = player_gang_id
 	player.display_name = "Your Outfit"
 	player.is_player = true
+	player.boss_name = "Francie Hulahan"     ## the player
 	gangs[player.gang_id] = player
 
 	var ai_names := ["The Moretti Crew", "North Side Boys", "The Kowalski Outfit"]
@@ -52,6 +53,7 @@ func reset_new_game(new_seed: int = 0) -> void:
 
 	population = Population.new()
 	population.generate(grid, hash(world_seed))
+	BusinessNames.assign(grid, population, gangs)
 
 	## The outfit starts as one crew: a captain and a single gangster.
 	CrewSystem.start_player_crew(player, rng)

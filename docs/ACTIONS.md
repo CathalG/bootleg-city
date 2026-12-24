@@ -1,10 +1,15 @@
 # Actions and rackets (v1 of the overhaul, 2026-12-18)
 
-Orders live in a column on the left of the desk: every action in one list,
-grouped by type with thin rules (no headings), flat rows with a hover glow. Pick an
-action, then click its target on the map; it stays armed so you can aim it
-again. Right-click or Esc puts it away. Every order costs one crew action and
-resolves at End of Week.
+Pick someone and the menu at the top left shows what they can do: a captain's
+crew does the work, Francie spends the money. Pick an action, then click its
+target on the map. Or pick a building first: the menu then holds only what fits
+it, and an action is planned there at once. Right-click or Esc backs out.
+Orders resolve when you press Start week.
+
+**Crew work** costs one action from that captain's crew. **Francie's money
+moves** (Donate, Bribe police, Buy business, Open racket, Upgrade) cost cash and
+no actions, and no crew carries them out (2026-12-24). Each can be planned once a
+week per target, so an upgrade can't be stacked at its first price.
 
 **Night / Day** switch at the top: Night (quiet) = less heat and softening, only
 the target is scared. Day (loud) = more heat, but the softening spreads to the
@@ -22,7 +27,7 @@ of you (fear lowers hostility). Loud violence costs popularity.
 | | Attack | rival front | Crew strength vs garrison, then take over or destroy. Taking or destroying a rival's office wipes them out. |
 | Intel | Scout | business | Owner, home, family, routine, hidden racket. +25% softening and better odds for 4 weeks. |
 | Influence | Donate | block | Church / soup kitchen / orphanage (goodwill), newspaper / radio (popularity, heat down). |
-| | Bribe police | block | Grease the precinct (-25 heat once), Look the other way ($40/wk, heat halved there), Dirty cops ($150/wk, heat x0.35 and they guard). Chief: late game, locked. |
+| | Bribe police | block | Grease the precinct (-25 heat once; one a week across the city, `GREASE_PER_WEEK`), Look the other way ($40/wk, heat halved there), Dirty cops ($150/wk, heat x0.35 and they guard). Chief: late game, locked. |
 | Protect | Fortify | your business | Replaced Defend (2026-12-19). Strong guard on its block this week vs rival extortion and attacks; a front also keeps +2 garrison for good (max 12). |
 | | Patrol | route of up to 6 blocks | Lighter guard along it; loud patrols scare the shops. |
 | Business | Extort | selection | Owned by the crews thread (per-business, drag area). |

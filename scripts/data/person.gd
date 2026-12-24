@@ -62,6 +62,20 @@ func attr(name: String) -> int:
 	return attributes.get(name, 0)
 
 
+## The three numbers the game screen shows for anyone (1-10); every attribute
+## behind them is on the person's page.
+func muscle() -> int:
+	return int(round((attr("fists") + attr("firearms")) / 2.0))
+
+
+func talk() -> int:
+	return int(round((attr("charm") + attr("brains")) / 2.0))
+
+
+func grit() -> int:
+	return int(round((attr("nerve") + attr("menace")) / 2.0))
+
+
 ## How well they'd fill each gangster role (1-10), from PopulationDefs.ROLES.
 func role_score(role: String) -> float:
 	var parts: Array = PopulationDefs.ROLES[role]

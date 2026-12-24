@@ -212,6 +212,40 @@ static func pending_cash(orders: Array, gang: GangData) -> int:
 	return total
 
 
+## Police heat an order will add when it resolves (below zero for a bribe or a
+## kind headline), after the same dampeners HeatSystem.add_heat applies.
+static func order_heat(order: Dictionary, gang: GangData) -> float:
+	var action: String = order.get("action", "")
+	if order.get("type", "") != "act":
+		return 0.0
+	var mode: String = order.get("mode", "loud")
+	match action:
+		"donate":
+			return ActionCatalog.DONATIONS.get(order.get("option", ""), {}).get("heat", 0.0) + (-2.0 if mode == "quiet" else 0.0)
+		"bribe":
+			return ActionCatalog.BRIBES.get(order.get("option", ""), {}).get("heat", 0.0)
+	var heat := ActionCatalog.heat_for(action, mode)
+	if action == "patrol" and mode == "quiet":
+		return 0.0
+	var block: Block = _grid().blocks.get(order.get("block_id", ""))
+	if block == null:
+		return heat
+	var slot: int = order.get("slot", -1)
+	if slot >= 0 and slot < block.businesses.size() and block.businesses[slot].is_controlled_by(gang.gang_id):
+		heat *= ActionDefs.HOME_TERRITORY_HEAT_DAMPENER
+	if gang.payroll_block_ids.has(block.block_id):
+		heat *= ActionDefs.PAYROLL_BLOCK_HEAT_DAMPENER * extra_dampener(gang, block)
+	return heat
+
+
+## Heat the whole plan adds, never taking the meter below zero.
+static func pending_heat(orders: Array, gang: GangData) -> float:
+	var total := 0.0
+	for o in orders:
+		total += order_heat(o, gang)
+	return maxf(total, -gang.heat)
+
+
 # ---------------------------------------------------------------- weekly
 
 ## Extra weekly police money beyond the flat payroll in GangData.upkeep_cost.
