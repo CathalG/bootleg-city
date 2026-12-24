@@ -11,6 +11,8 @@ class_name ActionCatalog
 ## modes:   true when Quiet (night: less heat, less softening, nobody else
 ##          scared) vs Loud (day: more heat, scares neighbours and the blocks
 ##          around) changes the outcome.
+## money:   true for the boss's own moves. They cost cash and no actions, and no
+##          crew carries them out (TurnManager.queue_order).
 ## heat / soften: base values at Loud; Quiet scales them by MODES.
 ## First-guess numbers: tune after playtesting.
 
@@ -47,10 +49,10 @@ const ACTIONS := {
 	"scout": {"name": "Scout", "category": "intel", "icon": "news", "target": "business", "modes": true,
 		"heat": 1.0, "soften": 0.0,
 		"tip": "Watch a business for a week: who owns it, where they live, their routine, and any hidden racket. Boosts violence against it for 4 weeks."},
-	"donate": {"name": "Donate", "category": "influence", "icon": "cash", "target": "block", "modes": true,
+	"donate": {"name": "Donate", "money": true, "category": "influence", "icon": "cash", "target": "block", "modes": true,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Spend money in a neighbourhood: church, soup kitchen, orphanage, newspaper or radio. Loud buys popularity; quiet buys goodwill and a cooler head at the precinct."},
-	"bribe": {"name": "Bribe police", "category": "influence", "icon": "bribe", "target": "block", "modes": false,
+	"bribe": {"name": "Bribe police", "money": true, "category": "influence", "icon": "bribe", "target": "block", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Pick a beat (block): grease the precinct once, or keep cops on the payroll there each week."},
 	"fortify": {"name": "Fortify", "category": "protect", "icon": "fortify", "target": "business", "modes": true,
@@ -62,13 +64,13 @@ const ACTIONS := {
 	"extort": {"name": "Extort", "category": "business", "icon": "extort", "target": "selection", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Lean on businesses that don't pay you yet."},
-	"open_business": {"name": "Buy business", "category": "business", "icon": "business", "target": "business", "modes": false,
+	"open_business": {"name": "Buy business", "money": true, "category": "business", "icon": "business", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Buy a business legally (or rebuild a burnt-out lot) as a front you run. Fronts earn clean money, give you a foothold in the block and can hide a racket."},
-	"open_racket": {"name": "Open racket", "category": "business", "icon": "safe", "target": "business", "modes": false,
+	"open_racket": {"name": "Open racket", "money": true, "category": "business", "icon": "safe", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Hide an illegal operation inside one of your fronts (your office works too, or a business you're buying this week). Weekly income and weekly heat; rivals can't see it unless they scout."},
-	"upgrade": {"name": "Upgrade", "category": "business", "icon": "stats", "target": "business", "modes": false,
+	"upgrade": {"name": "Upgrade", "money": true, "category": "business", "icon": "stats", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Refit one of your fronts: a better fit-out and more trade, +25% takings (and protection) for good. Up to 3 times; each costs more."},
 }
@@ -159,6 +161,11 @@ static func actions_in(category_id: String) -> Array:
 		if ACTIONS[id]["category"] == category_id:
 			out.append(id)
 	return out
+
+
+## The boss's money moves: cash, no actions, no crew.
+static func is_money(id: String) -> bool:
+	return ACTIONS.get(id, {}).get("money", false)
 
 
 static func uses_mode(id: String) -> bool:

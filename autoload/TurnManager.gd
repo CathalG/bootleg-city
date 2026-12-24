@@ -22,8 +22,17 @@ var last_results: Array = []
 func queue_order(order: Dictionary) -> bool:
 	## Costs order["cost"] actions (default 1), taken from the crew named by
 	## order["crew_id"], or the active crew when that is blank. Returns false
-	## when that crew has too few left.
+	## when that crew has too few left. The boss's money moves cost no actions
+	## and take no crew; each can only be planned once a week per target.
 	var player := GameState.get_player()
+	if is_money_order(order):
+		if money_order_planned(order):
+			return false
+		order["cost"] = 0
+		order["crew_id"] = ""
+		order.erase("gangster_id")
+		pending_orders.append(order)
+		return true
 	var cost: int = order.get("cost", 1)
 	if player.has_crews():
 		var crew: Crew = CrewSystem.find_crew(player, order.get("crew_id", ""))
@@ -56,14 +65,30 @@ func cancel_order(index: int) -> void:
 		player.actions_left += o.get("cost", 1)
 
 
+## One of the boss's money moves (buy, racket, upgrade, donate, bribe)?
+static func is_money_order(order: Dictionary) -> bool:
+	return order.get("type", "") == "act" and ActionCatalog.is_money(order.get("action", ""))
+
+
+## Is the same money move already planned on this target? (It costs no
+## actions, so without this an upgrade could be stacked at its first price.)
+func money_order_planned(order: Dictionary) -> bool:
+	for o in pending_orders:
+		if o.get("type", "") == "act" and o.get("action", "") == order.get("action", "") \
+				and o.get("block_id", "") == order.get("block_id", "") and o.get("slot", -1) == order.get("slot", -1):
+			return true
+	return false
+
+
 ## CrewDefs.CAPTAIN_STATS key for an order.
 static func order_key(order: Dictionary) -> String:
 	return order.get("action", "") if order.get("type", "") == "act" else str(order.get("type", ""))
 
 
-## The crew an order was given to (null for gangs without crews).
+## The crew an order was given to (null for gangs without crews, and for the
+## boss's money moves).
 static func order_crew(gang: GangData, order: Dictionary) -> Crew:
-	if not gang.has_crews():
+	if not gang.has_crews() or is_money_order(order):
 		return null
 	var c := CrewSystem.find_crew(gang, order.get("crew_id", ""))
 	return c if c != null else gang.active_crew()

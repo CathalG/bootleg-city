@@ -14,6 +14,7 @@ const PAINTED := "res://assets/art/portraits/%d.png"
 ## young-man, police, priest, newsboy): a person of
 ## that kind and skin gets one, picked by id. Only the skin tone that matches.
 const KINDS := "res://assets/art/portraits/kinds/"
+const BOSS := KINDS + "gangster-3-light.png"      ## the player's face: nobody else gets it
 const CITIZENS := "res://assets/art/sprites/citizens/"
 const GANGSTERS := "res://assets/art/sprites/gangsters/"
 const CELL_W := 112          ## walk sheet cells are 112 x 128 (slice_walk_sheet.py)
@@ -54,7 +55,7 @@ static func kind_portrait(p: Person, gangster := false) -> String:
 		if not kinds.has(kind):
 			continue
 		for skin in _skins_for(p):
-			var pool: Array = kinds[kind].get(skin, [])
+			var pool: Array = kinds[kind].get(skin, []).filter(func(path): return path != BOSS)
 			if not pool.is_empty():
 				return pool[p.id % pool.size()]
 	return ""

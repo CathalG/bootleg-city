@@ -37,8 +37,9 @@ var thugs_hired_total := 0                 ## every thug ever hired (hook for sn
 func influence() -> float:
 	return clampf((reputation + popularity) * 0.5, 0.0, 1.0)
 
+@export var boss_name: String = ""          ## for the player: who you are
+
 ## Succession tracking (AI gangs only - flavor-only for V1)
-@export var boss_name: String = ""
 @export var succession_count: int = 0       ## how many times this gang's boss has been deposed
 
 

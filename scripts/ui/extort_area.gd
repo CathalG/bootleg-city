@@ -3,12 +3,11 @@ class_name ExtortArea
 ## Extort mode on the map: paint the order onto businesses. Drag over the
 ## city and every business the brush passes over is picked, until the crew's
 ## actions run out (then the remaining targets go dim and the brush stops);
-## right-click or right-drag de-paints. Tick queues the order, X drops it.
-## Lives over the IsoCityView (same coordinates); main.gd feeds it mouse events.
+## right-click or right-drag de-paints. main.gd feeds it mouse events, and
+## shows the count with the Send them and Cancel buttons.
+## Lives over the IsoCityView (same coordinates).
 
 signal picks_changed
-signal confirmed
-signal cancelled
 
 const MIN_DRAG := 6.0
 const BRUSH := 0.45         ## brush radius, in lot widths on screen
@@ -26,55 +25,12 @@ var _last := Vector2.ZERO   ## last painted point: the stroke fills in between, 
 var _button := 0
 var _blocked := 0.0         ## > 0 just after the brush hit the action limit: flash the brush
 
-var bar: PanelContainer
-var bar_label: Label
-var hint_label: Label
-var btn_ok: Button
-var btn_cancel: Button
-
 
 func _init(view: IsoCityView) -> void:
 	city_view = view
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
-
-	bar = PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", HudBrass.frame_box("leather", 10))
-	bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bar.offset_bottom = -64
-	bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	bar.add_child(row)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 0)
-	bar_label = HudBrass.value(18)
-	hint_label = HudBrass.caption("Paint over businesses to pick them  ·  right-click or right-drag de-paints  ·  Enter confirms  ·  Esc cancels")
-	col.add_child(bar_label)
-	col.add_child(hint_label)
-	row.add_child(col)
-	btn_ok = _round_button("✔", Color(0.42, 0.82, 0.38), "Queue the extortion (Enter)")
-	btn_cancel = _round_button("✖", HudBrass.DOWN, "Drop it (Esc)")
-	btn_ok.pressed.connect(func(): confirmed.emit())
-	btn_cancel.pressed.connect(func(): cancelled.emit())
-	row.add_child(btn_ok)
-	row.add_child(btn_cancel)
-	add_child(bar)
-
-
-func _round_button(glyph: String, col: Color, tip: String) -> Button:
-	var b := Button.new()
-	b.text = glyph
-	b.tooltip_text = tip
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(56, 48)
-	b.add_theme_font_size_override("font_size", 26)
-	b.add_theme_color_override("font_color", col)
-	b.add_theme_color_override("font_hover_color", col.lightened(0.3))
-	return b
 
 
 func begin(valid_slots: Dictionary, preselect: Array = [], max_picks := 999) -> void:
@@ -93,11 +49,6 @@ func end() -> void:
 	visible = false
 	_dragging = false
 	picks.clear()
-
-
-func set_summary(text: String, ok: bool) -> void:
-	bar_label.text = text
-	btn_ok.disabled = not ok
 
 
 ## No actions left for more: the other targets go dim and the brush stops.

@@ -296,3 +296,20 @@ func _run() -> void:
 	var hres := _act("intimidate", hold_block, hold_slot, "loud")
 	_expect(hold.status == Business.Status.PAYING and hold.owner_gang_id == me.gang_id, "a holdout broken to zero resistance starts paying (%s)" % hres.get("text", ""))
 	_expect(String(hres.get("text", "")).contains("started paying"), "the result says they gave in")
+
+	# The boss's money moves: cash, no actions, no crew
+	tm.pending_orders.clear()
+	me.cash = 10000
+	for c in me.crews:
+		c.actions_left = 0
+	me.actions_left = 0
+	var gift := {"type": "act", "action": "donate", "block_id": home.block_id, "option": "church", "mode": "loud", "crew_id": ""}
+	_expect(tm.queue_order(gift.duplicate()), "a donation is planned with no actions left")
+	_expect(tm.pending_orders[0]["cost"] == 0 and not tm.pending_orders[0].has("gangster_id") and TurnManager.order_crew(me, tm.pending_orders[0]) == null, "it costs no actions and takes no crew")
+	_expect(not tm.queue_order(gift.duplicate()), "the same money move can't be planned twice on one target")
+	_expect(not tm.queue_order({"type": "act", "action": "assault", "block_id": home.block_id, "slot": 0, "mode": "loud", "crew_id": ""}), "crew work still needs actions")
+	tm.cancel_order(0)
+	_expect(tm.pending_orders.is_empty() and me.actions_remaining() == 0, "cancelling it gives back no actions")
+	tm.queue_order(gift.duplicate())
+	tm.end_turn()
+	_expect(tm.last_results.any(func(r): return r["gang_id"] == me.gang_id and "church" in r["text"].to_lower()), "it resolves at the end of the week")

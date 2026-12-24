@@ -26,7 +26,7 @@ icon, tags, bars, cartridge meter, arrows and card backdrops. Cut by
 
 ## UI
 
-Lens pane and cards (PR #14, `claude/project-thread-68c185`). Rows marked
+The game screen (2026-12-24: `scripts/ui/deco.gd` and the parts it lists). Rows marked
 "stand-in" already show a real sprite, just one borrowed from something else
 (`HudBrass.STANDIN` maps the missing icon names); dropping `icons/<name>.png`
 in replaces it. Portraits: a painted `assets/art/portraits/<person_id>.png`
@@ -38,5 +38,9 @@ replaces the walk-sheet crop.
 | Racket icon for a racket with no category (stand-in: `safe`) | `HudBrass.STANDIN` `racket` | None needed unless a new category appears (Gambling and Vice have their own now) | n/a |
 | Portrait fallback silhouette (fedora / cloche) | `scripts/ui/person_card.gd` `Portrait._draw_silhouette` (only when no walk sheet loads) | None once portraits exist; delete the code | n/a |
 
-Everything else in the HUD (frames, folder pages and tabs, compass, clock, desk
-props, most icons, building pictures on cards) is already sprite art.
+| Francie's portrait (stand-in: a generic painted gangster) | `scripts/ui/portraits.gd` `BOSS` | One portrait of Francie Hulahan, 29, just off the boat from Dublin | not written yet |
+| Panels, paper pane and its side tabs, order cards, dials, action wheel, buttons (flat code-drawn shapes, as in the approved wireframe) | `scripts/ui/deco.gd`, `detail_pane.gd`, `order_bar.gd`, `crew_row.gd` | Paper and leather textures, if the flat look is to change | not written yet |
+| Business pictures (stand-in: the map sprite, tinted sepia) | `Deco.Picture`, kind `building` | A sepia street photograph per business type | not written yet |
+
+Icons are sprite art. The weapons, cars and thugs ledger still has the older
+brass and leather art (`hud_brass.gd`).
