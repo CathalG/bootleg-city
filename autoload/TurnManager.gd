@@ -16,6 +16,9 @@ signal turn_ended(turn_number: int)
 var pending_orders: Array = []   ## {type, block_id, action?}
 ## What happened when the last turn resolved, in order. Each entry:
 ## {gang_id, text, block_id, ok}. block_id may be "" (no map location).
+## The player's orders add what Dialogue and the watch phase need: {action,
+## outcome, slot, option, person_id (the man sent), victim_id (the owner at the
+## time)}, and for extortion targets: [{block_id, slot, person_id, outcome}].
 var last_results: Array = []
 
 
@@ -216,6 +219,7 @@ func _do_extort_list(gang: GangData, crew: Crew, targets: Array) -> void:
 	var refused := 0
 	var gone := 0
 	var where := {}
+	var told: Array = []       ## how each one went, for last_results
 	for t in targets:
 		var block: Block = GameState.grid.blocks.get(t.get("block_id", ""))
 		var slot: int = t.get("slot", -1)
@@ -224,6 +228,9 @@ func _do_extort_list(gang: GangData, crew: Crew, targets: Array) -> void:
 			continue
 		where[block.block_id] = true
 		var result := TerritorySystem.attempt_extort(block.businesses[slot], gang, block, GameState.rng, bonus)
+		var owner := GameState.population.owner_of(block.businesses[slot].business_id)
+		told.append({"block_id": block.block_id, "slot": slot, "person_id": owner.id if owner != null else -1,
+			"outcome": "paid" if result["success"] else str(result["reason"])})
 		if result["success"]:
 			won += 1
 		elif result.get("reason", "") == "hostile":
@@ -241,6 +248,13 @@ func _do_extort_list(gang: GangData, crew: Crew, targets: Array) -> void:
 	if gone > 0:
 		text += ", %d no longer worth the trip" % gone
 	_log_result(gang, text + ".", blocks[0] if not blocks.is_empty() else "", won > 0)
+	## The order as a whole goes the way most of its shops went.
+	var went := "called_off"
+	for outcome in ["guarded", "resisted", "hostile", "paid"]:
+		var n := told.filter(func(t): return t["outcome"] == outcome).size()
+		if n > 0 and (went == "called_off" or n >= told.filter(func(t): return t["outcome"] == went).size()):
+			went = outcome
+	last_results.back().merge({"action": "extort", "outcome": went, "targets": told})
 
 
 func _do_siege(gang: GangData, block: Block, biz: Business, committed: int) -> void:
@@ -290,6 +304,7 @@ func _resolve_player_orders() -> void:
 					if who != null and not last_results.is_empty():
 						var last: Dictionary = last_results[last_results.size() - 1]
 						who.log_job(GameState.current_turn, str(last["text"]), last["ok"])
+					last_results.back()["person_id"] = _sent(player, o)
 				else:
 					_do_extort_block(player, block)
 			"siege":
@@ -312,8 +327,17 @@ func _resolve_player_orders() -> void:
 					var res := SofteningSystem.apply_action(biz, o["action"], player, GameState.current_turn, GameState.rng)
 					_log_result(player, "%s the %s at %s: %s." % [ActionDefs.action_name(o["action"]), biz_label, block.block_id, res.get("outcome", "?")], block.block_id, res.get("outcome", "") != "invalid")
 			"act":
+				var slot: int = o.get("slot", -1)
+				var biz: Business = block.businesses[slot] if block != null and slot >= 0 and slot < block.businesses.size() else null
+				var owner: Person = GameState.population.owner_of(biz.business_id) if biz != null else null
+				var held_out := biz != null and biz.status == Business.Status.RESISTING
 				var res := ActionSystem.resolve(o, player, GameState.rng)
 				_log_result(player, res["text"], res["block_id"], res["ok"])
+				var outcome: String = res["outcome"]
+				if outcome == "done" and held_out and biz.status == Business.Status.PAYING and biz.owner_gang_id == player.gang_id:
+					outcome = "gave_in"
+				last_results.back().merge({"action": o.get("action", ""), "outcome": outcome, "slot": slot, "option": o.get("option", ""),
+					"person_id": _sent(player, o), "victim_id": owner.id if owner != null else -1})
 				var who := CrewSystem.find_gangster(player, o.get("gangster_id", -1))
 				if who != null:
 					who.log_job(GameState.current_turn, str(res["text"]), res["ok"])
@@ -327,6 +351,15 @@ func _resolve_player_orders() -> void:
 				else:
 					_log_result(player, "could not afford the bribe.", "", false)
 	pending_orders.clear()
+
+
+## Person id of the man who carried an order out: the one named on it, or his
+## captain when he has left the crew (-1: nobody, the boss's own money).
+static func _sent(player: GangData, order: Dictionary) -> int:
+	if CrewSystem.find_gangster(player, order.get("gangster_id", -1)) != null:
+		return order["gangster_id"]
+	var crew := order_crew(player, order)
+	return crew.captain.person_id if crew != null and crew.captain != null else -1
 
 
 func _ai_action_budget(gang: GangData) -> int:
@@ -392,6 +425,7 @@ func _resolve_heat_consequences() -> void:
 			## Crews lose people, not abstract muscle (HeatSystem skips them).
 			var arrested := CrewSystem.heat_arrests(gang, GameState.rng)
 			heat_log["attrition_lost"] = arrested.size()
+			heat_log["arrested_ids"] = gang.in_custody.slice(gang.in_custody.size() - arrested.size())
 			heat_log["arrested"] = arrested
 
 		if heat_log["raided"]:

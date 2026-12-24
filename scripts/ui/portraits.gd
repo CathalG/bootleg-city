@@ -39,6 +39,12 @@ static func of(p: Person, gangster := false) -> Texture2D:
 	return crop(path) if path != "" else null
 
 
+## A face for someone who isn't a citizen: the desk sergeant, the editor.
+static func stock(kind: String) -> Texture2D:
+	var skins: Dictionary = _index(KINDS).get(kind, {})
+	return load(skins.values()[0][0]) if not skins.is_empty() else null
+
+
 ## True when the person has a painted portrait (not a crop of a walk sheet).
 static func is_painted(p: Person, gangster := false) -> bool:
 	return p != null and (ResourceLoader.exists(PAINTED % p.id) or kind_portrait(p, gangster) != "")
