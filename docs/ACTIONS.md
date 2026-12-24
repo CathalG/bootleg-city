@@ -27,7 +27,7 @@ of you (fear lowers hostility). Loud violence costs popularity.
 | | Attack | rival front | Crew strength vs garrison, then take over or destroy. Taking or destroying a rival's office wipes them out. |
 | Intel | Scout | business | Owner, home, family, routine, hidden racket. +25% softening and better odds for 4 weeks. |
 | Influence | Donate | block | Church / soup kitchen / orphanage (goodwill), newspaper / radio (popularity, heat down). |
-| | Bribe police | block | Grease the precinct (-25 heat once), Look the other way ($40/wk, heat halved there), Dirty cops ($150/wk, heat x0.35 and they guard). Chief: late game, locked. |
+| | Bribe police | block | Grease the precinct (-25 heat once; one a week across the city, `GREASE_PER_WEEK`), Look the other way ($40/wk, heat halved there), Dirty cops ($150/wk, heat x0.35 and they guard). Chief: late game, locked. |
 | Protect | Fortify | your business | Replaced Defend (2026-12-19). Strong guard on its block this week vs rival extortion and attacks; a front also keeps +2 garrison for good (max 12). |
 | | Patrol | route of up to 6 blocks | Lighter guard along it; loud patrols scare the shops. |
 | Business | Extort | selection | Owned by the crews thread (per-business, drag area). |

@@ -120,6 +120,7 @@ const BRIBES := {
 	"stop":       {"name": "Stop paying",         "cost": 0,   "weekly": 0,   "tier": -1, "heat": 0.0,
 		"tip": "Take this beat off the payroll."},
 }
+const GREASE_PER_WEEK := 1       ## precincts you can grease in one week, over the whole city
 const BRIBE_DAMPENER := {1: 0.5, 2: 0.35}
 
 const FORTIFY_GUARD := 0.6      ## chance a rival extortion on a fortified block is seen off; also siege defence

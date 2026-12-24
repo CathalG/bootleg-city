@@ -313,3 +313,14 @@ func _run() -> void:
 	tm.queue_order(gift.duplicate())
 	tm.end_turn()
 	_expect(tm.last_results.any(func(r): return r["gang_id"] == me.gang_id and "church" in r["text"].to_lower()), "it resolves at the end of the week")
+
+	# One precinct can be greased a week, wherever it is
+	tm.pending_orders.clear()
+	var ids: Array = gs.grid.blocks.keys()
+	var grease := func(i: int) -> bool:
+		return tm.queue_order({"type": "act", "action": "bribe", "block_id": ids[i], "option": "grease", "mode": "loud", "crew_id": ""})
+	_expect(grease.call(0) and not grease.call(1), "only one precinct can be greased a week")
+	_expect(tm.queue_order({"type": "act", "action": "bribe", "block_id": ids[1], "option": "look_away", "mode": "loud", "crew_id": ""}), "other bribes are not limited")
+	tm.cancel_order(0)
+	_expect(grease.call(2), "cancelling it frees the week's bribe")
+	tm.pending_orders.clear()

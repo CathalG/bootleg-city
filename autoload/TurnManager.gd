@@ -26,7 +26,7 @@ func queue_order(order: Dictionary) -> bool:
 	## and take no crew; each can only be planned once a week per target.
 	var player := GameState.get_player()
 	if is_money_order(order):
-		if money_order_planned(order):
+		if money_order_planned(order) or (order.get("option", "") == "grease" and grease_left() <= 0):
 			return false
 		order["cost"] = 0
 		order["crew_id"] = ""
@@ -78,6 +78,11 @@ func money_order_planned(order: Dictionary) -> bool:
 				and o.get("block_id", "") == order.get("block_id", "") and o.get("slot", -1) == order.get("slot", -1):
 			return true
 	return false
+
+
+## How many more precincts can be greased this week (ActionCatalog.GREASE_PER_WEEK).
+func grease_left() -> int:
+	return ActionCatalog.GREASE_PER_WEEK - pending_orders.filter(func(o): return o.get("option", "") == "grease").size()
 
 
 ## CrewDefs.CAPTAIN_STATS key for an order.

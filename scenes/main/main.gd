@@ -726,8 +726,9 @@ func _aim_at(block: Block, slot: int, screen_at: Vector2, id := aiming) -> void:
 		var broke: bool = opt["cost"] > _free_cash()
 		_options.add_item(opt["label"], i)
 		_options.set_item_metadata(i, opt["id"])
-		_options.set_item_disabled(i, opt["disabled"] or broke)
-		_options.set_item_tooltip(i, opt["tip"] + ("\nNot enough cash." if broke else ""))
+		var greased: bool = opt["id"] == "grease" and TurnManager.grease_left() <= 0
+		_options.set_item_disabled(i, opt["disabled"] or broke or greased)
+		_options.set_item_tooltip(i, opt["tip"] + ("\nNot enough cash." if broke else ("\nAlready done this week." if greased else "")))
 	_options.position = Vector2i(screen_at) + Vector2i(8, 8)
 	_options.reset_size()
 	_options.popup()
