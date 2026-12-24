@@ -36,6 +36,7 @@ var speaker: SpeakerPane
 var overlay := "turf"
 var aiming := ""                     ## ActionCatalog id waiting for a click on the map
 var patrol_path: Array = []          ## block ids clicked so far for a patrol
+var _drawing := false                ## the mouse is held down, drawing a patrol
 var _reach := {}                     ## blocks the active crew can work in
 
 var _hot_block: Block = null         ## under the mouse
@@ -446,8 +447,38 @@ func _refresh_map() -> void:
 			city_view.valid_slots[block.block_id] = valid
 	city_view.marked_slots = marked
 	city_view.marked_blocks = marked_blocks
+	_show_orders()
 	_paint_overlay()
 	city_view.redraw_all()
+
+
+## The plan on the map. Lines are only for what's picked: an order, or the
+## gangster, crew or boss carrying it out.
+func _show_orders() -> void:
+	city_view.orders.set_plan(TurnManager.pending_orders, GameState.current_turn)
+	city_view.orders.pick(_picked_orders())
+	var route := patrol_path.duplicate()
+	var next := aiming == "patrol" and not _drawing and _hot_block != null and _lot_problem("patrol", _hot_block, 0) == "" \
+			and not route.has(_hot_block.block_id)
+	if next:
+		route.append(_hot_block.block_id)
+	city_view.orders.sketch(route, next)
+
+
+func _picked_orders() -> Array:
+	var page := pane.page
+	var all := TurnManager.pending_orders
+	match page["kind"]:
+		"order":
+			return [all[page["index"]]] if page["index"] < all.size() else []
+		"boss":
+			return all.filter(TurnManager.is_money_order)
+		"crew":
+			var crew := _picked_crew()
+			return all.filter(func(o): return crew != null and not TurnManager.is_money_order(o) and o.get("crew_id", "") == crew.crew_id)
+		"person":
+			return all.filter(func(o): return o.get("gangster_id", -1) == page["id"])
+	return []
 
 
 # ---------------------------------------------------------------- overlays
@@ -582,7 +613,13 @@ func _on_map_input(event: InputEvent) -> void:
 		if _pressed:
 			if not _dragged and _press_at.distance_to(event.position) > CLICK_SLOP:
 				_dragged = true
+				_drawing = aiming == "patrol"
+				if _drawing:
+					_draw_patrol(_press_at, event.position)
+					return
 				city_view.pan_by(event.position - _press_at)
+			elif _drawing:
+				_draw_patrol(event.position - event.relative, event.position)
 			elif _dragged:
 				city_view.pan_by(event.relative)
 		else:
@@ -595,10 +632,32 @@ func _on_map_input(event: InputEvent) -> void:
 				_press_at = event.position
 			elif _pressed:
 				_pressed = false
-				if not _dragged:
+				if _drawing:
+					_drawing = false
+					_refresh_map()
+				elif not _dragged:
 					_click(event.position, event.global_position)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			_stop_aiming()
+
+
+## Holding the button down draws a patrol: each block the mouse crosses joins
+## the route, and going back over the last one rubs it out.
+func _draw_patrol(from: Vector2, to: Vector2) -> void:
+	var steps := maxi(1, int(ceil(from.distance_to(to) / 20.0)))
+	var before := patrol_path.duplicate()
+	for k in steps + 1:
+		var hit := city_view.pick(from.lerp(to, float(k) / steps))
+		var block: Block = hit["block"]
+		if block == null:
+			continue
+		if patrol_path.size() > 1 and patrol_path[-2] == block.block_id:
+			patrol_path.pop_back()
+		elif not patrol_path.has(block.block_id) and _lot_problem("patrol", block, 0) == "":
+			patrol_path.append(block.block_id)
+	if patrol_path != before:
+		_refresh_hint()
+		_refresh_map()
 
 
 func _click(at: Vector2, screen_at: Vector2) -> void:
@@ -682,6 +741,7 @@ func _stop_aiming() -> void:
 	if aiming == "":
 		return
 	aiming = ""
+	_drawing = false
 	patrol_path.clear()
 	extort_area.end()
 	action_menu.set_active("")
@@ -707,7 +767,7 @@ func _refresh_hint() -> void:
 				_hint_text.text += ". That's all this crew can do"
 			_hint_send.visible = n > 0
 		"path":
-			_hint_text.text = "Patrol: click the first block" if patrol_path.is_empty() else "Patrol: %d of %d blocks. Click the next one" % [patrol_path.size(), ActionCatalog.PATROL_MAX]
+			_hint_text.text = "Patrol: draw a route over your blocks" if patrol_path.is_empty() else "Patrol: %d of %d blocks" % [patrol_path.size(), ActionCatalog.PATROL_MAX]
 			_hint_send.visible = not patrol_path.is_empty()
 		"block":
 			_hint_text.text = "%s: pick a block" % name

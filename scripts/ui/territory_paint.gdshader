@@ -14,6 +14,8 @@ shader_type canvas_item;
 uniform sampler2D field_new : filter_linear, repeat_disable;
 uniform sampler2D field_old : filter_linear, repeat_disable;
 uniform sampler2D unrest : filter_linear, repeat_disable;
+uniform sampler2D planned : filter_linear, repeat_disable, hint_default_black;   // what the week's orders would add to yours
+uniform float plan_on = 0.0;
 uniform vec2 tex_size = vec2(128.0);
 uniform float blend = 1.0;      // 0 = last territory, 1 = this one (eases after a change)
 uniform float flash = 0.0;      // fades 1 -> 0 after a change: freshly taken ground glows
@@ -80,6 +82,7 @@ void fragment() {
 	// Holdouts: a field of their own, carved out of every gang's turf so the
 	// gang's border runs round the outside of the brown patch.
 	float r = smooth_sample(unrest, UV).r;
+	float yours = f.r;
 	vec4 bite = vec4(max(r - 0.2, 0.0) * BITE);
 	f = max(f - bite, vec4(0.0));
 	fn = max(fn - bite, vec4(0.0));
@@ -155,6 +158,25 @@ void fragment() {
 		outc.a = max(outc.a, 0.5 * gained * thin);
 		float r_thin = 1.0 - smoothstep(0.6, 1.4, abs(d_r - 1.2));
 		outc = mix(outc, vec4(UNREST * 1.4 + 0.08, 0.7), r_thin * in_r);
+	}
+	// Provisional: ground you'd gain if every order came off. Hatched in your
+	// colour inside a dashed border, until the week is played.
+	if (plan_on > 0.5) {
+		float p = smooth_sample(planned, UV).r;
+		float would = yours + p;
+		float d_w = (would - THRESHOLD) / max(fwidth(would), 1e-5);
+		float held = i1 == 0 ? inside : 0.0;
+		float gain = clamp(d_w + 0.5, 0.0, 1.0) * (1.0 - held) * smoothstep(0.02, 0.08, p);
+		float hatch = smoothstep(0.35, 0.55, abs(fract((wpos.x - 2.0 * wpos.y) / 22.0) - 0.5) * 2.0);
+		float dash = step(0.4, fract((wpos.x + 0.7 * wpos.y) / 20.0));
+		float rim = (1.0 - smoothstep(1.0, 2.2, abs(d_w - 1.6))) * dash;
+		vec3 pc = mix(col0.rgb, vec3(1.0), 0.25);
+		if (mode < 0.5) {
+			outc = mix(outc, vec4(pc, 0.16 + 0.42 * hatch), gain);
+			outc = mix(outc, vec4(pc, 0.95), rim * gain);
+		} else {
+			outc = mix(outc, vec4(pc, 0.6), rim * gain);
+		}
 	}
 	COLOR = outc;
 }

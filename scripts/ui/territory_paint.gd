@@ -33,6 +33,9 @@ var blend := 1.0
 var flash := 0.0
 var build_ms := 0.0
 
+var plan: Array = []              ## [[block_id, slot], ...] the week's orders would win: hatched
+
+var _plan_sig := 0
 var _tex_new: ImageTexture
 var _tex_old: ImageTexture
 var _tex_unrest: ImageTexture
@@ -93,6 +96,39 @@ func update(view: IsoCityView, grid: CityGrid, animate: bool) -> bool:
 	_push()
 	build_ms = (Time.get_ticks_usec() - started) / 1000.0
 	return true
+
+
+## Rebuild the plan's own field: a blob for every lot in `plan` you don't hold
+## yet. The shader adds it to your turf and hatches what that gains.
+func update_plan(view: IsoCityView, grid: CityGrid) -> void:
+	var s := hash([plan, sig])
+	if s == _plan_sig:
+		return
+	_plan_sig = s
+	var n := size.x
+	var field := PackedFloat32Array()
+	field.resize(n * n)
+	var any := false
+	for spot: Array in plan:
+		var block: Block = grid.blocks.get(spot[0])
+		if block == null or spot[1] >= block.businesses.size() or block.businesses[spot[1]].is_controlled_by(GANGS[0]):
+			continue
+		any = true
+		var c := (view.lot_centre_units(block, spot[1]) + Vector2(PAD, PAD)) * RES
+		var reach := int(ceil(RADIUS * RES))
+		for y in range(maxi(0, int(c.y) - reach), mini(n - 1, int(c.y) + reach) + 1):
+			for x in range(maxi(0, int(c.x) - reach), mini(n - 1, int(c.x) + reach) + 1):
+				var q := 1.0 - (Vector2(x + 0.5, y + 0.5) - c).length_squared() / (RES * RES * RADIUS * RADIUS)
+				if q > 0.0:
+					field[y * n + x] += W_PAYING * q * q
+	var tex: ImageTexture = null
+	if any:
+		var img := Image.create_from_data(n, n, false, Image.FORMAT_RF, field.to_byte_array())
+		img.convert(Image.FORMAT_RH)
+		tex = ImageTexture.create_from_image(img)
+	for m in [fill_mat, edge_mat]:
+		m.set_shader_parameter("planned", tex)
+		m.set_shader_parameter("plan_on", 1.0 if any else 0.0)
 
 
 ## Ease a change in. Returns true while something is still moving.

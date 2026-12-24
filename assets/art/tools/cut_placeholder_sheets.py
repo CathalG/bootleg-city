@@ -14,7 +14,7 @@ Run make_lights.py afterwards for the building folders (this script does).
 """
 import json, pathlib, subprocess, sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -437,6 +437,25 @@ def ui_icons():
         save(fit_square(crop(s, b), 64), ART / f"ui/icons/{n}.png")
 
 
+def sandbags():
+    """The sandbags under the fortify icon's window, cut free of it and sheared so
+    they run down-right along a wall (the game mirrors them for the other side)."""
+    print("17-18 sandbags, from the fortify icon")
+    x0, y0, x1, y1 = 15, 505, 157, 580
+    bags = Image.fromarray(sheet("17-18-map-and-card-icons")[y0:y1, x0:x1].copy(), "RGBA")
+    # the top edge of the pile, traced at 7x; everything above it is window and brick
+    top = [(60, 140), (110, 88), (165, 60), (230, 54), (290, 64), (318, 82), (370, 74), (430, 78), (490, 108),
+           (530, 133), (545, 116), (600, 83), (680, 64), (730, 66), (790, 60), (850, 86), (910, 135)]
+    mask = Image.new("L", ((x1 - x0) * 7, (y1 - y0) * 7), 0)
+    ImageDraw.Draw(mask).polygon(top + [(994, 160), (994, 525), (0, 525), (0, 160)], fill=255)
+    a = np.minimum(np.asarray(bags)[..., 3], np.asarray(mask.resize(bags.size, Image.LANCZOS)))
+    bags.putalpha(Image.fromarray(a))
+    bags = bags.crop(bags.getbbox())
+    w, h = bags.size
+    out = bags.transform((w, h + w // 2), Image.AFFINE, (1, 0, 0, -0.5, 1, 0), Image.BICUBIC)
+    save(out.crop(out.getbbox()), SPR / "fortify/sandbags.png")
+
+
 def ui_bits():
     print("19 card bits")
     s = sheet("19-card-bits")
@@ -488,6 +507,7 @@ if __name__ == "__main__":
     boats()
     textures()
     ui_icons()
+    sandbags()
     ui_bits()
     ui_backdrops()
     portraits()

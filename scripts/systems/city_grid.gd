@@ -143,7 +143,7 @@ func _plan_shapes(rng: RandomNumberGenerator) -> void:
 			break
 	# A works on the second row of the docks.
 	var docks: Array = blocks.values().filter(func(b): return b.zone == "docks" and b.grid_y == 1)
-	docks.shuffle()
+	_shuffle(docks, rng)
 	for b: Block in docks:
 		var c := Vector2i(b.grid_x, b.grid_y)
 		if is_free.call(c):
