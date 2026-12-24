@@ -77,8 +77,12 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | What | Tool / model | Date | Prompt ref | Branch / status |
 |---|---|---|---|---|
 | `assets/audio/ambience/city_distant_hum.mp3` (zoomed-out city bed, 30 s loop; original download `Distant_1920s_city_h_#4-1797552700915.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (free plan, run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `city_distant_hum` row | claude/project-thread-b71jt0 |
+| `assets/audio/ambience/traffic_mid_1..4.mp3` (mid-zoom traffic bed, 4 takes of 30 s; original downloads `1920s_city_street_tr_#1-4-*.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `traffic_mid` row | claude/project-thread-godlw7 |
+| `assets/audio/ambience/street_ambience_1..4.mp3` (zoomed-in street bed, 4 takes of 30 s; original downloads `Busy_1920s_city_side_#1-4-*.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `street_ambience` row | claude/project-thread-godlw7 |
+| `assets/audio/ambience/rain_loop_1..4.mp3` (rain bed for rain moods, 4 takes of 30 s; original downloads `Steady_rain_falling__#1-4-*.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `rain_loop` row | claude/project-thread-godlw7 |
+| `assets/audio/sfx/thunder_1..4.mp3` (storm thunder one-shots, 4 takes of 7 s; original downloads `(Loop_off,_6_to_8_se_#1-4-*.mp3`, kept on Desktop in `gangsters-successor/elevenlabs/2026-12-18/`) | ElevenLabs Sound Effects (run by Cathal) | 2026-12-18 | `assets/audio/PROMPTS.md`, `thunder` row | claude/project-thread-godlw7 |
 | `assets/audio/{ambience,shops,sfx,music}/*.ogg` (city beds, shop loops, horns, tram, zoomed-out music) | ElevenLabs Sound Effects / Music | Not generated yet (except rows above) | `assets/audio/PROMPTS.md` (= project files `audio/ELEVENLABS-PROMPTS.md`) | Planned. Add a row per file as each lands |
-| Placeholder noise beds (`scripts/ui/city_audio_placeholder.gd`) | Synthesised at runtime by Claude-written code (not generative AI) | 2026-12-17 | n/a | claude/project-thread-godlw7 (PR #3) |
+| Placeholder noise beds (`scripts/ui/city_audio_placeholder.gd`, removed 2026-12-18) | Synthesised at runtime by Claude-written code (not generative AI) | 2026-12-17 | n/a | claude/project-thread-godlw7 (PR #3) |
 
 ## 4. Text and data seen by players
 

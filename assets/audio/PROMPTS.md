@@ -18,6 +18,7 @@ Setting for every prompt: a 1920s Prohibition-era American city. No modern sound
 | `wind_high.ogg` | Zoomed out | Gentle cold wind blowing high above a city at night, soft gusts rising and falling, airy and lonely, no whistling, seamless loop |
 | `traffic_mid.ogg` | Mid zoom | 1920s city street traffic heard from a short distance, vintage Model T style engines puttering past, rubber tyres on cobblestones, occasional far horn, steady and unobtrusive, seamless loop |
 | `street_ambience.ogg` | Zoomed in | Busy 1920s city sidewalk close up, footsteps on pavement, indistinct crowd murmur, a newsboy calling in the distance, a vintage car idling nearby, seamless loop |
+| `rain_loop.ogg` | Rain moods, every zoom | Steady rain falling on a 1920s city street, drops pattering on cobblestones, awnings and tin roofs, water trickling from gutters and drainpipes, no thunder, no voices, seamless loop |
 
 ## Shop loops (positional, zoomed in) → `assets/audio/shops/`
 
@@ -42,6 +43,7 @@ Keep these quiet and "heard from the doorway", since several play at once.
 |---|---|---|
 | `tram_pass.ogg` | 6 to 8 s | 1920s electric streetcar passing by, rattling steel wheels on rails, overhead wire hiss and spark, bell clanging twice, fading away |
 | `car_horn.ogg` | 1 to 2 s | Single 1920s vintage car horn, "ah-oo-gah" klaxon, heard on a city street |
+| `thunder.ogg` | 6 to 10 s | Distant rolling thunder over a city at night, a deep low rumble that builds and slowly fades, no rain |
 
 ## Music (zoomed out) → `assets/audio/music/`
 
@@ -51,4 +53,4 @@ Keep these quiet and "heard from the doorway", since several play at once.
 
 ---
 
-**Optional extras later** (names reserved, the game will use them if present): `shop_bank.ogg`, `shop_restaurant.ogg`, `shop_tattoo_parlour.ogg`, `rain_loop.ogg`, `dog_bark.ogg`, `newsboy_call.ogg`.
+**Optional extras later** (names reserved, the game will use them if present): `shop_bank.ogg`, `shop_restaurant.ogg`, `shop_tattoo_parlour.ogg`, `dog_bark.ogg`, `newsboy_call.ogg`.
