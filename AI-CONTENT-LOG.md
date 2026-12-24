@@ -83,6 +83,7 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | All later commits authored "Claude" (iso view, traffic, moods/shaders, population, HUD, audio, perf) | Claude Code (Claude Opus 5.5) | 2026-12-16 onward | Commit messages carry `Claude-Session` links | main + all `claude/*`, `perf-smooth`, `iso-city-view` |
 | Asset tools: `assets/art/tools/slice_sheet.py`, `make_lights.py`, `make_ground.py`, `tools/make_ui_sprites.py`, builder page `assets/art/builder/index.html` | Claude | 2026-12-15 onward | n/a | main + branches |
 | Tests (`tests/`) | Claude | 2026-12-16 onward | n/a | main |
+| `docs/ui-wireframe/` (clickable wireframe of the main screen, not shipped; layout, code, placeholder names and dialogue; pictures packed from `assets/art`) | Claude (Opus 5.6) | 2026-12-24 | Cathal's sketch and brief in project chat | claude/project-thread-lbm2ht |
 
 ---
 
