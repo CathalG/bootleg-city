@@ -304,3 +304,44 @@ Using the attached image as the exact style reference (same 2:1 isometric camera
 ```
 Repeat with: a coal BARGE (long flat black hull, low deckhouse at the stern, heaped cargo), a covered LIGHTER (low hull, tarpaulin-covered cargo and crates), and a small coastal STEAMER (black hull, white two-deck superstructure, two buff funnels).
 
+## 26. Torch: throwing a burning bottle (attach assets/art/reference/walk-sheets-2026-12-19/gangster-b.png)
+Written 2026-12-24, not generated yet. T2 in `ANIMATION-LIST.md`. Cut to `sprites/gangsters/gangster-b-throw.png`, 112 x 128 cells.
+```
+Pixel-art sprite sheet of ONE character for a 1920s isometric city game (2:1 isometric camera, light from the upper left). Use the SAME man as in the attached sheet: grey fedora, pinstripe double-breasted suit, same proportions, outline weight and palette.
+
+He throws a glass bottle stuffed with a burning rag. 2 rows of 6 frames:
+Row 1: facing the BOTTOM-LEFT of the screen (three-quarter front view).
+Row 2: the same 6 frames facing the TOP-LEFT of the screen (three-quarter back view, we see the back of his hat and jacket).
+
+Frames in both rows: 1 standing, bottle held at his waist, a lit match in the other hand. 2 the rag is alight, bottle held away from his body. 3 wind-up: weight on the back foot, throwing arm stretched far behind him, the other arm pointing at the target. 4 the arm whips over his head, body leaning forward. 5 release: arm fully stretched towards the target, hand open and EMPTY, front foot planted. 6 follow-through: arm swung down across the body, half turned to leave.
+
+Big, clear silhouettes that read at a very small size. The bottle is in the same hand in frames 1 to 4 of both rows, and gone in frames 5 and 6. A small orange flame on the rag in frames 2 to 4. Do not draw the bottle in flight. Same man, same size, same clothes in every frame; feet on one baseline per row; frames evenly spaced in a grid with lots of empty space between them; nothing cropped. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text, labels or frame numbers.
+```
+
+## 27. Gangster running away (attach the same gangster-b.png)
+Written 2026-12-24, not generated yet. T10 in `ANIMATION-LIST.md`, reused by every escape. Cut to `sprites/gangsters/gangster-b-run.png`, 112 x 128 cells.
+```
+Pixel-art sprite sheet of ONE character for a 1920s isometric city game (2:1 isometric camera, light from the upper left). Use the SAME man as in the attached sheet: grey fedora, pinstripe double-breasted suit, same proportions, outline weight and palette. Hands empty.
+
+He is running away as fast as he can. 2 rows of 6 frames, one smooth looping sprint per row:
+Row 1: running towards the BOTTOM-LEFT of the screen (three-quarter front view).
+Row 2: running towards the TOP-LEFT of the screen (three-quarter back view).
+
+Frames: 1 left foot lands. 2 weight on the left leg, knee bent. 3 pushes off, both feet off the ground. 4 right foot lands. 5 weight on the right leg, knee bent. 6 pushes off, both feet off the ground. Body leaning well forward, long strides, elbows bent and pumping opposite to the legs, jacket tails flying, one hand holding his hat on in every frame.
+
+Head, chest, hips and feet all face the row's direction. Same man, same size, same clothes in every frame; evenly spaced in a grid with lots of empty space between frames; nothing cropped. Flat solid magenta (#FF00FF) background, no ground, no shadows, no text, labels or frame numbers.
+```
+
+## 28. Flames (attach reference/sheet-01-reference.png for the style)
+Written 2026-12-24, not generated yet. T5 in `ANIMATION-LIST.md`. BLACK background on purpose: transparency comes from the brightness, so no magenta fringe is left round the fire. Cut to `sprites/fx/flame-window.png`, `flame-roof.png`, `flame-ground.png`.
+```
+Pixel-art sprite sheet of FIRE for a 1920s isometric city game, in the same hand-painted pixel-art look as the attached image. 3 rows of 8 frames. Each row is one smooth looping animation, so frame 8 leads back into frame 1.
+
+Row 1: flames bursting out of a window and licking upwards, narrow at the bottom, tall and pointed.
+Row 2: a large, wide blaze as if a whole roof is burning: several tongues of flame at different heights, the tallest in the middle, with small detached flames breaking off at the top.
+Row 3: burning fuel spilled on the ground: a low, wide, flat pool of fire seen from above at the 2:1 isometric angle.
+
+Colours: pale yellow core, strong orange body, deep red tips. Crisp painted shapes with clear edges, no blur, no smoke, no sparks, no glow around the flames. The shape flickers and climbs from frame to frame, but the base stays exactly the same width and in the same place. Draw ONLY the fire: no window, wall, roof or ground.
+
+Frames the same size within each row, evenly spaced in a grid with clear empty space between them, bases on one baseline per row, nothing cropped. Flat pure black (#000000) background, no text, labels or frame numbers.
+```
