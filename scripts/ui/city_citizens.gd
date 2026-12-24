@@ -1251,6 +1251,14 @@ func walker_at(world_pt: Vector2, radius: float) -> Dictionary:
 	return best
 
 
+## Where someone is out walking, in lots (null when they're indoors or riding).
+func out_walking(person_id: int) -> Variant:
+	for w in walkers:
+		if w["pid"] == person_id and not w["gone"] and w["state"] != "ride":
+			return w["pos"]
+	return null
+
+
 ## "Mary Doyle, 34, waitress: going to work at Rosie's (waiting to cross)"
 func describe(w: Dictionary) -> String:
 	var p: Person = pop.people[w["pid"]]
