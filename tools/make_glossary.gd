@@ -1,0 +1,117 @@
+extends Node
+## Writes docs/GLOSSARY.md: every line in LineDefs, and which picture, walk
+## sheet and sound each kind of building and person has or still needs.
+## Run after changing LineDefs or adding city art, portraits or shop sounds:
+##   godot --headless --path . res://tools/make_glossary.tscn
+## tests/test_dialogue.tscn fails while the file is out of date.
+
+const PATH := "res://docs/GLOSSARY.md"
+const MISSING := "**needed**"
+
+## Kind of person -> [who, portrait kind, walk sheet folder, walk sheet kind,
+## LineDefs.GREET roles]. Same rules as Portraits.
+const PEOPLE := [
+	["Gangster, captain, recruit", "gangster", "gangsters", "gangster", "boss, captain, gangster, recruit, jailed"],
+	["Man in business", "businessman", "citizens", "businessman", "owner, paying, holdout, front, rival, landlord, citizen"],
+	["Working man", "workman", "citizens", "workman", "as above"],
+	["Young man", "young-man", "citizens", "young-man", "as above"],
+	["Older man", "older-man", "citizens", "older-man", "as above"],
+	["Woman", "woman", "citizens", "woman-day", "as above"],
+	["Woman, evening dress", "woman-evening", "citizens", "woman-evening", "as above"],
+	["Older woman", "older-woman", "citizens", "older-woman", "as above"],
+	["Child", "newsboy", "citizens", "newsboy", "child"],
+	["Policeman", "police", "citizens", "police", "police"],
+	["Priest", "priest", "citizens", "priest", "priest"],
+]
+
+
+func _ready() -> void:
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	f.store_string(build())
+	f.close()
+	print("wrote ", PATH)
+	get_tree().quit()
+
+
+static func build() -> String:
+	var o: Array[String] = ["# Glossary: who says what, and what each thing still needs", "",
+		"Written by `tools/make_glossary.tscn` from `scripts/data/line_defs.gd` and the asset folders. Change those, not this file, then run it again.", "",
+		"%d lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet." % count(), "",
+		"## Buildings", "", "The greeting is what an owner says who has no strong feelings about you.", "",
+		"| Building | Picture | Sound | Greeting |", "|---|---|---|---|"]
+	for key: String in Business.EconType.keys():
+		var art: Array = [IsoCityView.ECON_ART.get(key, "")] if key != "RESIDENCE" else IsoCityView.RESIDENCE_ART
+		art = IsoCityView.ECON_VARIANTS.get(key, art)
+		var have := art.filter(func(a): return ResourceLoader.exists("res://assets/art/sprites/%s.png" % a))
+		var picture := MISSING if have.is_empty() else ("`%s`" % have[0] if have.size() == 1 else "%d looks" % have.size())
+		var sounds: Array = CityAudio.SHOP_SOUNDS.get(key, [])
+		var sound := "none planned"
+		if not sounds.is_empty():
+			var found := sounds.filter(func(s): return not CityAudio._load_variants("shops", "shop_" + s, false).is_empty())
+			sound = "`shop_%s`" % found[0] if not found.is_empty() else "%s `shop_%s`" % [MISSING, sounds[0]]
+		var said: String = {"RESIDENCE": "see Greetings, landlord", "CHURCH": "see Greetings, priest"}.get(key, "")
+		o.append("| %s | %s | %s | %s |" % [BusinessDefs.display_name(Business.EconType[key]), picture, sound, said if said != "" else _said(LineDefs.BUSINESS.get(key, []))])
+
+	o.append_array(["", "## People", "", "| Who | Portraits | Walk sheet | Greetings used | Voice |", "|---|---|---|---|---|"])
+	for p in PEOPLE:
+		var faces: Dictionary = Portraits._index(Portraits.KINDS).get(p[1], {})
+		var n := 0
+		for skin in faces:
+			n += faces[skin].size()
+		var walks: Array = Portraits._index("res://assets/art/sprites/%s/" % p[2]).keys().filter(func(k): return k.begins_with(p[3]))
+		o.append("| %s | %s | %s | %s | %s |" % [p[0], "%d (%s)" % [n, ", ".join(faces.keys())] if n > 0 else MISSING,
+			"`%s`" % "`, `".join(walks) if not walks.is_empty() else MISSING, p[4], MISSING])
+
+	o.append_array(["", "## Greetings", "", "Said when someone is picked. `greet/<who>/<mood>/<number>`", "", "| Who | Mood | Lines |", "|---|---|---|"])
+	for who in LineDefs.GREET:
+		for mood in LineDefs.GREET[who]:
+			o.append("| %s | %s | %s |" % [who, mood, _said(LineDefs.GREET[who][mood])])
+
+	o.append_array(["", "## Taking an order", "", "`accept/<action>/<number>`", "", "| Order | Lines |", "|---|---|"])
+	for a in LineDefs.ACCEPT:
+		o.append("| %s | %s |" % [_action(a), _said(LineDefs.ACCEPT[a])])
+
+	o.append_array(["", "## How it went", "", "`outcome/<action>/<outcome>/<who>/<mood>/<number>`, without the mood where there is only one tone. An outcome an action has no lines for uses the ones under Any order, or Any money move.", "",
+		"| Order | Outcome | Who | Mood | Lines |", "|---|---|---|---|---|"])
+	for a in LineDefs.OUTCOMES:
+		for outcome in LineDefs.OUTCOMES[a]:
+			var sides: Dictionary = LineDefs.OUTCOMES[a][outcome]
+			for side in sides:
+				var who: String = {"doer": "your man", "victim": "the owner"}.get(side, LineDefs.STOCK["police" if a == "bribe" else side][0] if a in ["donate", "bribe"] and side != "doer" else side)
+				if side == "doer" and (a == "money" or ActionCatalog.is_money(a)):
+					who = "Francie"
+				if sides[side] is Array:
+					o.append("| %s | %s | %s | | %s |" % [_action(a), _words(outcome), who, _said(sides[side])])
+				else:
+					for mood in sides[side]:
+						o.append("| %s | %s | %s | %s | %s |" % [_action(a), _words(outcome), who, mood, _said(sides[side][mood])])
+
+	o.append_array(["", "## The police", "", "`police/<event>/<who>/<number>`", "", "| Event | Who | Lines |", "|---|---|---|"])
+	for event in LineDefs.POLICE:
+		for side in LineDefs.POLICE[event]:
+			o.append("| %s | %s | %s |" % [event, "the man taken" if side == "victim" else "the police", _said(LineDefs.POLICE[event][side])])
+	return "\n".join(o) + "\n"
+
+
+## How many lines there are, in any LineDefs table or part of one.
+static func count(at: Variant = null) -> int:
+	if at == null:
+		at = [LineDefs.GREET, LineDefs.BUSINESS, LineDefs.ACCEPT, LineDefs.OUTCOMES, LineDefs.POLICE]
+	if at is String:
+		return 1
+	var n := 0
+	for v in (at.values() if at is Dictionary else at):
+		n += count(v)
+	return n
+
+
+static func _said(lines: Array) -> String:
+	return "<br>".join(lines) if not lines.is_empty() else MISSING
+
+
+static func _action(id: String) -> String:
+	return {"any": "Any order", "money": "Any money move"}.get(id, ActionCatalog.action_name(id))
+
+
+static func _words(id: String) -> String:
+	return id.replace("_", " ")

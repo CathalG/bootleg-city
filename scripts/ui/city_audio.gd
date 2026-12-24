@@ -43,6 +43,7 @@ const SPEAKEASY_TYPES := ["BAR", "NIGHTCLUB", "RESTAURANT", "CAFE"]
 ## Louder after dark (the rest quieten as they shut).
 const NIGHT_SHOPS := ["bar", "speakeasy", "nightclub", "pool_hall"]
 const SHOP_LEVEL := 0.7
+const PICKED_LEVEL := 0.6         ## least a picked building is heard at
 const MAX_SHOPS := 6               ## shop loops playing at once
 const MAX_PER_SOUND := 2           ## of any one kind (three bars in view: the two nearest)
 const SHOP_PICK_EVERY := 0.3       ## seconds between re-choosing which shops are heard
@@ -221,12 +222,14 @@ func _step_shops(delta: float, near: float, night: float, k: float) -> void:
 	_pick_left -= delta
 	if _pick_left <= 0.0:
 		_pick_left = SHOP_PICK_EVERY
-		_pick_shops(near > 0.01)
+		_pick_shops(near > 0.01 or _picked_id() != "")
 	var origin := view.get_global_rect().position
 	for id: String in _shops.keys():
 		var e: Dictionary = _shops[id]
 		var time_of_day := (0.6 + 0.4 * night) if NIGHT_SHOPS.has(e["sound"]) else (1.0 - 0.75 * night)
 		var target: float = near * time_of_day if e["want"] else 0.0
+		if e["want"] and id == _picked_id():      ## heard from any height, whatever the hour
+			target = maxf(target, PICKED_LEVEL)
 		e["gain"] = lerpf(e["gain"], target, k)
 		var p: AudioStreamPlayer2D = e["player"]
 		p.position = origin + view.to_screen(IsoCityView.world(e["lot"].x, e["lot"].y))
@@ -236,7 +239,15 @@ func _step_shops(delta: float, near: float, night: float, k: float) -> void:
 			_shops.erase(id)
 
 
+## The building picked on the map, "" for none.
+func _picked_id() -> String:
+	if view.inspect_block == null or view.inspect_slot < 0 or view.inspect_slot >= view.inspect_block.businesses.size():
+		return ""
+	return view.inspect_block.businesses[view.inspect_slot].business_id
+
+
 ## Choose the shops nearest the middle of the screen, a couple of each kind.
+## The picked building always comes first.
 func _pick_shops(audible: bool) -> void:
 	var chosen := {}
 	if audible and not _shop_streams.is_empty():
@@ -255,7 +266,7 @@ func _pick_shops(audible: bool) -> void:
 				var s := view.to_screen(IsoCityView.world(lot.x, lot.y))
 				if not seen.has_point(s):
 					continue
-				found.append([s.distance_squared_to(centre), b.business_id, sound, lot])
+				found.append([s.distance_squared_to(centre) if b.business_id != _picked_id() else -1.0, b.business_id, sound, lot])
 		found.sort_custom(func(a, b): return a[0] < b[0])
 		var per := {}
 		for f in found:

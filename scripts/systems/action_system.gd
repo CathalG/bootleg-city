@@ -306,8 +306,10 @@ static func weekly_world() -> void:
 
 # ---------------------------------------------------------------- resolve
 
-static func _r(ok: bool, text: String, block_id: String) -> Dictionary:
-	return {"ok": ok, "text": text, "block_id": block_id}
+## outcome: how it went, in one word (a LineDefs.OUTCOMES key), for the people
+## who speak about it.
+static func _r(ok: bool, text: String, block_id: String, outcome := "") -> Dictionary:
+	return {"ok": ok, "text": text, "block_id": block_id, "outcome": outcome if outcome != "" else ("done" if ok else "failed")}
 
 
 static func _label(b: Business) -> String:
@@ -416,7 +418,7 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 		if action == "scout" and why == "Your report on it is still fresh.":
 			why = ""
 		if why != "":
-			return _r(false, "%s at %s called off: %s" % [ActionCatalog.action_name(action), bid, why.to_lower()], bid)
+			return _r(false, "%s at %s called off: %s" % [ActionCatalog.action_name(action), bid, why.to_lower()], bid, "called_off")
 		var b: Business = block.businesses[slot]
 		match action:
 			"intimidate": return _intimidate(gang, mode, block, b)
@@ -436,7 +438,7 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 	else:
 		var why := block_problem(action, block, gang)
 		if why != "":
-			return _r(false, "%s at %s called off: %s" % [ActionCatalog.action_name(action), bid, why.to_lower()], bid)
+			return _r(false, "%s at %s called off: %s" % [ActionCatalog.action_name(action), bid, why.to_lower()], bid, "called_off")
 		match action:
 			"donate": return _donate(gang, mode, block, order.get("option", ""))
 			"bribe": return _bribe(gang, block, order.get("option", ""))
@@ -499,7 +501,7 @@ static func _kill(gang: GangData, mode: String, block: Block, b: Business, rng: 
 	if rng.randf() > clampf(chance, 0.1, 0.95):
 		b.resistance = minf(1.0, b.resistance + 0.1)
 		HeatSystem.add_heat(gang, 4.0, b, block)
-		return _r(false, "the hit on %s (%s, %s) failed. Scared but angry, and talking to the cops." % [name, _label(b), block.block_id], block.block_id)
+		return _r(false, "the hit on %s (%s, %s) failed. Scared but angry, and talking to the cops." % [name, _label(b), block.block_id], block.block_id, "failed")
 	var heir := _succeed(b, who)
 	b.resistance = rng.randf_range(0.03, 0.15)
 	return _r(true, "killed %s, owner of the %s at %s. %s takes over, terrified." % [name, _label(b), block.block_id, heir], block.block_id)
@@ -552,9 +554,9 @@ static func _raid(gang: GangData, mode: String, block: Block, b: Business, rng: 
 		if rng.randf() < 0.35:
 			b.status = Business.Status.RESISTING
 			b.resisting_against_gang_id = gang.gang_id
-			return _r(false, "robbed your own %s at %s for %s. They've stopped paying: you'll have to win them back." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id)
+			return _r(false, "robbed your own %s at %s for %s. They've stopped paying: you'll have to win them back." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id, "own_lost")
 		b.resistance = maxf(0.0, b.resistance - 0.1)
-		return _r(true, "robbed your own %s at %s for %s. They got the message and keep paying." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id)
+		return _r(true, "robbed your own %s at %s for %s. They got the message and keep paying." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id, "own_kept")
 	_soften(b, _soften_amount("raid", mode, b, gang))
 	return _r(true, "raided the %s at %s for %s." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id)
 
@@ -591,7 +593,7 @@ static func _attack(gang: GangData, mode: String, block: Block, b: Business, opt
 	if was_office and rival != null:
 		eliminate(rival_id)
 		text += " Their headquarters is gone: %s is finished." % rival_name
-	return _r(true, text, block.block_id)
+	return _r(true, text, block.block_id, "took" if option == "take" else "destroyed")
 
 
 ## A gang lost its headquarters: everything it held is free for the taking.
@@ -645,7 +647,7 @@ static func _donate(gang: GangData, mode: String, block: Block, kind: String) ->
 	if d.is_empty():
 		return _r(false, "no donation chosen.", block.block_id)
 	if gang.cash < d["cost"]:
-		return _r(false, "couldn't afford the %s donation." % d["name"].to_lower(), block.block_id)
+		return _r(false, "couldn't afford the %s donation." % d["name"].to_lower(), block.block_id, "broke")
 	gang.cash -= d["cost"]
 	var m: Dictionary = ActionCatalog.MODES[mode]
 	var g := gang.gang_id
@@ -672,7 +674,7 @@ static func _bribe(gang: GangData, block: Block, tier_id: String) -> Dictionary:
 	match tier_id:
 		"grease":
 			if gang.cash < d["cost"]:
-				return _r(false, "couldn't afford to grease the precinct.", bid)
+				return _r(false, "couldn't afford to grease the precinct.", bid, "broke")
 			gang.cash -= d["cost"]
 			gang.heat = maxf(0.0, gang.heat + d["heat"])
 			return _r(true, "greased the precinct (heat down %d)." % int(-d["heat"]), bid)
@@ -707,7 +709,7 @@ static func _upgrade(gang: GangData, block: Block, b: Business, cost: int) -> Di
 	if cost <= 0:
 		cost = upgrade_price(b)
 	if gang.cash < cost:
-		return _r(false, "couldn't afford to upgrade the %s at %s." % [_label(b), block.block_id], block.block_id)
+		return _r(false, "couldn't afford to upgrade the %s at %s." % [_label(b), block.block_id], block.block_id, "broke")
 	gang.cash -= cost
 	b.upgrades.append("level %d" % (b.upgrades.size() + 1))
 	b.gross_income = int(round(b.gross_income * ActionCatalog.UPGRADE_GAIN))
@@ -744,7 +746,7 @@ static func _open_business(gang: GangData, block: Block, b: Business, cost: int)
 	if cost <= 0:
 		cost = open_business_price(block, b, gang)
 	if gang.cash < cost:
-		return _r(false, "couldn't afford to buy the %s at %s." % [_label(b), block.block_id], block.block_id)
+		return _r(false, "couldn't afford to buy the %s at %s." % [_label(b), block.block_id], block.block_id, "broke")
 	var rebuilt := b.status == Business.Status.DESTROYED
 	if rebuilt:
 		b.destroyed_on_turn = -1
@@ -761,7 +763,7 @@ static func _open_racket(gang: GangData, block: Block, b: Business, racket: Stri
 	if r.is_empty() or not r["fronts"].has(b.econ_type):
 		return _r(false, "that racket doesn't fit the %s at %s." % [_label(b), block.block_id], block.block_id)
 	if gang.cash < r["cost"]:
-		return _r(false, "couldn't afford to set up the %s." % r["name"].to_lower(), block.block_id)
+		return _r(false, "couldn't afford to set up the %s." % r["name"].to_lower(), block.block_id, "broke")
 	gang.cash -= r["cost"]
 	b.racket_id = racket
 	return _r(true, "opened a %s behind the %s at %s (about %s a week)." % [r["name"].to_lower(), _label(b), block.block_id, HudStyle.money(RacketDefs.weekly_income(b, block, _grid()))], block.block_id)

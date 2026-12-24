@@ -7,6 +7,7 @@ extends Control
 ##   CrewRow     bottom left: Francie and a portrait per captain
 ##   OrderBar    bottom: actions left, the order stack, Start week
 ##   DetailPane  right: one page on whatever is picked, plus People and Businesses
+##   SpeakerPane bottom right of the map: whoever is picked, or did something, talking
 ## Planning is three moves: pick someone, pick an action, pick a place. With a
 ## building already picked, the action is enough.
 ##
@@ -30,6 +31,7 @@ var order_bar: OrderBar
 var pane: DetailPane
 var personnel: PersonnelScreen       ## P: weapons, cars and thugs
 var extort_area: ExtortArea
+var speaker: SpeakerPane
 
 var overlay := "turf"
 var aiming := ""                     ## ActionCatalog id waiting for a click on the map
@@ -172,6 +174,13 @@ func _build_map_widgets() -> void:
 	_tag = _map_tag(Deco.PAPER, Deco.DARK)
 	corner.add_child(_legend)
 	corner.add_child(_tag)
+	speaker = SpeakerPane.new()
+	speaker.size_flags_horizontal = Control.SIZE_SHRINK_END
+	speaker.line_started.connect(func(line):
+		if speaker.is_playing():
+			_focus_lot(line["block_id"], line["slot"]))
+	speaker.finished.connect(func(): _focus_lot("", -1))
+	corner.add_child(speaker)
 	planning.add_child(corner)
 
 	_notice_box = _map_tag(Color(Deco.PANEL, 0.96), Deco.INK)
@@ -515,6 +524,23 @@ func _on_page_opened(page: Dictionary, followed: bool) -> void:
 			me.active_crew_idx = me.crews.find(_picked_crew())
 	_find_reach()
 	_refresh_all()
+	speaker.say(_greeting(page))
+
+
+## What the person on a page says as it opens ({} for pages about no one).
+func _greeting(page: Dictionary) -> Dictionary:
+	match page["kind"]:
+		"boss":
+			return Dialogue.boss_greeting()
+		"crew":
+			return Dialogue.greeting(_picked_crew().captain.person()) if _picked_crew() != null else {}
+		"person":
+			return Dialogue.greeting(GameState.population.get_person(page["id"]))
+		"lot":
+			var b: Business = page["block"].businesses[page["slot"]]
+			if b.status != Business.Status.DESTROYED:
+				return Dialogue.greeting(Dialogue.speaker_for(b), b)
+	return {}
 
 
 ## Light a lot on the map. The pane shows its details, so the map's own card stays away.
@@ -775,6 +801,7 @@ func _plan(order: Dictionary) -> void:
 	if not spot.is_empty():
 		var at := city_view.lot_screen(spot[0], spot[1]).clamp(Vector2.ZERO, city_view.size)
 		order_bar.land(city_view.global_position + at)
+	speaker.say(Dialogue.accepted(order))
 
 
 # ---------------------------------------------------------------- extortion
@@ -855,6 +882,10 @@ static func _tally(me: GangData) -> Dictionary:
 func _show_week(result: Dictionary) -> void:
 	pane.last_week = result
 	pane.open({"kind": "week"})
+	var lines: Array = []
+	for r in result["results"]:
+		lines.append_array(Dialogue.scene(r))
+	speaker.play(lines)
 
 
 func _on_heat_event(gang_id: String, log: Dictionary) -> void:
@@ -869,6 +900,12 @@ func _on_heat_event(gang_id: String, log: Dictionary) -> void:
 		news.append("%s: lost %d hoods to arrests." % [who, log["attrition_lost"]])
 	for text in news:
 		_heat_news.append({"gang_id": gang_id, "text": text, "block_id": "", "ok": false, "police": true})
+	if gang_id == GameState.player_gang_id:
+		## In the order they were added above.
+		var kinds := ["indicted", "raided", "arrested"].filter(func(k): return log.get("attrition_lost", 0) > 0 if k == "arrested" else log.get(k, false))
+		for i in kinds.size():
+			_heat_news[_heat_news.size() - kinds.size() + i].merge({"action": "police", "outcome": kinds[i],
+				"people": log.get("arrested_ids", []) if kinds[i] == "arrested" else []})
 
 
 # ---------------------------------------------------------------- the rest
