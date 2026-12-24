@@ -305,6 +305,12 @@ var _hover_citizen := {}           ## the citizen under the mouse, for the name 
 var _hover_wait := 0.0
 var _gap_movers := []              ## gap index -> [[depth, thing, kind 0 car / 1 walker / 2 prop], ...], rebuilt each frame
 var _seen_last := Rect2()
+var _gap_static := []              ## gap index -> the things in it that never move, near the screen, back to front
+var _gap_signals := {}             ## gaps with a traffic light among them
+var _static_all := []              ## every such thing: [gap, [depth, thing, kind], rect in world px to look for on screen]
+var _static_for := []              ## what _static_all was built from
+var _static_seen := Rect2()        ## the part of the map _gap_static covers
+var _lights_were_on := false
 var _prop_list := []
 var _props_for: CityGrid = null
 
@@ -975,6 +981,7 @@ func _redraw_all() -> void:
 		redraw_orders()
 		_ensure_bands()
 		var lights_on: bool = mood["lights"] > 0.01
+		_lights_were_on = lights_on
 		for block: Block in grid.blocks.values():
 			var item: Node2D = _block_items.get(block.block_id)
 			if item == null:
@@ -2193,11 +2200,15 @@ func _process(delta: float) -> void:
 		# the GPU-side light every frame, and re-records the layers that bake the
 		# light in (trees, markers) twice a second, so the cycle costs next to nothing.
 		_mood_redraw += delta
-		if _mood_ease < 5.0 or _mood_t >= 1.0 or _mood_redraw > 0.5:
-			_mood_redraw = 0.0
-			redraw_all()
+		var lights_on: bool = mood["lights"] > 0.01
+		if _mood_ease < 5.0 or _mood_t >= 1.0 or lights_on != _lights_were_on:
+			redraw_all()                       ## (windows lighting up or going out re-record the buildings)
 		else:
 			_apply_mood_light()
+			if _mood_redraw > 0.5:
+				_mood_redraw = 0.0
+				for layer in _gap_layers:
+					layer.queue_redraw()
 	elif cycle_on and grid != null:
 		_cycle_hold += delta
 		if _cycle_hold >= CYCLE_HOLD:
@@ -2320,26 +2331,6 @@ func _sort_movers() -> void:
 	orders.each_mover(func(at: Vector2, m: Dictionary, moving: bool):
 		if seen.has_point(world(at.x, at.y)):
 			_gap_movers[_mover_gap(at)].append([at.x + at.y, m, 7 if moving else 8]))
-	# Street trees, lamps and benches stand in the same gaps as the traffic and
-	# are sorted with it, so a car in front of a tree is drawn in front of it.
-	var tall := seen.grow(UNIT_W * 1.5)
-	for prop in _props():
-		var g: int = prop.get("gap", -1)
-		if g < 0:
-			continue
-		var at: Vector2 = prop["at"]
-		if tall.has_point(world(at.x, at.y)):
-			_gap_movers[mini(g, gaps - 1)].append([at.x + at.y, prop, 2])
-	# Overhead tram wires and their poles (static, like the props).
-	for item: Array in _overhead():
-		var r: Rect2 = item[3]
-		if tall.intersects(r):
-			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5 if item[2].has("tex") else 2])
-	# The elevated motorway: deck pieces and piers (static), and the cars on it.
-	for item: Array in motorway.items():
-		var r: Rect2 = item[3]
-		if tall.intersects(r):
-			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5])
 	# Deck cars are drawn MOTOR_H above their ground point, so they are culled
 	# by where they appear (by their ground point, the ones near the bottom of
 	# the screen vanished). Cars that overlap on screen go in one gap, the
@@ -2360,36 +2351,77 @@ func _sort_movers() -> void:
 			if d[2] > c[2] and absf(d[3].x - c[3].x) < reach_x and absf(d[3].y - c[3].y) < reach_y:
 				c[2] = d[2]
 		_gap_movers[c[2]].append([c[0], c[1], 6])
-	# Traffic lights: a post on two corners of each lit junction, one for each direction.
-	for j: Vector2i in _signal_list():
-		for axis in 2:
-			var at := _signal_at(j, axis)
-			if seen.has_point(world(at.x, at.y)):
-				_gap_movers[_mover_gap(at)].append([at.x + at.y, [j, axis, at], 3])
+	var fresh := _sort_statics(seen, gaps)
 	var moved := seen != _seen_last
 	_seen_last = seen
 	var busy := {}
 	for k in gaps:
 		var list: Array = _gap_movers[k]
-		if list.is_empty():
+		if list.is_empty() and _gap_static[k].is_empty():
 			continue
 		if list.size() > 1:
 			list.sort_custom(func(a, b): return a[0] < b[0])
-		var live := moved
-		for m in list:
-			if m[2] != 2 and m[2] != 5 and m[2] != 8:
-				live = true
-				break
-		# busy: true while a car or walker is in it, false for props alone. A gap
-		# that had traffic last frame redraws once more, or the car that just
-		# left it would stay frozen there (the "popping" cars).
-		busy[k] = _has_mover(list)
-		if live or not _gap_busy.has(k) or _gap_busy[k]:
+		# busy: true while a car, walker or light is in it, false for props alone.
+		# A gap that had traffic last frame redraws once more, or the car that
+		# just left it would stay frozen there (the "popping" cars).
+		busy[k] = _gap_signals.has(k) or _has_mover(list)
+		if busy[k] or (moved and not list.is_empty()) or not _gap_busy.has(k) or _gap_busy[k]:
 			_gap_layers[k].queue_redraw()
 	for k in _gap_busy:
 		if not busy.has(k) and k < gaps:
 			_gap_layers[k].queue_redraw()   ## emptied: clear what it drew last frame
 	_gap_busy = busy
+	if fresh:
+		for layer in _gap_layers:
+			layer.queue_redraw()
+
+
+## The street furniture that shares the gaps with the traffic but never moves:
+## trees, lamps, benches, tram wires, the motorway's deck and piers, traffic
+## lights. Sorted into gaps once and kept until the screen leaves that part of
+## the map (in steps of STATIC_STEP), so a frame only sorts what moves; the two
+## lists are merged as they are drawn. Returns true when it sorted them again.
+const STATIC_STEP := 128.0          ## world px
+func _sort_statics(seen: Rect2, gaps: int) -> bool:
+	var props := _props()
+	var wires := _overhead()
+	var deck := motorway.items()
+	var lights := _signal_list()
+	var made_from := [grid.get_instance_id(), props.size(), wires.size(), deck.size(), lights.size(), gaps]
+	var lo := (seen.position / STATIC_STEP).floor() * STATIC_STEP
+	var hi := (seen.end / STATIC_STEP).ceil() * STATIC_STEP
+	var part := Rect2(lo, hi - lo)
+	if made_from == _static_for and part == _static_seen:
+		return false
+	if made_from != _static_for:
+		_static_for = made_from
+		_static_all.clear()
+		for prop in props:
+			var g: int = prop.get("gap", -1)
+			if g >= 0:
+				var at: Vector2 = prop["at"]
+				_static_all.append([mini(g, gaps - 1), [at.x + at.y, prop, 2], Rect2(world(at.x, at.y), Vector2.ZERO).grow(UNIT_W * 1.5)])
+		for item: Array in wires:
+			_static_all.append([mini(item[0], gaps - 1), [item[1], item[2], 5 if item[2].has("tex") else 2], item[3]])
+		for item: Array in deck:
+			_static_all.append([mini(item[0], gaps - 1), [item[1], item[2], 5], item[3]])
+		# a light's post on two corners of each lit junction, one for each direction
+		for j: Vector2i in lights:
+			for axis in 2:
+				var at := _signal_at(j, axis)
+				_static_all.append([_mover_gap(at), [at.x + at.y, [j, axis, at], 3], Rect2(world(at.x, at.y), Vector2.ZERO).grow(UNIT_W)])
+		_static_all.sort_custom(func(a, b): return a[1][0] < b[1][0])
+	_static_seen = part
+	_gap_signals.clear()
+	_gap_static.resize(gaps)
+	for k in gaps:
+		_gap_static[k] = []
+	for e: Array in _static_all:
+		if part.intersects(e[2], true):
+			_gap_static[e[0]].append(e[1])
+			if e[1][2] == 3:
+				_gap_signals[e[0]] = true
+	return true
 
 
 ## Where junction j's light for traffic along axis stands: on the corner to
@@ -2427,25 +2459,37 @@ func _draw_signal(item: Array) -> void:
 
 static func _has_mover(list: Array) -> bool:
 	for m in list:
-		if m[2] != 2 and m[2] != 5 and m[2] != 8:
+		if m[2] != 8:
 			return true
 	return false
 
 
 func _draw_gap(i: int) -> void:
 	_c = _gap_layers[i]
-	if grid == null or not traffic or i >= _gap_movers.size():
+	if grid == null or not traffic or i >= _gap_movers.size() or i >= _gap_static.size():
 		return
-	for m in _gap_movers[i]:
-		match m[2]:
-			0: _draw_car(m[1])
-			1: _draw_walker(m[1])
-			4: citizens.draw_walker(m[1])
-			6: motorway.draw_car(m[1])
-			3: _draw_signal(m[1])
-			7, 8: orders.draw_mover(m[1])
-			5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(shade(m[1].get("light", 1.0))))
-			_: _draw_prop(m[1])
+	var fixed: Array = _gap_static[i]
+	var n := 0
+	for m: Array in _gap_movers[i]:
+		while n < fixed.size() and fixed[n][0] <= m[0]:
+			_draw_in_gap(fixed[n])
+			n += 1
+		_draw_in_gap(m)
+	while n < fixed.size():
+		_draw_in_gap(fixed[n])
+		n += 1
+
+
+func _draw_in_gap(m: Array) -> void:
+	match m[2]:
+		2: _draw_prop(m[1])
+		0: _draw_car(m[1])
+		1: _draw_walker(m[1])
+		4: citizens.draw_walker(m[1])
+		6: motorway.draw_car(m[1])
+		3: _draw_signal(m[1])
+		7, 8: orders.draw_mover(m[1])
+		5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(shade(m[1].get("light", 1.0))))
 
 
 ## A diagonal's own layer: the street props in the gap behind it. Its blocks
@@ -3233,27 +3277,35 @@ func _park_props(block: Block, rng: RandomNumberGenerator) -> void:
 
 
 func _draw_prop(prop: Dictionary) -> void:
-	if prop.has("rect"):
-		_blit(prop["tex"], prop["rect"], prop["flip"], _amb(Color.WHITE))   ## park railings
-		return
+	if not prop.has("rect"):
+		_place_prop(prop)
+	if prop.has("shadow"):
+		_c.draw_texture_rect(_glow, prop["shadow"], false, Color(0.05, 0.07, 0.03, 0.45 * mood.get("shadow", 1.0)))
+	_blit(prop["tex"], prop["rect"], prop["flip"], _amb(prop.get("tint", Color.WHITE)))
+
+
+## Where a prop's sprite goes, worked out the first time it is drawn: "tex",
+## "rect", and for trees "tint" and "shadow". (Park railings come with theirs.)
+func _place_prop(prop: Dictionary) -> void:
 	var tex: Texture2D = _tex[prop["art"]]
 	var w: float = UNIT_W * prop["width"]
 	var h := tex.get_height() * w / tex.get_width()
 	var p := world(prop["at"].x, prop["at"].y)
+	prop["tex"] = tex
 	## "foot": how far down the sprite its ground point sits (0.9 trees, 0.5 for a flat park lot)
 	var foot: float = prop["foot"]
 	if foot < 0.6:
 		## A park lot: its painted ground diamond's bottom corner sits on the square's bottom corner.
 		var bottom := world(prop["at"].x + w / UNIT_W * 0.5, prop["at"].y + w / UNIT_W * 0.5)
-		_blit(tex, Rect2(Vector2(p.x - w * 0.5, bottom.y - h), Vector2(w, h)), prop["flip"], _amb(Color.WHITE))
+		prop["rect"] = Rect2(Vector2(p.x - w * 0.5, bottom.y - h), Vector2(w, h))
 		return
 	if prop.get("shade", false):
 		## soft shadow of the crown, thrown down and right (light from the upper left)
 		var sh := Vector2(w * 0.42, w * 0.2)
 		var c := p + Vector2(w * 0.12, w * 0.02)
-		_c.draw_texture_rect(_glow, Rect2(c - sh, sh * 2.0), false, Color(0.05, 0.07, 0.03, 0.45 * mood.get("shadow", 1.0)))
-	var tint := (Color(0.95, 1.0, 0.9) if prop.get("lush", false) else TREE_TINT) if prop.get("shade", false) else Color.WHITE
-	_blit(tex, Rect2(Vector2(p.x - w * 0.5, p.y - h * foot), Vector2(w, h)), prop["flip"], _amb(tint))
+		prop["shadow"] = Rect2(c - sh, sh * 2.0)
+		prop["tint"] = Color(0.95, 1.0, 0.9) if prop.get("lush", false) else TREE_TINT
+	prop["rect"] = Rect2(Vector2(p.x - w * 0.5, p.y - h * foot), Vector2(w, h))
 
 
 ## Hoods walking their turf: two on every owned block, and a few strays.
@@ -3690,9 +3742,17 @@ func _room_ahead(car: Dictionary, delta: float) -> float:
 	var cell := Vector2i(floori(p.x), floori(p.y))
 	var best := INF
 	var blocker = null
-	for dx in range(-1, 2):
-		for dy in range(-1, 2):
-			for e in _near.get(cell + Vector2i(dx, dy), []):
+	# only the cells its path ahead runs through, not all nine round it
+	var x0 := maxi(cell.x - 1, floori(p.x + minf(h.x, 0.0) * LOOK - SIDE))
+	var x1 := mini(cell.x + 1, floori(p.x + maxf(h.x, 0.0) * LOOK + SIDE))
+	var y0 := maxi(cell.y - 1, floori(p.y + minf(h.y, 0.0) * LOOK - SIDE))
+	var y1 := mini(cell.y + 1, floori(p.y + maxf(h.y, 0.0) * LOOK + SIDE))
+	for cx in range(x0, x1 + 1):
+		for cy in range(y0, y1 + 1):
+			var here = _near.get(Vector2i(cx, cy))
+			if here == null:
+				continue
+			for e in here:
 				var other: Dictionary = e[1]
 				if is_same(other, car):
 					continue
@@ -4173,10 +4233,18 @@ func _draw_pin(b: Business, tip: Vector2, r_px: float, queued: bool) -> bool:
 ## Status pins above each building, drawn at a fixed screen size.
 func _draw_markers() -> void:
 	var r_px := clampf(5.0 * zoom / 0.5, 3.0, 7.0)
+	## the screen, plus room for a block's far lots, its tallest roofs and the pins themselves
+	var near := Rect2(to_world(Vector2.ZERO), size / zoom).grow(PICK_RISE + UNIT_W * 3.0 + 60.0 / zoom)
 	for block: Block in grid.blocks.values():
 		var marks: Array = marked_slots.get(block.block_id, [])
+		# Most lots carry no pin, and working out where one would stand is the
+		# slow part, so those (and blocks off the screen) are passed over first.
+		if not near.has_point(world(_origin(block).x + 1.5, _origin(block).y + 1.5)):
+			continue
 		for i in range(mini(RING.size(), block.businesses.size())):
 			var b: Business = block.businesses[i]
+			if b.status == Business.Status.NEUTRAL and not marks.has(i):
+				continue
 			var anchor := lot_top(block, i)
 			var s := to_screen(anchor) + Vector2(0, -r_px - 2)
 			if _draw_pin(b, to_screen(anchor), r_px, marks.has(i)):
