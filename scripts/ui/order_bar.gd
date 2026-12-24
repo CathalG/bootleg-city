@@ -15,6 +15,8 @@ var _count: Label
 var _heads: Label
 var _stack: Control
 var _go: Deco.Hit
+var _go_word: Label
+var _left: Deco.Hit
 var _cards: Array[Card] = []
 
 
@@ -48,6 +50,7 @@ func _init() -> void:
 	var left := Deco.Hit.new(wheel, normal, hover)
 	left.tooltip_text = "One action per gangster and per car each week. Unspent actions are lost.\nYour own money moves cost none."
 	left.pressed.connect(func(): boss_page.emit())
+	_left = left
 	row.add_child(left)
 
 	_stack = Control.new()
@@ -66,9 +69,17 @@ func _init() -> void:
 		s.content_margin_left = 42
 		s.content_margin_right = 42
 	_go = Deco.Hit.new(word, g, gh)
-	_go.tooltip_text = "Carry out every order, collect the money and see what the police do (Enter)"
+	_go_word = word
+	set_skipping(false)
 	_go.pressed.connect(func(): start_week.emit())
 	row.add_child(_go)
+
+
+## While the week is being played out, the big button skips to its end.
+func set_skipping(on: bool) -> void:
+	_go_word.text = "Skip to end of week" if on else "Start week"
+	_go.tooltip_text = "See the newspaper (Enter)" if on else "Carry out every order, collect the money and see what the police do (Enter)"
+	_left.disabled = on
 
 
 ## picked: index of the order whose page is open, or -1.

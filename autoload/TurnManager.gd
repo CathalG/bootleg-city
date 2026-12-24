@@ -18,7 +18,7 @@ var pending_orders: Array = []   ## {type, block_id, action?}
 ## {gang_id, text, block_id, ok}. block_id may be "" (no map location).
 ## The player's orders add what Dialogue and the watch phase need: {action,
 ## outcome, slot, option, person_id (the man sent), victim_id (the owner at the
-## time)}, and for extortion targets: [{block_id, slot, person_id, outcome}].
+## time), rival_id (the gang that held the place)}, and for extortion targets: [{block_id, slot, person_id, outcome}]. Rivals' moves carry {action, outcome, slot, rival_id} for Newspaper.
 var last_results: Array = []
 
 
@@ -207,6 +207,7 @@ func _do_extort_block(gang: GangData, block: Block) -> void:
 	if refused > 0:
 		text += " (%d holdouts refused)" % refused
 	_log_result(gang, text + ".", block.block_id, won > 0)
+	_tell_paper(gang, {"action": "squeeze", "outcome": "done" if won > 0 else "failed", "slot": block.businesses.find(targets[0])})
 
 
 ## Per-business extortion (the player's drag-select order): each target is
@@ -258,12 +259,21 @@ func _do_extort_list(gang: GangData, crew: Crew, targets: Array) -> void:
 
 
 func _do_siege(gang: GangData, block: Block, biz: Business, committed: int) -> void:
+	var holder := biz.owner_gang_id
 	var result := TerritorySystem.attempt_siege(biz, gang, committed, GameState.grid, block, GameState.rng)
 	if result["success"]:
 		_log_result(gang, "took down a front at %s (%d strength committed)." % [block.block_id, committed], block.block_id, true)
+		_tell_paper(gang, {"action": "siege", "outcome": "took", "slot": block.businesses.find(biz), "rival_id": holder})
 		_collapse_if_no_fronts(result["defeated_gang_id"])
 	else:
 		_log_result(gang, "assault on the front at %s was repelled." % block.block_id, block.block_id, false)
+		_tell_paper(gang, {"action": "siege", "outcome": "failed", "slot": block.businesses.find(biz), "rival_id": holder})
+
+
+## A rival's move gets the same labels as the player's orders, for the newspaper.
+func _tell_paper(gang: GangData, about: Dictionary) -> void:
+	if not gang.is_player:
+		last_results.back().merge(about)
 
 
 func _collapse_if_no_fronts(gang_id: String) -> void:
@@ -290,6 +300,7 @@ func _collapse_if_no_fronts(gang_id: String) -> void:
 		gang.is_eliminated = true
 	var subject := "You" if gang.is_player else gang.display_name
 	last_results.append({"gang_id": gang_id, "text": "%s: lost the last front. %d businesses stopped paying and are up for grabs." % [subject, freed], "block_id": "", "ok": false})
+	_tell_paper(gang, {"action": "collapse", "outcome": "done"})
 
 
 func _resolve_player_orders() -> void:
@@ -330,6 +341,7 @@ func _resolve_player_orders() -> void:
 				var slot: int = o.get("slot", -1)
 				var biz: Business = block.businesses[slot] if block != null and slot >= 0 and slot < block.businesses.size() else null
 				var owner: Person = GameState.population.owner_of(biz.business_id) if biz != null else null
+				var holder := biz.owner_gang_id if biz != null else ""
 				var held_out := biz != null and biz.status == Business.Status.RESISTING
 				var res := ActionSystem.resolve(o, player, GameState.rng)
 				_log_result(player, res["text"], res["block_id"], res["ok"])
@@ -337,6 +349,7 @@ func _resolve_player_orders() -> void:
 				if outcome == "done" and held_out and biz.status == Business.Status.PAYING and biz.owner_gang_id == player.gang_id:
 					outcome = "gave_in"
 				last_results.back().merge({"action": o.get("action", ""), "outcome": outcome, "slot": slot, "option": o.get("option", ""),
+					"rival_id": holder if holder != player.gang_id else "",
 					"person_id": _sent(player, o), "victim_id": owner.id if owner != null else -1})
 				var who := CrewSystem.find_gangster(player, o.get("gangster_id", -1))
 				if who != null:
