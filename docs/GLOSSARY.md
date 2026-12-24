@@ -1,8 +1,76 @@
 # Glossary: who says what, and what each thing still needs
 
-Written by `tools/make_glossary.tscn` from `scripts/data/line_defs.gd` and the asset folders. Change those, not this file, then run it again.
+Written by `tools/make_glossary.tscn` from `scripts/data/line_defs.gd`, `scripts/data/voice_defs.gd` and the asset folders. Change those, not this file, then run it again.
 
-329 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
+647 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
+
+Contents: [Torch, for the first voices](#torch-for-the-first-voices), [Buildings](#buildings), [People](#people), [Greetings](#greetings), [Communities](#communities), [Taking an order](#taking-an-order), [Doing the job](#doing-the-job), [How it went](#how-it-went), [Bystanders](#bystanders), [The police](#the-police).
+
+## Torch, for the first voices
+
+Everything anyone says about a torching, in the order it plays. The key is the recording's file name.
+
+| When | Voice | Tone | Line | Key |
+|---|---|---|---|---|
+| Takes the order | Gangster |  | Somebody bring matches. | `accept/torch/0` |
+| Takes the order | Gangster |  | It'll be a warm night for it. | `accept/torch/1` |
+| Throws it | Gangster | neutral | Light it. Stand back. Now! | `doing/torch/neutral/0` |
+| Throws it | Gangster | neutral | Here's a drink on the house! | `doing/torch/neutral/1` |
+| Throws it | Gangster | neutral | One good throw, that's all it takes. | `doing/torch/neutral/2` |
+| Throws it | Gangster | neutral | Watch the window. Watch it... there she goes. | `doing/torch/neutral/3` |
+| Throws it | Gangster | aggressive | Burn, you son of a bitch! | `doing/torch/aggressive/0` |
+| Throws it | Gangster | aggressive | Let the whole street see it! | `doing/torch/aggressive/1` |
+| Throws it | Gangster | respectful | Compliments of Mr. Hulahan! | `doing/torch/respectful/0` |
+| Throws it | Gangster | respectful | You were asked nicely. You were asked twice. | `doing/torch/respectful/1` |
+| Sees the fire | Anyone | neutral | Fire! There's a fire! | `react/torch/neutral/0` |
+| Sees the fire | Anyone | neutral | Somebody ring for the engines! | `react/torch/neutral/1` |
+| Sees the fire | Anyone | neutral | Did you see that? He threw it from across the street! | `react/torch/neutral/2` |
+| Sees the fire | Anyone | afraid | Run! Run, before it reaches us! | `react/torch/afraid/0` |
+| Sees the fire | Anyone | afraid | I didn't see who. I didn't see anybody! | `react/torch/afraid/1` |
+| Sees the fire | Anyone | aggressive | Murderers! There are families on this street! | `react/torch/aggressive/0` |
+| Sees the fire | Anyone | aggressive | I saw you! I saw your face! | `react/torch/aggressive/1` |
+| Sees the fire | Anyone | respectful | They were warned. Still, I wouldn't wish that on anyone. | `react/torch/respectful/0` |
+| Sees the fire | Irish |  | Jesus, Mary and Joseph, the whole place is going up! | `voice/irish/react/torch/0` |
+| Sees the fire | Irish |  | Get the children out! Knock on every door! | `voice/irish/react/torch/1` |
+| Sees the fire | Italian |  | Madonna mia, fire! Fire! | `voice/italian/react/torch/0` |
+| Sees the fire | Italian |  | Water! Everybody, buckets, quick! | `voice/italian/react/torch/1` |
+| Sees the fire | Jewish |  | Gevalt, there's people upstairs! Wake them, wake everybody! | `voice/jewish/react/torch/0` |
+| Sees the fire | Jewish |  | I've seen a street burn before. I hoped never again. *(born abroad)* | `voice/jewish/react/torch/1` |
+| Sees the fire | German |  | Mein Gott, it is spreading! Wet the roofs! | `voice/german/react/torch/0` |
+| Sees the fire | German |  | Make a line! Pass the buckets! Quickly! | `voice/german/react/torch/1` |
+| Sees the fire | Polish |  | Matko Boska, the roof is catching! | `voice/polish/react/torch/0` |
+| Sees the fire | Polish |  | My cousin lives next door! Let me through! | `voice/polish/react/torch/1` |
+| Sees the fire | Russian |  | Bozhe moi. Stand back, the windows will go! | `voice/russian/react/torch/0` |
+| Sees the fire | Russian |  | I have seen palaces burn. It never sounds different. *(born abroad)* | `voice/russian/react/torch/1` |
+| Sees the fire | Black American |  | Lord have mercy, that's fire! Who's still inside? | `voice/black/react/torch/0` |
+| Sees the fire | Black American |  | Get Mrs. Tate's boys off the third floor! Move! | `voice/black/react/torch/1` |
+| Sees the fire | Chinese |  | Fire! Wake the men upstairs, they work nights! | `voice/chinese/react/torch/0` |
+| Sees the fire | Chinese |  | Wet the blankets! It'll jump the alley! | `voice/chinese/react/torch/1` |
+| Sees the fire | Yankee |  | Fire! For God's sake, somebody ring the alarm! | `voice/american/react/torch/0` |
+| Sees the fire | Yankee |  | Stand back, stand back! The whole front's coming down! | `voice/american/react/torch/1` |
+| Sees the fire | Child |  | Look at the fire! Look how big it is! | `react/child/torch/0` |
+| Sees the fire | Child |  | Is there somebody in there, mister? | `react/child/torch/1` |
+| Sees the fire | Priest |  | Is everyone out? Tell me everyone is out! | `react/priest/torch/0` |
+| Sees the fire | Police | neutral | Get back, all of you! Who saw this start? | `react/police/torch/neutral/0` |
+| Sees the fire | Police | neutral | Ring for the engines! And nobody leaves! | `react/police/torch/neutral/1` |
+| Sees the fire | Police | respectful | Bad wiring, I'd say. I'll write down bad wiring. | `react/police/torch/respectful/0` |
+| It burns down | Gangster |  | The boss sent this. | `outcome/torch/done/doer/0` |
+| It burns down | Gangster |  | You can see it from the river, boss. | `outcome/torch/done/doer/1` |
+| It burns down | Owner |  | It's gone. It's all gone. | `outcome/torch/done/victim/0` |
+| It burns down | Owner |  | Water! Somebody! Oh God, it's all gone. | `outcome/torch/done/victim/1` |
+| It burns down | Owner, Irish |  | My father's name was over that door. God forgive you. | `voice/irish/victim/torch/0` |
+| It burns down | Owner, Italian |  | Twenty years of my life, and it burns in ten minutes. | `voice/italian/victim/torch/0` |
+| It burns down | Owner, Jewish |  | Everything we carried here was in that room. Everything. *(born abroad)* | `voice/jewish/victim/torch/0` |
+| It burns down | Owner, German |  | I laid that floor myself. Every board. | `voice/german/victim/torch/0` |
+| It burns down | Owner, Polish |  | We saved nine years for this. Nine years. | `voice/polish/victim/torch/0` |
+| It burns down | Owner, Russian |  | Second time I lose everything. The second time is quieter. *(born abroad)* | `voice/russian/victim/torch/0` |
+| It burns down | Owner, Black American |  | Built it with my own two hands. I can build it again, too. | `voice/black/victim/torch/0` |
+| It burns down | Owner, Chinese |  | Four of us shared that shop. Four families. | `voice/chinese/victim/torch/0` |
+| It burns down | Owner, Yankee |  | My grandfather opened those doors. I shall have to tell my father. | `voice/american/victim/torch/0` |
+| It's put out | Gangster |  | Let's get out of here! | `outcome/torch/failed/doer/0` |
+| It's put out | Gangster |  | Fire wagon was round the corner. Rotten luck. | `outcome/torch/failed/doer/1` |
+| It's put out | Owner |  | It's still standing! You hear me? Still standing! | `outcome/torch/failed/victim/0` |
+| It's put out | Owner |  | The whole street brought buckets. The whole street! | `outcome/torch/failed/victim/1` |
 
 ## Buildings
 
@@ -103,6 +171,164 @@ Said when someone is picked. `greet/<who>/<mood>/<number>`
 | police | aggressive | One slip, and I'll be there with the bracelets.<br>The captain has your picture on his wall.<br>Go on. Give me a reason. |
 | police | respectful | Nothing to report on this beat, {boss}. Nothing at all.<br>I'm on my supper for the next hour, if that's any use to you. |
 
+## Communities
+
+How each community talks, on top of the lines everyone shares. Citizens greet you this way two times in three. `voice/<community>/...`. *(born abroad)* marks a line only an immigrant says.
+
+### Irish
+
+| When | Lines |
+|---|---|
+| Greeting, neutral | Grand day, for them that has the time.<br>You've the look of a man with a story. I've no time for it. |
+| Greeting, afraid | I saw nothing, heard nothing, and I'm away home.<br>Ah now, I've children waiting on their tea. |
+| Greeting, aggressive | We'd landlords like you at home. We ran them out. *(born abroad)*<br>Your mother must be fierce proud. |
+| Greeting, respectful | God bless the work, {boss}.<br>You're one of our own, and we don't forget it. |
+| Sees violence or a robbery | Holy Mother, would somebody not stop them? |
+| Sees a fire | Jesus, Mary and Joseph, the whole place is going up!<br>Get the children out! Knock on every door! |
+| Sees a killing | Lord have mercy on {him}. Somebody go for Father. |
+| Sees a shakedown | Another hand out for the rent. It's home from home. *(born abroad)* |
+| Sees a gift to the neighbourhood | Fair play to him. There's many a rich man wouldn't. |
+| Their place is torched | My father's name was over that door. God forgive you. |
+| Hurt or robbed, and hostile | May you never have a day's luck from it! |
+| Working for you | Say the word and I'm your man.<br>Sure, what else would I be doing? |
+
+### Italian
+
+| When | Lines |
+|---|---|
+| Greeting, neutral | You look hungry. Everybody in this city looks hungry.<br>Good morning. You want something, or you're just standing? |
+| Greeting, afraid | I mind my own business. My family, my work, that's all.<br>Madonna. Please, not in front of the children. |
+| Greeting, aggressive | I crossed an ocean to get away from men like you. *(born abroad)*<br>My nonna would chase you with a spoon. |
+| Greeting, respectful | {boss}, you come eat with us on Sunday. I insist.<br>My house is your house. I mean it. |
+| Sees violence or a robbery | Basta! Enough! {He}'s had enough! |
+| Sees a fire | Madonna mia, fire! Fire!<br>Water! Everybody, buckets, quick! |
+| Sees a killing | {He} has a family. Somebody has to tell the family. |
+| Sees a shakedown | First they ask nicely. I know this song. |
+| Sees a gift to the neighbourhood | A man who gives like that, I light a candle for him. |
+| Their place is torched | Twenty years of my life, and it burns in ten minutes. |
+| Hurt or robbed, and hostile | You have no shame. No shame at all! |
+| Working for you | For you, boss, with pleasure.<br>I know a guy on that street. I know a guy on every street. |
+
+### Jewish
+
+| When | Lines |
+|---|---|
+| Greeting, neutral | You're buying, or you're keeping me company?<br>How am I? Don't ask. Better you should ask tomorrow. |
+| Greeting, afraid | Please. We came here so nobody should knock at night. *(born abroad)*<br>Whatever it is, I don't know from it. |
+| Greeting, aggressive | My family outlasted a tsar. We'll outlast you.<br>For this kind of nerve there should be a tax. |
+| Greeting, respectful | You should live and be well, {boss}.<br>A mensch. I said it at supper, and nobody argued. |
+| Sees violence or a robbery | Look at this. In daylight, like it was nothing. |
+| Sees a fire | Gevalt, there's people upstairs! Wake them, wake everybody!<br>I've seen a street burn before. I hoped never again. *(born abroad)* |
+| Sees a killing | {He} said good morning to me. This morning, {he} said it. |
+| Sees a shakedown | There's always somebody with his hand out. Only the hats change. |
+| Sees a gift to the neighbourhood | So he gives. Let him give. The children eat either way. |
+| Their place is torched | Everything we carried here was in that room. Everything. *(born abroad)* |
+| Hurt or robbed, and hostile | You feel big now? You should be ashamed. |
+| Working for you | I've figured the angles. It can be done.<br>You want it quick, or you want it smart? |
+
+### German
+
+| When | Lines |
+|---|---|
+| Greeting, neutral | Good day. I am due at work in six minutes.<br>The street was swept this morning. Please keep it so. |
+| Greeting, afraid | I want no trouble. I have papers, I have work, I have a clean name.<br>Please, let me pass. |
+| Greeting, aggressive | There are rules here. You will learn them.<br>Honest people work for their money. You should try it. |
+| Greeting, respectful | You keep your word, {boss}. That is worth something.<br>Good order on this street, since you came. |
+| Sees violence or a robbery | This is a disgrace. Somebody will answer for it. |
+| Sees a fire | Mein Gott, it is spreading! Wet the roofs!<br>Make a line! Pass the buckets! Quickly! |
+| Sees a killing | Cover {him}. Have some decency, cover {him}. |
+| Sees a shakedown | A tax with no receipt. I know what to call that. |
+| Sees a gift to the neighbourhood | Money well spent. I would have asked for a receipt. |
+| Their place is torched | I laid that floor myself. Every board. |
+| Hurt or robbed, and hostile | I shall remember every one of your faces. |
+| Working for you | It will be done properly.<br>I have a plan. Also a second plan. |
+
+### Polish
+
+| When | Lines |
+|---|---|
+| Greeting, neutral | Twelve hours at the yards. Whatever it is, ask me Sunday.<br>Good day to you. Cold wind, no? |
+| Greeting, afraid | Please, there's a baby coming at home. Let me by.<br>I say nothing to nobody. You have my word. |
+| Greeting, aggressive | Three empires could not move us. You think you can?<br>Go on, pick on somebody who works for a living. |
+| Greeting, respectful | Sto lat, {boss}. May you live a hundred years.<br>My mother put you in her prayers, right after the Pope. |
+| Sees violence or a robbery | Leave {him} be! What did {he} ever do to you? |
+| Sees a fire | Matko Boska, the roof is catching!<br>My cousin lives next door! Let me through! |
+| Sees a killing | Take your hat off. That was a person. |
+| Sees a shakedown | We work, they collect. Same as the old country. |
+| Sees a gift to the neighbourhood | That is a week of bread for somebody. God sees it. |
+| Their place is torched | We saved nine years for this. Nine years. |
+| Hurt or robbed, and hostile | Do your worst. I still know what is right. |
+| Working for you | Heavy work? Good. I like heavy work.<br>Tell me once. It is enough. |
+
+### Russian
+
+| When | Lines |
+|---|---|
+| Greeting, neutral | You call this cold? This is spring.<br>I worked for a count once. Now I wait for the tram. *(born abroad)* |
+| Greeting, afraid | I have met men with your eyes before. I left the country. *(born abroad)*<br>Take the hat, take the coat. Leave me the way home. |
+| Greeting, aggressive | I walked across Siberia. You, I can walk around. *(born abroad)*<br>Your threats are small. I grew up with large ones. *(born abroad)* |
+| Greeting, respectful | We should drink to your health, {boss}. Twice, to be safe.<br>At home we would call you a serious man. It's a compliment. *(born abroad)* |
+| Sees violence or a robbery | So. It is the same here. *(born abroad)* |
+| Sees a fire | Bozhe moi. Stand back, the windows will go!<br>I have seen palaces burn. It never sounds different. *(born abroad)* |
+| Sees a killing | Close {his} eyes, somebody. Please. |
+| Sees a shakedown | Pay, or don't pay. Either way you do not sleep. |
+| Sees a gift to the neighbourhood | Perhaps he has a soul after all. A small one. |
+| Their place is torched | Second time I lose everything. The second time is quieter. *(born abroad)* |
+| Hurt or robbed, and hostile | You are not the first. You are not even the worst. |
+| Working for you | Is it dangerous? Good, I was getting bored.<br>I will go. I dress warm, and I go. |
+
+### Black American
+
+| When | Lines |
+|---|---|
+| Greeting, neutral | Afternoon. You're a long way from your side of town.<br>Choir practice at six, second shift at eight. Make it quick. |
+| Greeting, afraid | I don't want any part of this. I've got people depending on me.<br>Mister, I'm just trying to get home. |
+| Greeting, aggressive | My folks didn't come north to bow to the likes of you.<br>This is our block. We built it and we'll keep it. |
+| Greeting, respectful | You've done right by us, {boss}. Folks noticed.<br>Come by on Sunday. There's a plate with your name on it. |
+| Sees violence or a robbery | Lord, look at that. Somebody's child, being done that way. |
+| Sees a fire | Lord have mercy, that's fire! Who's still inside?<br>Get Mrs. Tate's boys off the third floor! Move! |
+| Sees a killing | Somebody hold {his} hand. Don't let {him} lie there alone. |
+| Sees a shakedown | Working people pay twice for everything. Always did. |
+| Sees a gift to the neighbourhood | Well now. That'll feed some folks, and I won't say otherwise. |
+| Their place is torched | Built it with my own two hands. I can build it again, too. |
+| Hurt or robbed, and hostile | I've stood up to worse than you, and I'm still standing. |
+| Working for you | I've got you, boss. Smooth and quiet.<br>Tell me where, and I'll have it done by supper. |
+
+### Chinese
+
+| When | Lines |
+|---|---|
+| Greeting, neutral | Good morning. If it's about the laundry, Thursday.<br>You're standing in my light, friend. |
+| Greeting, afraid | We keep to ourselves here. Please, let it stay that way.<br>I have a father to support. I can't have trouble. |
+| Greeting, aggressive | We've been told to leave by professionals. We're still here.<br>The family association will hear about this. |
+| Greeting, respectful | You're welcome here, {boss}. Have some tea before you go.<br>My uncle speaks well of you, and he speaks well of nobody. |
+| Sees violence or a robbery | Come inside. Shut the door. Don't let them see you looking. |
+| Sees a fire | Fire! Wake the men upstairs, they work nights!<br>Wet the blankets! It'll jump the alley! |
+| Sees a killing | Send word to {his} family. They shouldn't hear it from a newspaper. |
+| Sees a shakedown | The city charges us, the police charge us, and now him. |
+| Sees a gift to the neighbourhood | A gift is a gift. We'll remember it at New Year. |
+| Their place is torched | Four of us shared that shop. Four families. |
+| Hurt or robbed, and hostile | Break what you like. You won't see me kneel. |
+| Working for you | Leave it with me. Nobody notices me until it's done.<br>I've already walked the street twice. I'm ready. |
+
+### Yankee
+
+| When | Lines |
+|---|---|
+| Greeting, neutral | Good day. I don't believe we've been introduced.<br>I'm expected at the office, if you'll excuse me. |
+| Greeting, afraid | I have a wallet. Take it, and let's say no more.<br>I really don't want to be involved. |
+| Greeting, aggressive | My family has lived here since 1790. Yours is just passing through.<br>I dine with a judge, you know. |
+| Greeting, respectful | {boss}! The committee would love to have you at dinner.<br>Whatever they say at the club, I find you perfectly civil. |
+| Sees violence or a robbery | Good heavens. Is nobody going to telephone the police? |
+| Sees a fire | Fire! For God's sake, somebody ring the alarm!<br>Stand back, stand back! The whole front's coming down! |
+| Sees a killing | Dear God. Don't look, darling. Don't look. |
+| Sees a shakedown | This sort of thing never used to happen on our side of town. |
+| Sees a gift to the neighbourhood | Generous, I'll grant him that. One does wonder where it comes from. |
+| Their place is torched | My grandfather opened those doors. I shall have to tell my father. |
+| Hurt or robbed, and hostile | You'll hear from my attorney! Do you understand me? |
+| Working for you | Consider it a gentleman's agreement.<br>I know the type. Leave him to me. |
+
+
 ## Taking an order
 
 `accept/<action>/<number>`
@@ -126,6 +352,51 @@ Said when someone is picked. `greet/<who>/<mood>/<number>`
 | Buy business | An honest business. My mother would weep.<br>Buy it. Cash, and no haggling. |
 | Open racket | Out front, trade. Out back, money.<br>Put a good lock on it and a better man. |
 | Upgrade | New paint, new lamps, new prices.<br>Spend a little. It should look like it earns it. |
+
+## Doing the job
+
+What your man says in the middle of it. Hotheads (aggressive) and loyal men (respectful) mix in their own. Not shown in the game until the watch phase. `doing/<action>/<mood>/<number>`
+
+| Order | Mood | Lines |
+|---|---|---|
+| Extort | neutral | Nice place. Be a shame if it had a run of bad luck.<br>Same day every week. In an envelope.<br>Think of it as rent on your good health. |
+| Extort | aggressive | Open the till. I won't ask it twice. |
+| Extort | respectful | {boss} looks after his own. Now you're one of them. |
+| Intimidate | neutral | You lock up alone, do you? Every night?<br>I'm only here to talk. You wouldn't like the next fella. |
+| Intimidate | aggressive | Look at me when I'm talking to you! |
+| Intimidate | respectful | {boss} asked me to be polite. So this is polite. |
+| Assault | neutral | Nothing personal. Hold still.<br>This is the short lesson. There's a long one. |
+| Assault | aggressive | Get up! Get up, I'm not finished! |
+| Assault | respectful | That's for wasting {boss}'s time. |
+| Trash | neutral | Everything on the shelves. Everything.<br>Mind your eyes, lads. |
+| Trash | aggressive | Give me that chair. No, the big one! |
+| Trash | respectful | {boss} says you should redecorate. |
+| Torch | neutral | Light it. Stand back. Now!<br>Here's a drink on the house!<br>One good throw, that's all it takes.<br>Watch the window. Watch it... there she goes. |
+| Torch | aggressive | Burn, you son of a bitch!<br>Let the whole street see it! |
+| Torch | respectful | Compliments of {boss}!<br>You were asked nicely. You were asked twice. |
+| Kill | neutral | Turn around. Slowly. That's it.<br>Sorry, friend. It's only business. |
+| Kill | aggressive | You had this coming a long time! |
+| Kill | respectful | {boss} wants you to know he did ask. |
+| Raid | neutral | Hands on the counter! This'll take one minute.<br>The till. Then the box under the till. |
+| Raid | aggressive | Move and I'll put you through that wall! |
+| Raid | respectful | In and out, boys, the boss is waiting. |
+| Attack | neutral | Go! Go! Through the front!<br>Keep firing! Watch the upstairs window! |
+| Attack | aggressive | Come out, you cowards! Come on out! |
+| Attack | respectful | This is {boss}'s street now! |
+| Scout | neutral | Opens at eight. Walks to the bank at noon. Alone.<br>Two on the door, one asleep. |
+| Scout | aggressive | Three hours looking at a door. Let me kick it. |
+| Scout | respectful | The boss will want to know about that side gate. |
+| Fortify | neutral | Two bags deep on the windows. And one on the stairs.<br>You take the roof. I'll take the coffee. |
+| Fortify | aggressive | I hope they try it. I hope they try it tonight. |
+| Fortify | respectful | Nobody touches what's {boss}'s. |
+| Patrol | neutral | Afternoon, all. Don't mind us.<br>Slow down. Let them get a good look. |
+| Patrol | aggressive | What are you looking at? That's right. Nothing. |
+| Patrol | respectful | Any trouble on this street, you tell {boss}'s boys. |
+| Donate | Francie | Take it. And spell the name right. |
+| Bribe police | Francie | You dropped this envelope, officer. |
+| Buy business | Francie | Where do I sign? And who do I make smile? |
+| Open racket | Francie | Put the barrels behind the false wall. No, the other false wall. |
+| Upgrade | Francie | Brass on the bar, and lamps you can't read by. |
 
 ## How it went
 
@@ -212,6 +483,114 @@ Said when someone is picked. `greet/<who>/<mood>/<number>`
 | Open racket | done | Francie | | The back room's open. Knock twice.<br>Now it's a business. |
 | Upgrade | done | Francie | | Look at that. You'd nearly pay the prices.<br>It'll earn that back by the summer. |
 | Upgrade | done | the owner | neutral | Customers are asking who died and left us money.<br>I've never seen the place so full. |
+
+## Bystanders
+
+What people nearby make of it, by how they feel about you. Half the time they use their community's words instead. Not shown in the game until the watch phase. `react/<action>/<mood>/<number>`
+
+| Order | Mood | Lines |
+|---|---|---|
+| Extort | neutral | That's the insurance man. The other kind. |
+| Extort | afraid | Don't stare. They'll do our door next. |
+| Extort | aggressive | Robbers with clean collars. Don't give them a cent! |
+| Extort | respectful | Pay him. It's the only money on this street that buys anything. |
+| Intimidate | neutral | That didn't look like a friendly chat. |
+| Intimidate | afraid | Did you see {his} face? White as a plate. |
+| Intimidate | aggressive | Big man, scaring shopkeepers! |
+| Intimidate | respectful | {He} should have listened the first time. |
+| Assault | neutral | Somebody get {him} a doctor. |
+| Assault | afraid | Oh God, there's blood. Keep walking, keep walking. |
+| Assault | aggressive | Four against one! Is that how you do it? |
+| Assault | respectful | {He} must have done something. {boss} isn't like that. |
+| Trash | neutral | There goes the window. There goes the other window. |
+| Trash | afraid | Get away from the glass! Get back! |
+| Trash | aggressive | Who's going to pay for that, you thugs? |
+| Trash | respectful | Shame about the shop. It'll be settled, you'll see. |
+| Torch | neutral | Fire! There's a fire!<br>Somebody ring for the engines!<br>Did you see that? He threw it from across the street! |
+| Torch | afraid | Run! Run, before it reaches us!<br>I didn't see who. I didn't see anybody! |
+| Torch | aggressive | Murderers! There are families on this street!<br>I saw you! I saw your face! |
+| Torch | respectful | They were warned. Still, I wouldn't wish that on anyone. |
+| Kill | neutral | Is {he}... Somebody check if {he}'s breathing. |
+| Kill | afraid | I was never here. You never saw me here. |
+| Kill | aggressive | Butchers! {He} never hurt a soul! |
+| Kill | respectful | I won't say who. But I won't sleep tonight. |
+| Raid | neutral | They're robbing the place! In broad daylight! |
+| Raid | afraid | They've got guns. Get down, get down! |
+| Raid | aggressive | Thieves! Somebody stop that car! |
+| Raid | respectful | Leave it. They're after the till, not us. |
+| Attack | neutral | That's not a car backfiring. That's not a car! |
+| Attack | afraid | Get under something! Stay down! |
+| Attack | aggressive | Shoot each other somewhere else! |
+| Attack | respectful | Good. That other crowd had it coming. |
+| Scout | neutral | Same fella, same newspaper, three hours now. |
+| Scout | afraid | Somebody's watching the shop. Pull the blind. |
+| Scout | aggressive | Can I help you, or are you just nailed there? |
+| Scout | respectful | That's one of {boss}'s. Bring him a coffee. |
+| Fortify | neutral | Sandbags? Is there a flood coming? |
+| Fortify | afraid | If they need all that, I don't want to live next door. |
+| Fortify | aggressive | It's a street, not a fort! |
+| Fortify | respectful | Safest corner in the city, that. |
+| Patrol | neutral | There they go again, taking the air. |
+| Patrol | afraid | Cross over. Don't look at them. |
+| Patrol | aggressive | You don't own the pavement! |
+| Patrol | respectful | I leave my door unlocked since they started walking by. |
+| Donate | neutral | Free soup or a new roof, I'm not asking questions. |
+| Donate | afraid | What does he want for it, though? |
+| Donate | aggressive | Blood money. It spends the same, but it's blood money. |
+| Donate | respectful | That's {boss} for you. Doesn't even wait for thanks. |
+| Bribe police | neutral | Funny, that policeman's suddenly very fond of the river view. |
+| Bribe police | afraid | If the police are his, who do we call? |
+| Bribe police | aggressive | Bought and paid for, badge and all. |
+| Bribe police | respectful | At least he pays them to leave us alone too. |
+| Buy business | neutral | New name over the door, I see. |
+| Buy business | afraid | Be polite in there from now on. Very polite. |
+| Buy business | aggressive | That used to be an honest shop. |
+| Buy business | respectful | About time somebody with money took that place on. |
+| Open racket | neutral | Lot of people going in there. Not many bags coming out. |
+| Open racket | afraid | I don't know what's in the back. I don't want to know. |
+| Open racket | aggressive | We all know what goes on in that back room! |
+| Open racket | respectful | Knock twice and say I sent you. |
+| Upgrade | neutral | Very fancy. I suppose the prices are fancy too. |
+| Upgrade | afraid | Nice lamps. I wonder who paid for them. |
+| Upgrade | aggressive | You can paint it. It still stinks. |
+| Upgrade | respectful | Look at that! The whole street looks better for it. |
+
+Children, priests and policemen have their own. A policeman you pay is under respectful. `react/<who>/<what>/<number>`
+
+| Who | Sees | Mood | Lines |
+|---|---|---|---|
+| child | violence or a robbery |  | Ma! Ma, they're fighting! |
+| child | a fire |  | Look at the fire! Look how big it is!<br>Is there somebody in there, mister? |
+| child | a killing |  | Why isn't {he} getting up? |
+| child | a shakedown |  | Why's {he} giving that man money? |
+| child | a gift to the neighbourhood |  | Is it for us? All of it? |
+| child | a bribe |  | That cop just got a present! |
+| child | your men about |  | Are those real gangsters? Can I hold the hat? |
+| child | you open for business |  | Will they have candy? |
+| priest | violence or a robbery |  | Stop this! In God's name, stop! |
+| priest | a fire |  | Is everyone out? Tell me everyone is out! |
+| priest | a killing |  | Let me through. Let me pray with {him}. |
+| priest | a shakedown |  | The wages of that, my son, are not paid in dollars. |
+| priest | a gift to the neighbourhood |  | Charity covers a multitude of sins. He'll need it to. |
+| priest | a bribe |  | Render unto Caesar. I don't believe that's what was meant. |
+| priest | your men about |  | Walk in peace, lads. I'd settle for walking past. |
+| priest | you open for business |  | An honest trade is a fine thing. If it is one. |
+| police | violence or a robbery | neutral | Break it up! Break it up, all of you! |
+| police | violence or a robbery | respectful | I'll walk round the block. Slowly. |
+| police | a fire | neutral | Get back, all of you! Who saw this start?<br>Ring for the engines! And nobody leaves! |
+| police | a fire | respectful | Bad wiring, I'd say. I'll write down bad wiring. |
+| police | a killing | neutral | Nobody move! Nobody touch {him}! |
+| police | a killing | respectful | Heart trouble, was it? I'll put down heart trouble. |
+| police | a shakedown | neutral | You want to make a complaint, or you want to stay healthy? |
+| police | a shakedown | respectful | I see two friends having a chat. |
+| police | a gift to the neighbourhood | neutral | Buying himself a halo. I've seen it done. |
+| police | a gift to the neighbourhood | respectful | There's a fund for police widows too, {boss}. Just saying. |
+| police | a bribe | neutral | I know which of my lads take it. I know every one. |
+| police | a bribe | respectful | Pleasure, {boss}. Same time next week. |
+| police | your men about | neutral | Keep moving, boys. Hands where I can see them. |
+| police | your men about | respectful | Evening, lads. Quiet night, thanks to you. |
+| police | you open for business | neutral | I'll be looking in on that place. Often. |
+| police | you open for business | respectful | Grand opening, is it? I'll not be wanting to see the back. |
 
 ## The police
 
