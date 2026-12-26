@@ -7,7 +7,8 @@ class_name RacketDefs
 ## They MUST be replaced with our own names before any public build or
 ## Steam page (IP rule; see docs/ACTIONS.md). The ids are ours to keep.
 ##
-## Each racket fits only certain front types. "income" is weekly takings at
+## Each racket fits only certain front types, and every type fits at least one:
+## any building you own can hold a racket. "income" is weekly takings at
 ## full strength; "heat" is added every week it runs (police dampeners from
 ## bribes and home turf apply). "synergy" names a bonus rule in weekly_income().
 ## First-guess numbers: retune after playtesting.
@@ -34,7 +35,8 @@ const TABLE := {
 		"fronts": [Business.EconType.POOL_HALL, Business.EconType.BARBERSHOP, Business.EconType.NIGHTCLUB],
 		"blurb": "Cards, dice and a roulette wheel behind a locked door."},
 	"numbers_racket": {"name": "Numbers racket", "category": "Gambling", "cost": 500, "income": 180, "heat": 1.0,
-		"fronts": [Business.EconType.CONVENIENCE_STORE, Business.EconType.CAFE, Business.EconType.DELI, Business.EconType.BARBERSHOP, Business.EconType.SALON, Business.EconType.OFFICE],
+		"fronts": [Business.EconType.CONVENIENCE_STORE, Business.EconType.CAFE, Business.EconType.DELI, Business.EconType.BARBERSHOP, Business.EconType.SALON, Business.EconType.OFFICE,
+				Business.EconType.CHURCH],
 		"synergy": "neighbourhood",
 		"blurb": "Penny bets on a daily number, collected door to door. Earns more for every business paying you on the block."},
 	"prizefight_ring": {"name": "Prizefight ring", "category": "Gambling", "cost": 700, "income": 240, "heat": 1.5,

@@ -27,7 +27,7 @@ static func _turn() -> int:
 ## Why `gang` can't aim `action` at this business ("" when it can).
 ## Distance never matters here: only extortion is held to the blocks a crew can
 ## reach (TurnManager.extort_valid).
-## buying: an open_business order for this lot is already queued (so a
+## buying: an order to buy or take over this lot is already queued (so a
 ## racket can go in the same week).
 static func business_problem(action: String, block: Block, slot: int, gang: GangData, buying := false) -> String:
 	if block == null or slot < 0 or slot >= block.businesses.size():
@@ -50,6 +50,11 @@ static func business_problem(action: String, block: Block, slot: int, gang: Gang
 		"attack":
 			if not b.is_front() or mine:
 				return "Attack hits a rival gang's front."
+		"takeover":
+			if b.status == Business.Status.DESTROYED:
+				return "Nothing left to take: buy the lot and rebuild."
+			if mine and b.is_front():
+				return "Already your front."
 		"scout":
 			if mine:
 				return "You already know your own business."
@@ -82,7 +87,7 @@ static func business_problem(action: String, block: Block, slot: int, gang: Gang
 				return "Already fully fitted out."
 		"open_racket":
 			if not (mine and b.is_front()) and not buying:
-				return "Rackets hide inside one of your fronts (your office counts): buy a business first, then open the racket in it."
+				return "Rackets hide inside one of your fronts (your office counts): buy or take over a building first, then open the racket in it."
 			if b.racket_id != "":
 				return "Already runs a %s." % RacketDefs.racket_name(b.racket_id).to_lower()
 			if RacketDefs.fitting(b.econ_type).is_empty():
@@ -214,13 +219,15 @@ static func order_heat(order: Dictionary, gang: GangData) -> float:
 			return ActionCatalog.DONATIONS.get(order.get("option", ""), {}).get("heat", 0.0) + (-2.0 if mode == "quiet" else 0.0)
 		"bribe":
 			return ActionCatalog.BRIBES.get(order.get("option", ""), {}).get("heat", 0.0)
+	var block: Block = _grid().blocks.get(order.get("block_id", ""))
+	var slot: int = order.get("slot", -1)
+	if action == "takeover" and block != null and slot >= 0:
+		action = takeover_kind(block.businesses[slot])
 	var heat := ActionCatalog.heat_for(action, mode)
 	if action == "patrol" and mode == "quiet":
 		return 0.0
-	var block: Block = _grid().blocks.get(order.get("block_id", ""))
 	if block == null:
 		return heat
-	var slot: int = order.get("slot", -1)
 	if slot >= 0 and slot < block.businesses.size() and block.businesses[slot].is_controlled_by(gang.gang_id):
 		heat *= ActionDefs.HOME_TERRITORY_HEAT_DAMPENER
 	if gang.payroll_block_ids.has(block.block_id):
@@ -417,6 +424,7 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 			"kill": return _kill(gang, mode, block, b, rng)
 			"raid": return _raid(gang, mode, block, b, rng)
 			"attack": return _attack(gang, mode, block, b, order.get("option", "take"), rng)
+			"takeover": return _takeover(gang, mode, block, b, rng)
 			"scout": return _scout(gang, mode, block, b)
 			"open_business": return _open_business(gang, block, b, order.get("price", 0))
 			"open_racket": return _open_racket(gang, block, b, order.get("option", ""))
@@ -583,6 +591,60 @@ static func _attack(gang: GangData, mode: String, block: Block, b: Business, opt
 		eliminate(rival_id)
 		text += " Their headquarters is gone: %s is finished." % rival_name
 	return _r(true, text, block.block_id, "took" if option == "take" else "destroyed")
+
+
+## What a takeover of this building comes down to, as the action whose heat and
+## fear it causes: a fight with a rival's men, a word with an owner who is
+## already broken, or throwing him out.
+static func takeover_kind(b: Business) -> String:
+	if b.is_front():
+		return "attack"
+	return "intimidate" if b.resistance <= ActionCatalog.TAKEOVER_SIGNS_AT else "takeover"
+
+
+## Chance (0-1) of taking a building that isn't a rival's front.
+## crew_mod: the crew's modifier for the job, 1.0 for an average one.
+static func takeover_chance(b: Business, gang: GangData, crew_mod := 1.0) -> float:
+	if takeover_kind(b) == "intimidate":
+		return ActionCatalog.TAKEOVER_SIGN_CHANCE
+	var chance := ActionCatalog.TAKEOVER_BASE - b.resistance * ActionCatalog.TAKEOVER_RESISTANCE
+	if b.is_scouted_by(gang.gang_id, _turn()):
+		chance += ActionCatalog.TAKEOVER_SCOUTED
+	if b.status == Business.Status.PAYING and b.owner_gang_id == gang.gang_id:
+		chance += ActionCatalog.TAKEOVER_PAYS_YOU
+	return clampf(chance * crew_mod, 0.1, 0.95)
+
+
+static func _takeover(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
+	var kind := takeover_kind(b)
+	if kind == "attack":
+		var res := _attack(gang, mode, block, b, "take", rng)
+		res["action"] = "attack"       ## told, printed and remembered as the gunfight it was
+		return res
+	var chance := takeover_chance(b, gang, _mod)
+	var label := _label(b)
+	var who := _owner(b)
+	var name := who.full_name() if who != null else "the owner"
+	## A rival's men on the door see you off before the owner has a say.
+	var guarded := b.status == Business.Status.PAYING and b.owner_gang_id != gang.gang_id \
+			and rng.randf() < guard_for(block, b.owner_gang_id)
+	_violence(gang, kind, mode, block, b)
+	if guarded or rng.randf() > chance:
+		_soften(b, _soften_amount("takeover", mode, b, gang) * 0.5)
+		if b.status == Business.Status.NEUTRAL:
+			b.status = Business.Status.RESISTING
+			b.resisting_against_gang_id = gang.gang_id
+		return _r(false, "couldn't take the %s at %s: %s (%s)." % [label, block.block_id,
+			"a rival's men were on the door" if guarded else "%s fought back" % name, _lose_men(gang, 1)], block.block_id)
+	b.status = Business.Status.FRONT
+	b.owner_gang_id = gang.gang_id
+	b.garrison_strength = ActionCatalog.OPEN_GARRISON
+	b.resistance = 0.0
+	b.resisting_against_gang_id = ""
+	b.backed_by_gang_id = ""
+	if kind == "intimidate":
+		return _r(true, "scared %s into signing over the %s at %s. It's your front now." % [name, label, block.block_id], block.block_id, "signed")
+	return _r(true, "threw %s out of the %s at %s. It's your front now." % [name, label, block.block_id], block.block_id, "took")
 
 
 ## A gang lost its headquarters: everything it held is free for the taking.

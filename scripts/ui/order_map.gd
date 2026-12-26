@@ -98,7 +98,7 @@ static func winnable(orders: Array) -> Array:
 		if id == "extort":
 			for t: Dictionary in o.get("targets", []):
 				out.append([t["block_id"], t["slot"]])
-		elif id == "open_business" or (id == "attack" and o.get("option", "take") == "take"):
+		elif id in ["open_business", "takeover"] or (id == "attack" and o.get("option", "take") == "take"):
 			out.append([o["block_id"], o["slot"]])
 	return out
 

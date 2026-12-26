@@ -28,7 +28,7 @@ static func all() -> Array:
 		for b in block.businesses:
 			if b.racket_id != "" and b.is_controlled_by(me.gang_id):
 				rackets += 1
-	out.append(_goal("Open a racket", "Buy a front, then put something illegal in the back room.", "rackets", rackets, 1))
+	out.append(_goal("Open a racket", "Buy or take over a building, then put something illegal in the back room.", "rackets", rackets, 1))
 	out.append(_goal("Raise a second crew", "Hire a man you trust and make him a captain.", "crews", me.crews.size(), 2))
 	var infl := CrewSystem.influence(me)
 	var next: Dictionary = InfluenceDefs.TIERS[mini(InfluenceDefs.tier_of(infl) + 1, InfluenceDefs.TIERS.size() - 1)]

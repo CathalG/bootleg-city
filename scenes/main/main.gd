@@ -20,7 +20,7 @@ extends Control
 
 const EDGE := 18.0
 const CLICK_SLOP := 6.0          ## a press that moves further than this drags the map
-const MUSCLE_ORDER := ["extort", "intimidate", "assault", "trash", "torch", "raid", "kill", "attack", "scout", "fortify", "patrol"]
+const MUSCLE_ORDER := ["extort", "takeover", "intimidate", "assault", "trash", "torch", "raid", "kill", "attack", "scout", "fortify", "patrol"]
 const MONEY_ORDER := ["open_business", "open_racket", "upgrade", "donate", "bribe"]
 
 var city_view: IsoCityView
@@ -418,9 +418,10 @@ func _lot_problem(id: String, block: Block, slot: int) -> String:
 	return "?"
 
 
-## Is this lot being bought this week? (a racket can follow the purchase)
+## Is this lot being bought or taken over this week? (a racket can follow)
 func _buying(block: Block, slot: int) -> bool:
-	return TurnManager.money_order_planned({"action": "open_business", "block_id": block.block_id, "slot": slot})
+	return ["open_business", "takeover"].any(func(id):
+		return TurnManager.money_order_planned({"action": id, "block_id": block.block_id, "slot": slot}))
 
 
 func _refresh_map() -> void:

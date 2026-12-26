@@ -46,6 +46,9 @@ const ACTIONS := {
 	"attack": {"name": "Attack", "category": "muscle", "icon": "rivals", "target": "business", "modes": true,
 		"heat": 16.0, "soften": 0.0,
 		"tip": "Hit a rival front with half your muscle, then take it over or destroy it. Scouting it first helps. Taking or destroying a rival's office wipes that gang out."},
+	"takeover": {"name": "Take over", "category": "muscle", "icon": "flag", "target": "business", "modes": true,
+		"heat": 12.0, "soften": 0.2,
+		"tip": "Make any building in the city yours: the owner is thrown out and it becomes your front, ready for a racket. Soften him first and he signs it over without a fight. A rival's front has to be won from the men inside."},
 	"scout": {"name": "Scout", "category": "intel", "icon": "news", "target": "business", "modes": true,
 		"heat": 1.0, "soften": 0.0,
 		"tip": "Watch a business for a week: who owns it, where they live, their routine, and any hidden racket. Boosts violence against it for 4 weeks."},
@@ -69,7 +72,7 @@ const ACTIONS := {
 		"tip": "Buy a business legally (or rebuild a burnt-out lot) as a front you run. Fronts earn clean money, give you a foothold in the block and can hide a racket."},
 	"open_racket": {"name": "Open racket", "money": true, "category": "business", "icon": "safe", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
-		"tip": "Hide an illegal operation inside one of your fronts (your office works too, or a business you're buying this week). Weekly income and weekly heat; rivals can't see it unless they scout."},
+		"tip": "Hide an illegal operation inside one of your fronts (your office works too, or a place you're buying or taking over this week). Weekly income and weekly heat; rivals can't see it unless they scout."},
 	"upgrade": {"name": "Upgrade", "money": true, "category": "business", "icon": "stats", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Refit one of your fronts: a better fit-out and more trade, +25% takings (and protection) for good. Up to 3 times; each costs more."},
@@ -139,6 +142,12 @@ const SCOUT_SOFTEN_BONUS := 1.25
 const TRASH_WEEKS := 3
 const TORCH_RESPAWN := 4
 const ATTACK_COMMIT := 0.5
+const TAKEOVER_BASE := 0.85            ## chance against an owner with no fight in him
+const TAKEOVER_RESISTANCE := 0.6       ## chance lost against a fully stubborn one
+const TAKEOVER_SCOUTED := 0.1
+const TAKEOVER_PAYS_YOU := 0.15        ## he already answers to you
+const TAKEOVER_SIGNS_AT := 0.15        ## resistance at or under this: he signs, no violence
+const TAKEOVER_SIGN_CHANCE := 0.95
 const OPEN_BUSINESS_PRICE_WEEKS := 3   ## buy price = weekly takings x this
 const OPEN_OUTSIDE_MARKUP := 1.5       ## where you can't operate yet, the owner asks more
 const OPEN_GARRISON := 3

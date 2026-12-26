@@ -137,7 +137,7 @@ func _run() -> void:
 				far = block
 				far_slot = i
 	_expect(far != null, "there is a block out of reach")
-	for act in ["intimidate", "assault", "trash", "torch", "kill", "raid", "scout", "open_business"]:
+	for act in ["intimidate", "assault", "trash", "torch", "kill", "raid", "takeover", "scout", "open_business"]:
 		_expect(ActionSystem.business_problem(act, far, far_slot, me) == "", "%s can target a far building" % act)
 	_expect(ActionSystem.path_problem([], far) == "", "a patrol can start on a far block")
 	_expect(not TurnManager.extort_valid(far, far_slot, me.gang_id, CrewSystem.reachable_blocks(me, me.active_crew())), "extort can't reach a far building")
@@ -282,6 +282,8 @@ func _run() -> void:
 	_expect(gs.get_gang(rival_id).is_eliminated, "taking a rival's HQ eliminates that gang")
 	_expect(rival_block.businesses[rival_slot].owner_gang_id == me.gang_id, "the office is now yours")
 
+	_takeovers(far, far_slot)
+
 	# Whole week through TurnManager with an act order
 	var b2 := _home()
 	var s2 := _slot_for("assault", b2)
@@ -344,3 +346,87 @@ func _run() -> void:
 	tm.cancel_order(0)
 	_expect(grease.call(2), "cancelling it frees the week's bribe")
 	tm.pending_orders.clear()
+
+
+## Taking buildings by force or by fear, and a racket in what you took.
+func _takeovers(far: Block, slot: int) -> void:
+	var me := _me()
+	var b: Business = far.businesses[slot]
+	var fresh := func(status: int, owner: String, resistance: float):
+		b.status = status
+		b.owner_gang_id = owner
+		b.resisting_against_gang_id = me.gang_id if status == Business.Status.RESISTING else ""
+		b.resistance = resistance
+		b.scouted_until.clear()
+		b.racket_id = ""
+	for type in BusinessDefs.TABLE:
+		_expect(not RacketDefs.fitting(type).is_empty(), "a %s can hold a racket" % BusinessDefs.display_name(type).to_lower())
+
+	# Who it can be aimed at
+	fresh.call(Business.Status.NEUTRAL, "", 0.5)
+	_expect(ActionSystem.business_problem("open_racket", far, slot, me) != "", "no racket in a building that isn't yours")
+	for st in [Business.Status.NEUTRAL, Business.Status.RESISTING]:
+		fresh.call(st, "", 0.5)
+		_expect(ActionSystem.business_problem("takeover", far, slot, me) == "", "takeover can target status %d" % st)
+	for who in [me.gang_id, "ai_1"]:
+		fresh.call(Business.Status.PAYING, who, 0.5)
+		_expect(ActionSystem.business_problem("takeover", far, slot, me) == "", "takeover can target a business paying %s" % who)
+	fresh.call(Business.Status.FRONT, "ai_1", 0.5)
+	_expect(ActionSystem.business_problem("takeover", far, slot, me) == "", "takeover can target a rival's front")
+	fresh.call(Business.Status.FRONT, me.gang_id, 0.5)
+	_expect(ActionSystem.business_problem("takeover", far, slot, me) != "", "but not your own front")
+	fresh.call(Business.Status.DESTROYED, "", 0.5)
+	_expect(ActionSystem.business_problem("takeover", far, slot, me) != "", "nor a burnt lot")
+
+	# A stubborn owner is harder than a shaken one, and can throw you out
+	fresh.call(Business.Status.NEUTRAL, "", 0.9)
+	var hard := ActionSystem.takeover_chance(b, me)
+	b.resistance = 0.3
+	_expect(ActionSystem.takeover_chance(b, me) > hard, "softening helps a takeover")
+	var seen := {}
+	for i in 60:
+		fresh.call(Business.Status.NEUTRAL, "", 0.6)
+		var r := _act("takeover", far, slot)
+		seen[r["outcome"]] = true
+		if r["ok"]:
+			if not b.is_front() or b.owner_gang_id != me.gang_id or b.garrison_strength <= 0:
+				failures.append("a takeover makes it your front: " + r["text"])
+		elif b.status != Business.Status.RESISTING or b.is_front():
+			failures.append("a failed takeover leaves a holdout")
+	_expect(seen.has("took") and seen.has("failed"), "it can go either way %s" % [seen.keys()])
+
+	# A broken owner signs, with far less heat, and the plan's forecast agrees
+	fresh.call(Business.Status.NEUTRAL, "", 0.1)
+	var order := {"type": "act", "action": "takeover", "block_id": far.block_id, "slot": slot, "mode": "loud", "crew_id": ""}
+	_expect(ActionSystem.order_heat(order, me) < ActionCatalog.heat_for("takeover", "loud"), "a frightened owner costs less heat")
+	var signed := {}
+	for i in 10:
+		fresh.call(Business.Status.NEUTRAL, "", 0.1)
+		signed = _act("takeover", far, slot)
+		if signed["ok"]:
+			break
+	_expect(signed["outcome"] == "signed" and b.is_front(), "he signs it over: " + signed["text"])
+
+	# Taking it and opening a racket in the same week; a failed one costs nothing
+	var rid: String = RacketDefs.fitting(b.econ_type)[0]
+	var won := false
+	var lost := false
+	for i in 80:
+		fresh.call(Business.Status.NEUTRAL, "", 0.6)
+		me.cash = 50000
+		var ok: bool = _act("takeover", far, slot)["ok"]
+		var r := _act("open_racket", far, slot, "loud", rid)
+		if r["ok"] != ok or (b.racket_id == rid) != ok or (me.cash < 50000) != ok:
+			failures.append("the racket follows the takeover: " + r["text"])
+		won = won or ok
+		lost = lost or not ok
+	_expect(won and lost, "a racket opens only where the takeover worked")
+
+	# A rival's front goes to a gunfight, and the week's report says so
+	fresh.call(Business.Status.FRONT, "ai_1", 0.5)
+	b.garrison_strength = 1
+	var fight := _act("takeover", far, slot)
+	_expect(fight.get("action", "") == "attack", "a rival front is fought for: " + fight["text"])
+	_expect(OrderMap.winnable([order]) == [[far.block_id, slot]], "the map hatches a planned takeover")
+	fresh.call(Business.Status.NEUTRAL, "", 0.5)
+	b.garrison_strength = 0

@@ -24,6 +24,7 @@ of you (fear lowers hostility). Loud violence costs popularity.
 | | Torch | business | Destroys it; lot empty 4 weeks, new tenant arrives scared. 85% (95% scouted). |
 | | Kill | business | Owner murdered; a relative or employee takes over, terrified. Can fail (scouting helps). |
 | | Raid | business | Cash from the till. On your own businesses: some fall in line, ~1 in 3 stop paying. |
+| | Take over | any standing building | Makes it your front, ready for a racket. Chance = 85% less up to 60 points for the owner's resistance (+10 scouted, +15 if he pays you, x the crew's modifier). At 15% resistance or less he signs it over: 95%, and only an intimidation's heat. If it fails, an unclaimed owner becomes a holdout and a man is hurt. Guards can protect a rival's payer. On a rival's front it is Attack, taking it. |
 | | Attack | rival front | Crew strength vs garrison, then take over or destroy. Taking or destroying a rival's office wipes them out. |
 | Intel | Scout | business | Owner, home, family, routine, hidden racket. +25% softening and better odds for 4 weeks. |
 | Influence | Donate | block | Church / soup kitchen / orphanage (goodwill), newspaper / radio (popularity, heat down). |
@@ -62,7 +63,9 @@ route, six-for-five loans, trade association, bucket shop...) is in git history
 (commit c9d069c) as a starting point for the final names.
 
 Your starting office can host card games, dice games, a speakeasy or a numbers
-racket. A racket can go into a business you're buying the same week.
+racket. A racket can go into a building you're buying or taking over the same week; if
+the takeover fails, the racket is called off and costs nothing. Every kind of
+building fits at least one racket.
 
 | Racket (placeholder) | Kind | Fronts | Weekly | Special |
 |---|---|---|---|---|
@@ -71,7 +74,7 @@ racket. A racket can go into a business you're buying the same week.
 | Card games | Gambling | cafe, barbershop, convenience store, residence, office | $120 | |
 | Dice games | Gambling | pool hall, bar, residence, office | $140 | |
 | Gambling den | Gambling | pool hall, barbershop, nightclub | $280 | |
-| Numbers racket | Gambling | convenience store, cafe, deli, barbershop, salon, office | $180 | +$25 per business paying you on the block |
+| Numbers racket | Gambling | convenience store, cafe, deli, barbershop, salon, office, church | $180 | +$25 per business paying you on the block |
 | Prizefight ring | Gambling | gym, pool hall, auto body, wholesale | $240 | |
 | Casino | Gambling | nightclub, holding co, property investments | $700 | |
 | Brothel | Vice | salon, nightclub, residence, gym | $300 | |

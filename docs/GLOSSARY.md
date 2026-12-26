@@ -2,7 +2,7 @@
 
 Written by `tools/make_glossary.tscn` from `scripts/data/line_defs.gd` and the asset folders. Change those, not this file, then run it again.
 
-329 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
+346 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
 
 ## Buildings
 
@@ -118,6 +118,7 @@ Said when someone is picked. `greet/<who>/<mood>/<number>`
 | Kill | You're sure? Then don't tell me {his} kids' names.<br>{He} won't see the weekend. |
 | Raid | In, out, and nobody's a hero.<br>I'll bring a big bag. |
 | Attack | Every man we've got? About time.<br>Tell the boys to say their prayers and load up. |
+| Take over | I'll bring the deed. {He} can bring the pen.<br>Tell {him} to pack a bag. Or don't. |
 | Scout | I'll sit across the road with a paper.<br>{He} won't sneeze without me writing it down. |
 | Fortify | Sandbags and coffee. We're not going anywhere.<br>Nobody gets through that door. |
 | Patrol | We'll stretch our legs and show our faces.<br>A nice walk. With company. |
@@ -192,6 +193,14 @@ Said when someone is picked. `greet/<who>/<mood>/<number>`
 | Attack | destroyed | the owner | | You've started something now. You know that? |
 | Attack | failed | your man | | Too many of them! Fall back!<br>They were waiting for us, boss. We lost good men. |
 | Attack | failed | the owner | | That all you brought? Send flowers next time.<br>Crawl home and tell them how it went. |
+| Take over | took | your man | | {He}'s on the sidewalk and we're behind the counter.<br>Changed the locks already, boss. |
+| Take over | took | the owner | afraid | Let me get my coat. Please, just my coat.<br>Take the keys. Take them. I never want to see the place again. |
+| Take over | took | the owner | aggressive | My name's over that door! You hear me? Mine!<br>Enjoy it. I'll be back with a crowbar. |
+| Take over | took | the owner | respectful | I'd have sold to you, {boss}. You only had to ask. |
+| Take over | signed | your man | | {He} signed. Didn't even read it.<br>Not a hand laid on {him}. {He} had the pen out before I sat down. |
+| Take over | signed | the owner | | There. It's signed. Now will you leave us be?<br>It's only a building. That's what I'll tell the family. It's only a building. |
+| Take over | failed | your man | | We got as far as the door, boss. Then the door hit back.<br>{He}'s barricaded in. We'll have to wear {him} down first. |
+| Take over | failed | the owner | | You'll carry me out of here in a box, and not today!<br>Tell your boss it's not for sale, and it's not for stealing. |
 | Scout | done | your man | | I know when {he} opens, when {he} shuts and where {he} sleeps.<br>Sat there all week. I could draw you the place. |
 | Fortify | done | your man | | Let them come. We've a man on every window.<br>Nobody's getting in there without knocking. |
 | Fortify | done | the owner | neutral | Is all this going to be bad for trade?<br>I'll sleep tonight, at least. Thanks, {boss}. |

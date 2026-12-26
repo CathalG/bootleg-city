@@ -346,7 +346,7 @@ func _resolve_player_orders() -> void:
 				var outcome: String = res["outcome"]
 				if outcome == "done" and held_out and biz.status == Business.Status.PAYING and biz.owner_gang_id == player.gang_id:
 					outcome = "gave_in"
-				last_results.back().merge({"action": o.get("action", ""), "outcome": outcome, "slot": slot, "option": o.get("option", ""),
+				last_results.back().merge({"action": res.get("action", o.get("action", "")), "outcome": outcome, "slot": slot, "option": o.get("option", ""),
 					"rival_id": holder if holder != player.gang_id else "",
 					"person_id": _sent(player, o), "victim_id": owner.id if owner != null else -1})
 				var who := CrewSystem.find_gangster(player, o.get("gangster_id", -1))

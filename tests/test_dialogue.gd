@@ -3,7 +3,7 @@ extends Node
 ## Run: godot --headless --path . res://tests/test_dialogue.tscn
 
 const Glossary := preload("res://tools/make_glossary.gd")
-const ORDERS := ["intimidate", "assault", "trash", "torch", "kill", "raid", "scout", "fortify", "patrol", "open_business", "open_racket", "upgrade", "donate", "bribe"]
+const ORDERS := ["intimidate", "assault", "trash", "torch", "kill", "raid", "takeover", "scout", "fortify", "patrol", "open_business", "open_racket", "upgrade", "donate", "bribe"]
 
 var failures := 0
 var finished := 0              ## sections that ran to the end (a script error stops one short)

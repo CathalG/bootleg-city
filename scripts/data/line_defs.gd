@@ -144,6 +144,7 @@ const ACCEPT := {
 	"kill": ["You're sure? Then don't tell me {his} kids' names.", "{He} won't see the weekend."],
 	"raid": ["In, out, and nobody's a hero.", "I'll bring a big bag."],
 	"attack": ["Every man we've got? About time.", "Tell the boys to say their prayers and load up."],
+	"takeover": ["I'll bring the deed. {He} can bring the pen.", "Tell {him} to pack a bag. Or don't."],
 	"scout": ["I'll sit across the road with a paper.", "{He} won't sneeze without me writing it down."],
 	"fortify": ["Sandbags and coffee. We're not going anywhere.", "Nobody gets through that door."],
 	"patrol": ["We'll stretch our legs and show our faces.", "A nice walk. With company."],
@@ -255,6 +256,19 @@ const OUTCOMES := {
 		"failed": {
 			"doer": ["Too many of them! Fall back!", "They were waiting for us, boss. We lost good men."],
 			"victim": ["That all you brought? Send flowers next time.", "Crawl home and tell them how it went."]}},
+	"takeover": {
+		"took": {
+			"doer": ["{He}'s on the sidewalk and we're behind the counter.", "Changed the locks already, boss."],
+			"victim": {
+				"afraid": ["Let me get my coat. Please, just my coat.", "Take the keys. Take them. I never want to see the place again."],
+				"aggressive": ["My name's over that door! You hear me? Mine!", "Enjoy it. I'll be back with a crowbar."],
+				"respectful": ["I'd have sold to you, {boss}. You only had to ask."]}},
+		"signed": {
+			"doer": ["{He} signed. Didn't even read it.", "Not a hand laid on {him}. {He} had the pen out before I sat down."],
+			"victim": ["There. It's signed. Now will you leave us be?", "It's only a building. That's what I'll tell the family. It's only a building."]},
+		"failed": {
+			"doer": ["We got as far as the door, boss. Then the door hit back.", "{He}'s barricaded in. We'll have to wear {him} down first."],
+			"victim": ["You'll carry me out of here in a box, and not today!", "Tell your boss it's not for sale, and it's not for stealing."]}},
 	"scout": {"done": {
 		"doer": ["I know when {he} opens, when {he} shuts and where {he} sleeps.", "Sat there all week. I could draw you the place."]}},
 	"fortify": {"done": {
