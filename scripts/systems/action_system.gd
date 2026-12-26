@@ -545,7 +545,7 @@ static func _raid(gang: GangData, mode: String, block: Block, b: Business, rng: 
 	var chance := 0.95 if own else (0.75 + (0.15 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0) - b.resistance * 0.3) * _mod
 	_violence(gang, "raid", mode, block, b)
 	if rng.randf() > clampf(chance, 0.1, 0.95):
-		return _r(false, "the raid on the %s at %s went wrong: the owner had a shotgun (%s)." % [_label(b), block.block_id, _lose_men(gang, 1)], block.block_id)
+		return _botched_raid(gang, mode, block, b, rng)
 	var take := b.gross_income * rng.randf_range(0.8, 1.6) * (0.6 if mode == "quiet" else 1.0)
 	if RacketDefs.runs_racket_with_synergy(gang.gang_id, _grid(), "raids"):
 		take *= 1.2
@@ -559,6 +559,54 @@ static func _raid(gang: GangData, mode: String, block: Block, b: Business, rng: 
 		return _r(true, "robbed your own %s at %s for %s. They got the message and keep paying." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id, "own_kept")
 	_soften(b, _soften_amount("raid", mode, b, gang))
 	return _r(true, "raided the %s at %s for %s." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id)
+
+
+## What stopped a raid that failed, as relative weights by outcome. It decides
+## only how the raid went wrong, never how likely that is.
+static func raid_trouble(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
+	var hold := hold_on(block, gang)
+	var who := _owner(b)
+	var police := ActionCatalog.RAID_POLICE * (1.0 - hold) * (1.0 if mode == "loud" else ActionCatalog.RAID_POLICE_NIGHT)
+	if gang.payroll_block_ids.has(block.block_id):
+		police = 0.0       ## the beat cops are paid to be elsewhere
+	var rival := b.owner_gang_id != "" and b.owner_gang_id != gang.gang_id
+	return {
+		"failed": ActionCatalog.RAID_SHOTGUN * (0.5 + (who.toughness() if who != null else 0.5)),
+		"police": police,
+		"rivals": ActionCatalog.RAID_RIVALS * (1.0 + guard_for(block, b.owner_gang_id)) if rival else 0.0,
+		"neighbours": ActionCatalog.RAID_NEIGHBOURS * (1.0 - hold),
+		"empty": ActionCatalog.RAID_EMPTY,
+	}
+
+
+## How far a block is yours, 0 to 1: the share of it you hold (half is as good
+## as all of it), plus how much the people there fear or like you.
+static func hold_on(block: Block, gang: GangData) -> float:
+	var g := gang.gang_id
+	var held := block.businesses.filter(func(b): return b.is_controlled_by(g)).size()
+	return clampf(2.0 * held / maxi(1, block.businesses.size()) + maxf(block.fear.get(g, 0.0), block.goodwill.get(g, 0.0)), 0.0, 1.0)
+
+
+static func _botched_raid(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
+	var trouble := raid_trouble(gang, mode, block, b)
+	var outcome: String = trouble.keys()[rng.rand_weighted(PackedFloat32Array(trouble.values()))]
+	var what := ""
+	match outcome:
+		"failed":
+			what = "the owner had a shotgun (%s)" % _lose_men(gang, 1)
+		"police":
+			HeatSystem.add_heat(gang, ActionCatalog.RAID_POLICE_HEAT, b, block)
+			var caught := _crew == null or _crew.thugs > 0
+			what = "the police turned up (%s, and more heat)" % (_lose_men(gang, 1) if caught else "nobody was caught")
+		"rivals":
+			var rival: GangData = GameState.get_gang(b.owner_gang_id)
+			what = "%s had men inside (%s)" % [rival.display_name if rival != null else "a rival", _lose_men(gang, 1)]
+		"neighbours":
+			b.resistance = minf(1.0, b.resistance + ActionCatalog.RAID_NEIGHBOURS_NERVE)
+			what = "the neighbours came running and your men had to leave. The owner is bolder for it"
+		"empty":
+			what = "there was nothing in the till. The takings had already gone to the bank"
+	return _r(false, "the raid on the %s at %s went wrong: %s." % [_label(b), block.block_id, what], block.block_id, outcome)
 
 
 static func _attack(gang: GangData, mode: String, block: Block, b: Business, option: String, rng: RandomNumberGenerator) -> Dictionary:

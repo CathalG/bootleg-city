@@ -42,7 +42,7 @@ const ACTIONS := {
 		"tip": "Murder the owner. No downtime: a frightened relative or employee takes over. Scouting first makes it likelier to work."},
 	"raid": {"name": "Raid", "category": "muscle", "icon": "safe", "target": "business", "modes": true,
 		"heat": 9.0, "soften": 0.2,
-		"tip": "Rob the till at gunpoint for cash. Softens holdouts. On your own businesses it is a gamble: some fall in line, some waver."},
+		"tip": "Rob the till at gunpoint for cash. Softens holdouts. On your own businesses it is a gamble: some fall in line, some waver. Where you hold nothing, expect somebody to call the police."},
 	"attack": {"name": "Attack", "category": "muscle", "icon": "rivals", "target": "business", "modes": true,
 		"heat": 16.0, "soften": 0.0,
 		"tip": "Hit a rival front with half your muscle, then take it over or destroy it. Scouting it first helps. Taking or destroying a rival's office wipes that gang out."},
@@ -139,6 +139,16 @@ const SCOUT_SOFTEN_BONUS := 1.25
 const TRASH_WEEKS := 3
 const TORCH_RESPAWN := 4
 const ATTACK_COMMIT := 0.5
+
+## What stops a raid that has failed: relative weights (ActionSystem.raid_trouble).
+const RAID_SHOTGUN := 1.0              ## x 0.5-1.5 for how tough the owner is
+const RAID_POLICE := 3.0               ## on a block where you hold nothing; none on one that's yours
+const RAID_POLICE_NIGHT := 0.6         ## fewer patrolmen about after dark
+const RAID_RIVALS := 2.0               ## only where the place pays another gang; more if it's guarded
+const RAID_NEIGHBOURS := 0.8           ## also fades as the block becomes yours
+const RAID_EMPTY := 0.7
+const RAID_POLICE_HEAT := 5.0
+const RAID_NEIGHBOURS_NERVE := 0.1     ## resistance the owner gains
 const OPEN_BUSINESS_PRICE_WEEKS := 3   ## buy price = weekly takings x this
 const OPEN_OUTSIDE_MARKUP := 1.5       ## where you can't operate yet, the owner asks more
 const OPEN_GARRISON := 3

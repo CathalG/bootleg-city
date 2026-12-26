@@ -60,6 +60,50 @@ func _act(action: String, block: Block, slot := -1, mode := "loud", option := ""
 	return ActionSystem.resolve(o, _me(), gs.rng)
 
 
+## A failed raid is stopped by different things, and the police are one of them
+## only where the block isn't yours.
+func _failed_raids() -> void:
+	var me := _me()
+	var far: Block = null
+	for block: Block in gs.grid.blocks.values():
+		if ActionSystem.hold_on(block, me) == 0.0 and block.businesses.any(func(x): return x.status == Business.Status.NEUTRAL):
+			far = block
+			break
+	var b: Business = far.businesses.filter(func(x): return x.status == Business.Status.NEUTRAL)[0]
+	var crew := ActionSystem._crew
+	var before := [me.heat, crew.thugs, b.resistance]
+	var wrong := 0
+	var seen := {}
+	for i in 400:
+		me.heat = 0.0
+		crew.thugs = 1
+		b.resistance = 0.5
+		var r := ActionSystem._botched_raid(me, "loud", far, b, gs.rng)
+		var o: String = r["outcome"]
+		seen[o] = seen.get(o, 0) + 1
+		var ok: bool = not r["ok"] and (me.heat > 0.0) == (o == "police") and (crew.thugs == 0) == (o in ["police", "failed"]) and (b.resistance > 0.5) == (o == "neighbours")
+		wrong += int(not ok)
+		if seen[o] == 1:
+			_expect(ok, "raid stopped (%s): %s" % [o, r["text"]])
+	_expect(wrong == 0, "each costs what it should (%d didn't)" % wrong)
+	_expect(seen.size() == 4 and seen.get("police", 0) > 140, "strangers mostly meet the police, never a rival's men where nobody pays one: %s" % [seen])
+	_expect(ActionSystem.raid_trouble(me, "quiet", far, b)["police"] < ActionSystem.raid_trouble(me, "loud", far, b)["police"], "fewer police at night")
+	me.payroll_block_ids.append(far.block_id)
+	_expect(ActionSystem.raid_trouble(me, "loud", far, b)["police"] == 0.0, "no police where they're on the payroll")
+	me.payroll_block_ids.erase(far.block_id)
+	far.fear[me.gang_id] = 1.0
+	_expect(ActionSystem.raid_trouble(me, "loud", far, b)["police"] == 0.0, "nobody calls them where they fear you")
+	far.fear.erase(me.gang_id)
+	b.status = Business.Status.PAYING
+	b.owner_gang_id = "ai_0"
+	_expect(ActionSystem.raid_trouble(me, "loud", far, b)["rivals"] > 0.0, "a place that pays a rival may have his men in it")
+	b.status = Business.Status.NEUTRAL
+	b.owner_gang_id = ""
+	me.heat = before[0]
+	crew.thugs = before[1]
+	b.resistance = before[2]
+
+
 func _run() -> void:
 	gs.reset_new_game(SEED)
 	var me := _me()
@@ -155,6 +199,7 @@ func _run() -> void:
 		if r["ok"]:
 			break
 	_expect(me.cash > cash0, "a raid brings in cash: " + r["text"])
+	_failed_raids()
 
 	# Torch
 	var torched := false
