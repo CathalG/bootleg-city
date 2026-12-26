@@ -294,6 +294,83 @@ const POLICE := {
 	"indicted": {"police": ["{boss}? You'd better come with us."]},
 }
 
+## Word from a racket your crews have stopped visiting (RacketCare), for each
+## RacketDefs id. {gang} is the nearest rival; every list needs a line without it.
+const NEGLECT := {
+	"speakeasy": {
+		"slipping": ["You got to start showing your face in this bar. Half of them are drinking on the cuff. I think I even saw one of {gang} at the back table.",
+			"Fellas are bringing their own bottles in, {boss}. Nobody's here to tell them no."],
+		"fading": ["I poured four drinks tonight, {boss}, and two were mine."]},
+	"moonshine_still": {
+		"slipping": ["Nobody's been by the still in weeks. Jars are walking off, and I'm not a big man, {boss}.",
+			"One of {gang} was sniffing round the still. Said he liked the smell."],
+		"fading": ["The mash has turned and the fire's out. Send somebody, or I'm pouring it down the drain."]},
+	"brewery": {
+		"slipping": ["Barrels are going out the side door, {boss}, and not to our customers.",
+			"One of {gang} had a tour of the vats. I don't know who let him in. Nobody's here to stop him."],
+		"fading": ["The vats are cold and the brewer's looking for honest work."]},
+	"distillery": {
+		"slipping": ["The men are watering the good stuff, {boss}, and drinking the difference. They need to see you.",
+			"One of {gang} wanted to know how many cases we run. He knew already."],
+		"fading": ["Not a drop this week. Copper that size makes an awful lonely sound."]},
+	"rum_running": {
+		"slipping": ["The boats come in and nobody's here to count the crates, {boss}. So the crates come up short.",
+			"One of {gang} was waving a lantern on our stretch of water. A boat went to him."],
+		"fading": ["No boats tonight, nor last night. The skippers think we've shut."]},
+	"import_ring": {
+		"slipping": ["The customs man wants his envelope from a face he knows, {boss}. He hasn't seen one in weeks.",
+			"A cargo was signed for by {gang}. Our cargo, our pier."],
+		"fading": ["The ships tie up at somebody else's pier now, {boss}. I just watch them."]},
+	"card_games": {
+		"slipping": ["You got to start showing your face around this card game. People are stopping to pay. I think I even saw one of {gang} over here.",
+			"They're playing on promises, {boss}. A promise is no good to the house."],
+		"fading": ["It's two old fellas playing for matches now, {boss}."]},
+	"dice_games": {
+		"slipping": ["Somebody's brought his own dice, {boss}, and nobody's here to check them.",
+			"One of {gang} was holding the stakes last night. Our stakes."],
+		"fading": ["The blanket's rolled up. They shoot craps down the street now."]},
+	"gambling_den": {
+		"slipping": ["The big losers have noticed nobody comes to collect, {boss}. They're losing bigger.",
+			"One of {gang} stood by the wheel all evening, counting. He wasn't counting his chips."],
+		"fading": ["The wheel hasn't turned since Tuesday. I dust it."]},
+	"numbers_racket": {
+		"slipping": ["The runners are coming in light, {boss}. They know nobody's checking the slips.",
+			"Two of my runners are carrying slips for {gang} as well. They didn't even hide it."],
+		"fading": ["I had nine bets today. My own mother plays somewhere else."]},
+	"prizefight_ring": {
+		"slipping": ["The fighters want to know who's paying them, {boss}. So do I. Come and stand ringside.",
+			"One of {gang} told my best boy when to fall down. He fell down."],
+		"fading": ["No crowd, no purse, no fighters. It's just a rope and a floor."]},
+	"casino": {
+		"slipping": ["The dealers are dealing to their cousins, {boss}. A place like this wants watching.",
+			"One of {gang} took the good table and asked for the manager. I said you were busy."],
+		"fading": ["The carriage trade's gone home, {boss}. I've sent the band home too."]},
+	"brothel": {
+		"slipping": ["My girls want a man on the door, {boss}, and there hasn't been one in weeks.",
+			"One of {gang} offered to mind the house for me. I didn't care for how he said it."],
+		"fading": ["Three rooms empty and the rest packing. I can't keep a house nobody protects."]},
+	"grifters": {
+		"slipping": ["The boys are working the crowds, {boss}, and keeping the lot. Who's to stop them?",
+			"My best dip is showing his takings to {gang} now. Says at least they turn up."],
+		"fading": ["There's one lad left on the corner, and I think he's robbing us."]},
+	"counterfeit_press": {
+		"slipping": ["Fellas are taking samples home, {boss}. Then spending them. Come and put a scare in somebody.",
+			"One of {gang} asked me what I print. I said wedding cards. He laughed too long."],
+		"fading": ["Out of ink, out of paper, and the printer's gone back to wedding cards."]},
+	"loan_shark": {
+		"slipping": ["They owed six by Friday, {boss}. It's Monday, and nobody's scared.",
+			"Folks are paying off {gang} first and us after. They know who'll come knocking."],
+		"fading": ["The book's full of names and the drawer's empty, {boss}."]},
+	"insider_trading": {
+		"slipping": ["Our friends on the exchange have stopped ringing, {boss}. They like to be taken to lunch.",
+			"I hear one of {gang} is getting the tips before we do. That's rather the whole business."],
+		"fading": ["I read it in the paper this morning, {boss}, same as everybody else."]},
+	"teamsters": {
+		"slipping": ["The drivers are missing their dues, {boss}. They say the union's never at the union hall.",
+			"One of {gang} stood on a truck and made a speech. They clapped."],
+		"fading": ["The hall's empty and the trucks are rolling without us."]},
+}
+
 ## People who speak for a place rather than being one citizen: name -> face
 ## (a Portraits.KINDS kind).
 const STOCK := {

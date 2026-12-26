@@ -64,7 +64,7 @@ static func signature(grid: CityGrid) -> int:
 				parts.append(0)
 				continue
 			var who: String = b.owner_gang_id if b.status != Business.Status.RESISTING else b.resisting_against_gang_id
-			parts.append(hash([b.status, who, b.racket_id != ""]))
+			parts.append(hash([b.status, who, b.racket_id != "", _reach(b)]))
 	return hash(parts)
 
 
@@ -204,7 +204,7 @@ func _build(view: IsoCityView, grid: CityGrid) -> Array:
 			blockers.append(Vector2i(texel, ch if ch < 4 else -1))
 			if ch < 0:
 				continue
-			var area := _splat(n, c, ch, w, RADIUS)
+			var area := _splat(n, c, ch, w, _reach(b) if ch < 4 else RADIUS)
 			if ch < 4:
 				boxes[ch] = area if boxes[ch].size == Vector2i.ZERO else boxes[ch].merge(area)
 	for g in GANGS.size():
@@ -230,6 +230,12 @@ func _build(view: IsoCityView, grid: CityGrid) -> Array:
 	var unrest_img := Image.create_from_data(n, n, false, Image.FORMAT_RGBAF, holdouts.to_byte_array())
 	unrest_img.convert(Image.FORMAT_RGBAH)
 	return [field_img, unrest_img]
+
+
+## How far a building's blob spreads: a racket's grows as it does well. A
+## rival's looks like any front until you've scouted it.
+static func _reach(b: Business) -> float:
+	return snappedf(RacketCare.reach(b), 0.05) if RacketBeams.shows(b) else RADIUS
 
 
 ## Add w * (1 - d²/r²)² round c (texels) to channel ch. Returns the texels touched.

@@ -523,6 +523,9 @@ func _page_lot() -> void:
 			var pair := RacketDefs.pairing_note(b, block, GameState.grid)
 			if pair != "":
 				_p(pair)
+			var care := _care_note(b)
+			if care != "":
+				_p(care)
 	elif mine and b.is_front():
 		var fits := RacketDefs.pairing_note(b, block, GameState.grid)
 		_h2("In the back room")
@@ -543,6 +546,18 @@ func _page_lot() -> void:
 		_person_row(owner, "%s, %d" % [owner.occupation, owner.age])
 	_fold("Everyone here", func(): _p(GameState.population.describe_business(b.business_id)))
 	_fold("The block", func(): _block_facts(block))
+
+
+## How a racket of yours is being looked after ("" for the headquarters).
+func _care_note(b: Business) -> String:
+	if b.econ_type == Business.EconType.OFFICE:
+		return ""
+	var weeks := RacketCare.weeks_unseen(b, GameState.current_turn)
+	var grip := RacketCare.grip(b)
+	if grip < 1.0:
+		return "[b]Neglected.[/b] Nobody has been by in %d weeks, so it earns %d%% of what it could. Any job on this block, or a patrol through it, puts it right." % [weeks, int(round(grip * 100.0))]
+	return "Your men were here %s. It slips if nobody comes by for more than %d weeks. While it's looked after its territory spreads, further with each upgrade." % [
+			"this week" if weeks == 0 else ("last week" if weeks == 1 else "%d weeks ago" % weeks), RacketCare.GRACE]
 
 
 func _block_facts(block: Block) -> void:

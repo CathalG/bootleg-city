@@ -67,6 +67,8 @@ enum EconType {
 
 ## Actions overhaul (ActionSystem)
 @export var racket_id: String = ""              ## RacketDefs id hidden in this front ("" none)
+@export var racket_seen_on: int = -1             ## last week (turn) a crew was at that racket, see RacketCare
+@export var racket_growth: float = 0.0           ## good weeks behind that racket: how far its territory has spread
 @export var damaged_until: int = -1             ## trashed: takings halved through this turn
 @export var scouted_until: Dictionary = {}      ## gang_id -> last turn their scouting report is fresh
 @export var manager_id: String = ""             ## gangster assigned to run this front (crews system fills it)
