@@ -38,6 +38,8 @@ var _popup: PopupMenu
 var _popup_calls: Array = []
 var _unfolded := {}            ## fold-out title -> open
 var _lots := {}                ## business_id -> [block, slot]
+var _hire_crew: Crew           ## who the People tab hires into
+var _hire_hits: Array = []     ## its Hire buttons, in pool order
 
 
 func _init() -> void:
@@ -128,6 +130,7 @@ func refresh() -> void:
 		_tabs[id].on = id == tab
 	var keep := _scroll.scroll_vertical
 	Deco.clear(_col)
+	_hire_hits.clear()
 	match tab:
 		"people":
 			_people_tab()
@@ -680,6 +683,38 @@ func _hire_buttons(index: int) -> void:
 	_buttons(acts)
 
 
+## The crew the People tab hires into: the one last picked, else the first.
+func _hiring_crew() -> Crew:
+	var crews := GameState.get_player().crews
+	return _hire_crew if crews.has(_hire_crew) else crews[0]
+
+
+## With more than one crew: which one the Hire buttons below fill.
+func _hire_into_line() -> void:
+	_col.add_child(_text_button("Joining the %s  ▾" % _hiring_crew().display_name(), func():
+		var items: Array = []
+		for c in GameState.get_player().crews:
+			var to: Crew = c
+			items.append({"label": "The %s" % c.display_name(), "cb": func():
+				_hire_crew = to
+				refresh()})
+		_menu(items)))
+
+
+## One click takes on the candidate in the row above, lined up under his name.
+func _hire_button(index: int) -> void:
+	var me := GameState.get_player()
+	var into := _hiring_crew()
+	var b := Deco.small("Hire, %s" % HudStyle.money(CrewDefs.HIRE_COST), func(): _after(CrewSystem.hire(me, index, into)),
+			"He joins the %s and can act this week. Then %s a week." % [into.display_name(), HudStyle.money(me.recruit_pool[index]["wage"])])
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", int(ROW_PIC) + 20)
+	m.add_theme_constant_override("margin_bottom", 8)
+	m.add_child(_afford(b, CrewDefs.HIRE_COST))
+	_col.add_child(m)
+	_hire_hits.append(b)
+
+
 func _crew_line(index: int) -> void:
 	var c: Crew = GameState.get_player().crews[index]
 	_row(Portraits.of(c.captain.person(), true), "portrait", c.display_name(), "%d of %d actions left" % [c.actions_left, CrewSystem.max_actions(c)],
@@ -992,9 +1027,13 @@ func _people_tab() -> void:
 	_h2("Looking for work")
 	if me.recruit_pool.is_empty():
 		_p("Nobody's asking this week. More influence brings more men.")
-	for r in me.recruit_pool:
+	elif me.crews.size() > 1:
+		_hire_into_line()
+	for i in me.recruit_pool.size():
+		var r: Dictionary = me.recruit_pool[i]
 		var p: Person = GameState.population.get_person(r["person_id"])
 		_person_row(p, "%s, %s a week" % [_cap(p.best_role()), HudStyle.money(r["wage"])], true)
+		_hire_button(i)
 	if not me.in_custody.is_empty():
 		_h2("In police cells")
 		for id in me.in_custody:

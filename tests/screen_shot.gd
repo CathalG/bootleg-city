@@ -138,9 +138,48 @@ func _mouse(view: IsoCityView, pane: DetailPane) -> void:
 	_check("Esc backs out", pane.page["kind"] == "idle")
 	await _key(KEY_TAB)
 	_check("Tab turns the page", pane.tab == "people")
+	await _hire(pane)
 	await _key(KEY_1)
 	_check("1 picks the boss", pane.page["kind"] == "boss" and pane.tab == "details")
 	await _shot("14-mouse")
+
+
+## One click on the People tab takes a candidate on, into the crew picked there.
+func _hire(pane: DetailPane) -> void:
+	var me := GameState.get_player()
+	me.cash = 5000
+	if me.recruit_pool.size() < 3:
+		_check("three candidates to hire from", false)
+		return
+	pane.refresh()
+	await _frames(3)
+	var id: int = me.recruit_pool[1]["person_id"]
+	var cash := me.cash
+	await _click_hire(pane, 1)
+	_check("one click hires the candidate above the button", CrewSystem.crew_of(me, id) == me.crews[0] and me.cash == cash - CrewDefs.HIRE_COST)
+	_check("still on the People tab", pane.tab == "people")
+	CrewSystem.promote(me, id)
+	pane._hire_crew = me.crews[1]
+	pane.refresh()
+	await _frames(3)
+	id = me.recruit_pool[0]["person_id"]
+	await _shot("15-hire")
+	await _click_hire(pane, 0)
+	_check("hires into the picked crew", CrewSystem.crew_of(me, id) == me.crews[1])
+	me.cash = 0
+	pane.refresh()
+	await _frames(3)
+	var left := me.recruit_pool.size()
+	if left > 0:
+		await _click_hire(pane, 0)
+		_check("no hiring without the cash", me.recruit_pool.size() == left)
+
+
+func _click_hire(pane: DetailPane, index: int) -> void:
+	var b: Control = pane._hire_hits[index]
+	pane._scroll.ensure_control_visible(b)
+	await _frames(3)
+	await _click(b.global_position + b.size * 0.5)
 
 
 func _button(at: Vector2, down: bool) -> void:
