@@ -33,12 +33,14 @@ func _ready() -> void:
 	await _frames(20)
 	await _shot("station")
 	var best := {}
-	for w in cit.walkers:
-		if w.get("then", "") == "patrol" and w["head"].y > 0.5 and w["pos"].y > 8.0:
-			best = w
+	for tries in 60:
+		best = _in_plain_view()
+		if not best.is_empty():
+			break
+		await _frames(30)
 	if not best.is_empty():
 		main.pane.open({"kind": "person", "id": best["pid"]})
-		view.look_at_units(best["pos"], 2.6)
+		view.look_at_units(best["pos"], 3.0)
 		await _frames(15)
 		print(cit.describe(best))
 		await _shot("officer")
@@ -55,6 +57,18 @@ func _ready() -> void:
 	await _frames(3)
 	await _shot("everyone")
 	get_tree().quit()
+
+
+## An officer walking a near side of his block, where no building hides him.
+func _in_plain_view() -> Dictionary:
+	for w in view.citizens.walkers:
+		if w.get("then", "") != "patrol" or w["state"] != "walk":
+			continue
+		for block: Block in GameState.grid.blocks.values():
+			var at: Vector2 = w["pos"] - view._origin(block)
+			if at.y > 0.4 and at.y < 2.6 and at.x > 3.0 and at.x < 3.3 and w["head"].y > 0.5:
+				return w
+	return {}
 
 
 func _frames(n: int) -> void:

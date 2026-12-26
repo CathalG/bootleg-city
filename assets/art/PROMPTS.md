@@ -305,7 +305,7 @@ Using the attached image as the exact style reference (same 2:1 isometric camera
 Repeat with: a coal BARGE (long flat black hull, low deckhouse at the stern, heaped cargo), a covered LIGHTER (low hull, tarpaulin-covered cargo and crates), and a small coastal STEAMER (black hull, white two-deck superstructure, two buff funnels).
 
 ## 29. Policeman on the beat (attach reference/walk-sheets-2026-12-19/businessman sheet for size and style)
-(#26 to #28 are the torch, running and flame prompts.) Use the prompt in #12 with this character line. Cut with `slice_walk_sheet.py` and save as `sprites/citizens/police-1-<skin>.png`; delete the recoloured `police-1-any.png` once there are sheets for light, olive, brown and dark.
+(#26 to #28 are the torch, running and flame prompts.) Use the prompt in #12 with this character line. Cut with `slice_walk_sheet.py` and save as `sprites/citizens/police-1-<skin>.png`, over the recoloured ones (skin = light, olive, brown, dark).
 - **police**: a 1920s American city patrolman: knee-length dark navy double-breasted wool coat with two rows of brass buttons, a silver shield on the left breast, eight-point peaked cap with a small silver badge, black trousers and boots, a short wooden nightstick held in one hand.
 
 ## 30. Police precinct station, one lot (attach reference/sheet-01-reference.png)

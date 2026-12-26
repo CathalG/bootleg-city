@@ -1,7 +1,8 @@
 """Stand-in police art, recoloured from sprites the game already has (PLACEHOLDERS.md):
 
-  sprites/citizens/police-1-any.png   the businessman walk sheet in navy, with brass buttons and a badge
-  sprites/police/station.png          the domed bank with a slate-blue roof, blue lamps and a sign
+  sprites/citizens/police-1-<skin>.png   the businessman walk sheet in navy, with brass buttons and a badge,
+                                       once per skin tone
+  sprites/police/station.png             the domed bank with a slate-blue roof, blue lamps and a sign
 
 Run from the repo root: python3 assets/art/tools/make_police_placeholders.py
 Then the station's night windows and outline:
@@ -19,9 +20,10 @@ FONT = "assets/fonts/LeagueGothic-Regular.ttf"
 CELL = (112, 128)                       # walk sheet cells (slice_walk_sheet.py)
 GOLD = (236, 196, 92, 255)
 SILVER = (232, 236, 240, 255)
+SKINS = {"light": (1, 1, 1), "olive": (0.92, 0.84, 0.74), "brown": (0.64, 0.54, 0.47), "dark": (0.45, 0.36, 0.32)}
 
 
-def officer() -> Image.Image:
+def officer(tone: tuple) -> Image.Image:
     img = Image.open(ART / "citizens/businessman-1-any.png").convert("RGBA")
     a = np.asarray(img).astype(np.float32)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
@@ -35,7 +37,7 @@ def officer() -> Image.Image:
     level = np.where(paper, 34 + lum * 0.12, lum)
     navy = np.stack([level * 0.44 + 3, level * 0.62 + 6, level * 1.12 + 18], -1)
     out = a.copy()
-    out[..., :3] = np.where(cloth[..., None], navy, a[..., :3])
+    out[..., :3] = np.where(cloth[..., None], navy, np.where(skin[..., None], a[..., :3] * tone, a[..., :3]))
     out = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA").copy()
     _brass(out)
     return out
@@ -130,6 +132,7 @@ def _sign() -> Image.Image:
 
 
 if __name__ == "__main__":
-    officer().save(ART / "citizens/police-1-any.png")
+    for skin, tone in SKINS.items():
+        officer(tone).save(ART / f"citizens/police-1-{skin}.png")
     (ART / "police").mkdir(exist_ok=True)
     station().save(ART / "police/station.png")

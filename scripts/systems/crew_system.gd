@@ -38,7 +38,7 @@ static func start_player_crew(gang: GangData, rng: RandomNumberGenerator) -> voi
 
 
 static func _fit_young_man(p: Person) -> bool:
-	return p.gender == "M" and p.age >= 20 and p.age <= 38 and not p.is_business_owner
+	return p.gender == "M" and p.age >= 20 and p.age <= 38 and not p.is_business_owner and not GameState.population.police.is_officer(p.id)
 
 
 static func _find_brothers(pop: Population, group: String) -> Array:

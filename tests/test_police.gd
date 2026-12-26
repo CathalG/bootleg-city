@@ -8,7 +8,7 @@ var finished := false
 
 
 func _ready() -> void:
-	for s in [1, 7, 1925]:
+	for s in [1, 2, 3, 7, 1925]:
 		_check_city(s)
 	_check_rules()
 	await _check_streets()
@@ -28,6 +28,9 @@ func _expect(ok: bool, what: String) -> void:
 func _check_city(s: int) -> void:
 	GameState.reset_new_game(s)
 	var police := GameState.population.police
+	for crew in GameState.get_player().crews:
+		for g in crew.people():
+			_expect(not police.is_officer(g.person_id), "seed %d starts no policeman in your crew" % s)
 	_expect(police.stations.size() == 4, "seed %d has four stations" % s)
 	_expect(police.officers.size() >= PoliceForce.PER_STATION * 4, "seed %d has a full force (%d)" % [s, police.officers.size()])
 	_expect(police.precinct_by_block.size() == GameState.grid.blocks.size(), "every block is in a precinct")
@@ -79,6 +82,8 @@ func _check_streets() -> void:
 	var cit: CityCitizens = main.city_view.citizens
 	var police: PoliceForce = cit.pop.police
 	_expect(cit._cops.size() == police.officers.size(), "every officer is in the city view")
+	var strays: Array = main.city_view.outskirts._lots.filter(func(l): return l[1] == IsoCityView.ECON_ART["POLICE_STATION"])
+	_expect(not main.city_view.outskirts._lots.is_empty() and strays.is_empty(), "no stations beyond the edge of the map (%d)" % strays.size())
 	cit.test_clock = 8.0
 	main.city_view.set_process(false)
 	main.city_view._near.clear()             ## no traffic: the lights alone hold them up
