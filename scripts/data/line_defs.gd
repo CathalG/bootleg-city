@@ -240,6 +240,18 @@ const OUTCOMES := {
 		"failed": {
 			"doer": ["{He} had a shotgun under the counter! Back in the car!", "Who keeps a gun behind the bread?"],
 			"victim": ["Come back any time. I've got the other barrel.", "Run! Go on, run, you cowards!"]},
+		"police": {
+			"doer": ["Cops! Out the back, out the back!", "Nobody knows us on that street, boss. Somebody rang the precinct before we'd our hats off."],
+			"victim": ["Officer! Over here! That's them!", "The police come when I call. Remember that."]},
+		"rivals": {
+			"doer": ["There were men sitting inside, boss, and they weren't customers.", "That place is spoken for. They made sure we knew it."],
+			"victim": ["You see? This is what I pay them for.", "My friends in the back would like a word with you."]},
+		"neighbours": {
+			"doer": ["The whole street came out, boss. Rolling pins, the lot.", "I can't shoot a grandmother. We left."],
+			"victim": ["That's my neighbors out there. All of them. Now get out.", "You picked the wrong street, mister."]},
+		"empty": {
+			"doer": ["Eleven cents and a button, boss. That was the till.", "{He}'d been to the bank already. We were an hour late."],
+			"victim": ["Look all you like. It went to the bank this morning.", "You're robbing me? Get in line behind the landlord."]},
 		"own_kept": {
 			"doer": ["Robbed one of our own. {He} took it as a lesson."],
 			"victim": ["But I pay you! All right. All right. I understand."]},

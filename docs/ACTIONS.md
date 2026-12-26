@@ -30,7 +30,7 @@ of you (fear lowers hostility). Loud violence costs popularity.
 | | Trash | business | Softens harder; takings halved 3 weeks. |
 | | Torch | business | Destroys it; lot empty 4 weeks, new tenant arrives scared. 85% (95% scouted). |
 | | Kill | business | Owner murdered; a relative or employee takes over, terrified. Can fail (scouting helps). |
-| | Raid | business | Cash from the till. On your own businesses: some fall in line, ~1 in 3 stop paying. |
+| | Raid | business | Cash from the till. On your own businesses: some fall in line, ~1 in 3 stop paying. See "When a raid fails". |
 | | Take over | any standing building | Makes it your front, ready for a racket. Chance = 85% less up to 60 points for the owner's resistance (+10 scouted, +15 if he pays you, x the crew's modifier). At 15% resistance or less he signs it over: 95%, and only an intimidation's heat. If it fails, an unclaimed owner becomes a holdout and a man is hurt. Guards can protect a rival's payer. On a rival's front it is Attack, taking it. |
 | | Attack | rival front | Crew strength vs garrison, then take over or destroy. Taking or destroying a rival's office wipes them out. |
 | Intel | Scout | business | Owner, home, family, routine, hidden racket. +25% softening and better odds for 4 weeks. |
@@ -59,6 +59,19 @@ TurnManager picks the best fit for it (average of the order's CrewDefs.CAPTAIN_S
 skipping anyone already busy while someone is free; the Orders and Personnel lenses can
 send someone else. That gangster adds +-2.5% per point above/below 5 (max +-12%) on top
 of the captain, and the result goes on his record (Gangster.history).
+
+## When a raid fails
+
+The odds of a raid are one roll. If it fails, `ActionSystem.raid_trouble` picks what
+stopped it (weights in `action_catalog.gd`, `RAID_*`):
+
+| What | When | Cost |
+|---|---|---|
+| Police turn up | Likeliest on blocks where you hold nothing, fading to never on ones that are yours (`hold_on`: half the block held, or people who fear or like you). Rarer at night; never where the beat cops are on your payroll. | One thug, +5 heat |
+| Owner's shotgun | Anywhere; more from tough owners | One thug |
+| Rival's men inside | Only places paying another gang; more if guarded | One thug |
+| Neighbours come running | Fades as the block becomes yours | The owner gains 10% resistance |
+| Empty till | Anywhere | Nothing |
 
 ## Rackets
 

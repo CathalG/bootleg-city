@@ -183,6 +183,14 @@ Said when someone is picked. `greet/<who>/<mood>/<number>`
 | Raid | done | the owner | respectful | You could have asked me for it, {boss}. I'd have given it. |
 | Raid | failed | your man | | {He} had a shotgun under the counter! Back in the car!<br>Who keeps a gun behind the bread? |
 | Raid | failed | the owner | | Come back any time. I've got the other barrel.<br>Run! Go on, run, you cowards! |
+| Raid | police | your man | | Cops! Out the back, out the back!<br>Nobody knows us on that street, boss. Somebody rang the precinct before we'd our hats off. |
+| Raid | police | the owner | | Officer! Over here! That's them!<br>The police come when I call. Remember that. |
+| Raid | rivals | your man | | There were men sitting inside, boss, and they weren't customers.<br>That place is spoken for. They made sure we knew it. |
+| Raid | rivals | the owner | | You see? This is what I pay them for.<br>My friends in the back would like a word with you. |
+| Raid | neighbours | your man | | The whole street came out, boss. Rolling pins, the lot.<br>I can't shoot a grandmother. We left. |
+| Raid | neighbours | the owner | | That's my neighbors out there. All of them. Now get out.<br>You picked the wrong street, mister. |
+| Raid | empty | your man | | Eleven cents and a button, boss. That was the till.<br>{He}'d been to the bank already. We were an hour late. |
+| Raid | empty | the owner | | Look all you like. It went to the bank this morning.<br>You're robbing me? Get in line behind the landlord. |
 | Raid | own kept | your man | | Robbed one of our own. {He} took it as a lesson. |
 | Raid | own kept | the owner | | But I pay you! All right. All right. I understand. |
 | Raid | own lost | your man | | {He}'s finished with us, boss. Can't say I blame {him}. |
