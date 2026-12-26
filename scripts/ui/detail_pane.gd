@@ -560,6 +560,7 @@ func _page_lot() -> void:
 			var pair := RacketDefs.pairing_note(b, block, GameState.grid)
 			if pair != "":
 				_p(pair)
+			_booze_runs(b)
 			_racket_goals(b)
 			var care := _care_note(b)
 			if care != "":
@@ -630,6 +631,17 @@ func _care_note(b: Business) -> String:
 		return "[b]Neglected.[/b] Nobody has been by in %d weeks, so it earns %d%% of what it could. Any job on this block, or a patrol through it, puts it right." % [weeks, int(round(grip * 100.0))]
 	return "Your men were here %s. It slips if nobody comes by for more than %d weeks. While it's looked after its territory spreads, further with each upgrade." % [
 			"this week" if weeks == 0 else ("last week" if weeks == 1 else "%d weeks ago" % weeks), RacketCare.GRACE]
+
+
+## The other end of this business's booze: who it supplies, or who supplies it.
+func _booze_runs(b: Business) -> void:
+	var book := Booze.ledger(b.owner_gang_id, GameState.grid)
+	var here := Booze.entry_for(book, b)
+	for run in book["runs"]:
+		for ends in [["source", "place", "%s a week go here"], ["place", "source", "%s a week come from here"]]:
+			if is_same(run[ends[0]], here):
+				var other: Dictionary = run[ends[1]]
+				_lot_row(other["block"], other["slot"], ends[2] % Booze.crates(run["crates"]))
 
 
 func _block_facts(block: Block) -> void:
@@ -973,6 +985,18 @@ func _page_cash() -> void:
 		["Protection and rackets", flow["illegal"] / top, HudStyle.money(flow["illegal"]), Deco.GREEN_INK],
 		["Wages and bribes", flow["upkeep"] / top, HudStyle.money(-flow["upkeep"]), Deco.RED_INK]])
 	_p("[b]%s a week[/b] when it's all counted." % HudStyle.signed_money(flow["net"]))
+	var book := Booze.ledger(me.gang_id, GameState.grid)
+	if book["made"] > 0 or book["wanted"] > 0:
+		_h2("Booze")
+		var most := maxf(1.0, maxf(book["made"], book["wanted"]))
+		_bars([["You bring in", book["made"] / most, Booze.crates(book["made"]), Deco.GREEN_INK],
+			["Your places can pour", book["wanted"] / most, Booze.crates(book["wanted"]), Deco.BLUE_INK]])
+		var words := "Worth %s a week, counted in the takings above." % HudStyle.money(book["worth"])
+		if book["made"] < book["wanted"]:
+			words += " Another source would find buyers in your own back rooms."
+		elif book["sold"] > 0:
+			words += " %s sold to strangers. Another bar or card table would make more of them." % RacketDefs._cap(Booze.crates(book["sold"]))
+		_p(words)
 	var held := _holdings()
 	var earners: Array = held["fronts"] + held["paying"]
 	earners.sort_custom(func(a, b): return weekly_take(_biz(a), a[0]) > weekly_take(_biz(b), b[0]))

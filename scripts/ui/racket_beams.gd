@@ -54,7 +54,7 @@ func update(grid: CityGrid) -> void:
 			var key := "%s/%d/%s/%s" % [block.block_id, i, b.owner_gang_id, b.racket_id]
 			beams.append({"key": key, "block": block, "slot": i, "color": IsoCityView.gang_color(b.owner_gang_id),
 				"strength": RacketCare.grip(b),
-				"height": height_for(RacketDefs.weekly_income(b, block, grid)),
+				"height": height_for(RacketDefs.weekly_worth(b, block, grid)),
 				"grown": 1.0 if fresh else was.get(key, 0.0)})
 
 

@@ -106,15 +106,19 @@ building fits at least one racket.
 
 | Racket (placeholder) | Kind | Fronts | Weekly | Special |
 |---|---|---|---|---|
-| Speakeasy | Liquor | cafe, deli, restaurant, bar, office | $260 | x1.5 with a moonshine still |
-| Moonshine still | Liquor | residence, convenience store, wholesale, auto body | $90 | supplies speakeasies |
-| Card games | Gambling | cafe, barbershop, convenience store, residence, office | $120 | |
-| Dice games | Gambling | pool hall, bar, residence, office | $140 | |
-| Gambling den | Gambling | pool hall, barbershop, nightclub | $280 | |
+| Speakeasy | Liquor | cafe, deli, restaurant, bar, office | $260 | pours 2 crates, +$75 each |
+| Moonshine still | Liquor | residence, convenience store, wholesale, auto body, warehouse, pier warehouse, factory | $100 | makes 4 crates |
+| Brewery | Liquor | factory, warehouse | $250 | makes 10 crates |
+| Distillery | Liquor | factory | $350 | makes 14 crates |
+| Rum running | Liquor | warehouse | $200 | lands 8 crates |
+| Import ring | Liquor | pier warehouse | $500 | lands 20 crates; needs a warehouse as well (5 without) |
+| Card games | Gambling | cafe, barbershop, convenience store, residence, office | $120 | pours 1 crate, +$55 |
+| Dice games | Gambling | pool hall, bar, residence, office | $140 | pours 1 crate, +$55 |
+| Gambling den | Gambling | pool hall, barbershop, nightclub | $280 | pours 2 crates, +$60 each |
 | Numbers racket | Gambling | convenience store, cafe, deli, barbershop, salon, office, church | $180 | +$25 per business paying you on the block |
-| Prizefight ring | Gambling | gym, pool hall, auto body, wholesale | $240 | |
-| Casino | Gambling | nightclub, holding co, property investments | $700 | |
-| Brothel | Vice | salon, nightclub, residence, gym | $300 | |
+| Prizefight ring | Gambling | gym, pool hall, auto body, wholesale | $240 | pours 1 crate, +$55 |
+| Casino | Gambling | nightclub, holding co, property investments | $700 | pours 3 crates, +$80 each |
+| Brothel | Vice | salon, nightclub, residence, gym | $300 | pours 1 crate, +$60 |
 | Grifters | Vice | tattoo, pool hall, convenience store, car wash | $150 | |
 | Counterfeit press | Money | financial services, wholesale, vending supplier | $380 | |
 | Loan shark | Money | financial services, real estate, holding co, pool hall | $320 | |
@@ -133,6 +137,24 @@ it starts. One visit puts it right. The headquarters never slips
 your office. Round a racket it widens each good week for about 12 weeks, faster
 the more it earns and further with each upgrade, and shrinks while neglected.
 This is only how it looks: who can be extorted hasn't changed.
+
+
+### Booze
+
+Bootlegging is the centre of the game (Cathal, 2026-12-26); most other rackets stay
+simple. `scripts/systems/booze.gd` works the week out from who runs what:
+
+- **Sources** (still, brewery, distillery, rum running, import ring) bring in crates.
+- Crates go first to the gang's own places that pour drink, best payer first. Each is
+  worth the bonus in the table there. The rest sell to strangers at $25 a crate, so a
+  source pays with nothing else.
+- A place with no crates of its own still earns its weekly figure. It is buying drink
+  at street prices.
+- A source's level, neglect and being trashed change how many crates it brings in; at a
+  place that pours they change what each crate is worth. Crates sent to your own places
+  count towards the source's upgrade goal, territory and light.
+- A trashed source brings in half. Lose a source and what it fed goes dry that week.
+- A new racket is priced in the menu with its effect on the rest of your chain counted.
 
 All numbers are first guesses in `scripts/data/action_catalog.gd` and
 `scripts/data/racket_defs.gd`. Test: `godot --headless --path . res://tests/test_actions.tscn`.

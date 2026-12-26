@@ -88,7 +88,7 @@ static func week_end(gang: GangData) -> Array:
 				b.racket_seen_on = turn       ## new this week
 			var now := grip(b, turn)
 			var next := grip(b, turn + 1)
-			var takings := clampf(RacketDefs.weekly_income(b, block, GameState.grid) / 400.0, 0.0, 1.0)
+			var takings := clampf(RacketDefs.weekly_worth(b, block, GameState.grid) / 400.0, 0.0, 1.0)
 			b.racket_growth = clampf(b.racket_growth + (lerpf(0.6, 1.4, takings) if now >= 1.0 else -SHRINK), 0.0, FULL_GROWN)
 			if now >= 1.0 and next < 1.0:
 				out.append({"block": block, "slot": i, "stage": "slipping"})

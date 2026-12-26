@@ -77,7 +77,7 @@ static func problem(b: Business) -> String:
 ## End of the week, after income: every racket this gang runs. A week spent
 ## wrecked (trashed) doesn't count as open.
 static func week_done(b: Business, block: Block, grid: CityGrid) -> void:
-	b.racket_earned += RacketDefs.weekly_income(b, block, grid)
+	b.racket_earned += RacketDefs.weekly_worth(b, block, grid)
 	if b.damaged_until < GameState.current_turn:
 		b.racket_weeks += 1
 
