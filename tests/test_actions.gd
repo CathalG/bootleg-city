@@ -192,6 +192,8 @@ func _run() -> void:
 	ActionSystem.weekly_for_gang(me)
 	_expect(me.heat > 0.0, "a running racket adds weekly heat")
 
+	_check_booze(me)
+
 	# Donations: popularity loud, goodwill either way; goodwill lowers hostility
 	var h0 := TerritorySystem.hostility_for(racket_block, me, gs.grid)
 	r = _act("donate", racket_block, -1, "loud", "church")
@@ -324,3 +326,110 @@ func _run() -> void:
 	tm.cancel_order(0)
 	_expect(grease.call(2), "cancelling it frees the week's bribe")
 	tm.pending_orders.clear()
+
+
+## The first `n` untouched businesses of this kind anywhere: [[block, business]].
+func _lots_of(type: int, n: int) -> Array:
+	var out: Array = []
+	for block: Block in gs.grid.blocks.values():
+		for b: Business in block.businesses:
+			if out.size() < n and b.econ_type == type and b.status == Business.Status.NEUTRAL and b.racket_id == "":
+				out.append([block, b])
+	return out
+
+
+func _income(lot: Array) -> int:
+	return RacketDefs.weekly_income(lot[1], lot[0], gs.grid)
+
+
+## Sources supply the gang's own places, and sell the rest. Leaves the city as it found it.
+func _check_booze(me: GangData) -> void:
+	for id in RacketDefs.TABLE:
+		var def: Dictionary = RacketDefs.TABLE[id]
+		if def.has("makes"):
+			_expect(def["income"] == def["makes"] * Booze.STREET_PRICE, "%s is listed at what its crates fetch" % id)
+		if def.has("takes"):
+			_expect(def["per_crate"] >= Booze.STREET_PRICE * 2, "%s always beats selling the crate" % id)
+	var stores := _lots_of(Business.EconType.CONVENIENCE_STORE, 1)
+	var bars := _lots_of(Business.EconType.BAR, 1)
+	var clubs := _lots_of(Business.EconType.NIGHTCLUB, 1)
+	var barbers := _lots_of(Business.EconType.BARBERSHOP, 1)
+	var sheds := _lots_of(Business.EconType.WAREHOUSE, 1)
+	var piers := _lots_of(Business.EconType.DOCK_SHED, 1)
+	var works := _lots_of(Business.EconType.FACTORY, 1)
+	for found in [stores, bars, clubs, barbers, sheds, piers, works]:
+		_expect(not found.is_empty(), "the city has somewhere for each end of the trade")
+		if found.is_empty():
+			return
+	var used: Array = []
+	var before := {}
+	for block: Block in gs.grid.blocks.values():
+		for b: Business in block.businesses:
+			if b.racket_id != "":
+				before[b] = b.racket_id
+				b.racket_id = ""
+	var run := func(lot: Array, id: String) -> void:
+		lot[1].status = Business.Status.FRONT
+		lot[1].owner_gang_id = me.gang_id
+		lot[1].racket_id = id
+		used.append(lot[1])
+
+	var bar: Array = bars[0]
+	var still: Array = stores[0]
+	run.call(bar, "speakeasy")
+	_expect(_income(bar) == 260, "a speakeasy with no source still earns")
+	_expect(RacketDefs.opening_income("moonshine_still", me.gang_id, gs.grid) == 200, "a still is priced with what it does for the speakeasy")
+	run.call(still, "moonshine_still")
+	_expect(_income(bar) == 260 + 150 and _income(still) == 50, "the still supplies the speakeasy first and sells the rest")
+	bar[1].racket_id = ""
+	_expect(_income(still) == 100, "a still on its own sells everything to strangers")
+	bar[1].racket_id = "speakeasy"
+
+	run.call(clubs[0], "casino")
+	run.call(barbers[0], "card_games")
+	var book := Booze.ledger(me.gang_id, gs.grid)
+	_expect(book["wanted"] == 6 and book["poured"] == 4 and book["sold"] == 0, "a small still runs out")
+	_expect(_income(clubs[0]) == 700 + 240 and _income(bar) == 260 + 75 and _income(barbers[0]) == 120, "the best payer is served first")
+	still[1].damaged_until = gs.current_turn
+	_expect(Booze.ledger(me.gang_id, gs.grid)["made"] == 2, "a trashed still makes half")
+	still[1].damaged_until = -1
+
+	_expect("brewery" in RacketDefs.fitting(Business.EconType.FACTORY) and "distillery" in RacketDefs.fitting(Business.EconType.FACTORY), "a factory can hide a brewery or a distillery")
+	run.call(works[0], "distillery")
+	book = Booze.ledger(me.gang_id, gs.grid)
+	_expect(book["made"] == 18 and book["poured"] == 6 and book["sold"] == 12, "a distillery fills every place and sells the rest")
+	var total := 0
+	for b in used:
+		total += Booze.income_at(b, gs.grid)
+	_expect(total == book["worth"], "every dollar of booze lands at one business")
+
+	_expect(RacketDefs.opening_problem("import_ring", me.gang_id, gs.grid) != "", "an import ring needs a warehouse")
+	run.call(piers[0], "")
+	var pier_slot: int = piers[0][0].businesses.find(piers[0][1])
+	var ring := ActionSystem.options_for("open_racket", piers[0][0], pier_slot, me).filter(func(o): return o["id"] == "import_ring")
+	_expect(ring.size() == 1 and ring[0]["disabled"] and "needs a warehouse" in ring[0]["label"], "the menu shows the import ring but won't open it yet")
+	var cash0 := me.cash
+	var r := _act("open_racket", piers[0][0], pier_slot, "loud", "import_ring")
+	_expect(not r["ok"] and me.cash == cash0, "opening it anyway costs nothing: " + r["text"])
+	run.call(sheds[0], "rum_running")
+	r = _act("open_racket", piers[0][0], pier_slot, "loud", "import_ring")
+	_expect(r["ok"] and Booze.output_of(piers[0][1]) == 20, "with a warehouse it lands whole cargoes: " + r["text"])
+	sheds[0][1].status = Business.Status.NEUTRAL
+	sheds[0][1].owner_gang_id = ""
+	_expect(Booze.output_of(piers[0][1]) == 5, "lose the warehouse and the cargoes shrink")
+	for b in used:
+		_expect(b == sheds[0][1] or RacketDefs.pairing_note(b, home_of(b), gs.grid) != "", "%s explains its booze" % b.racket_id)
+
+	for b in used:
+		b.racket_id = ""
+		b.status = Business.Status.NEUTRAL
+		b.owner_gang_id = ""
+	for b in before:
+		b.racket_id = before[b]
+
+
+func home_of(biz: Business) -> Block:
+	for block: Block in gs.grid.blocks.values():
+		if block.businesses.has(biz):
+			return block
+	return null

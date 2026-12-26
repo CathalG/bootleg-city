@@ -181,8 +181,9 @@ static func options_for(action: String, block: Block, slot: int, gang: GangData)
 			var b: Business = block.businesses[slot]
 			for id in RacketDefs.fitting(b.econ_type):
 				var r := RacketDefs.get_def(id)
-				out.append({"id": id, "label": "%s  (%s, ~%s/wk)" % [r["name"], HudStyle.money(r["cost"]), HudStyle.money(r["income"])], "cost": r["cost"], "disabled": false,
-					"tip": "%s\n%s. +%.1f heat a week." % [r["blurb"], r["category"], r["heat"]]})
+				var why := RacketDefs.opening_problem(id, gang.gang_id, _grid())
+				out.append({"id": id, "label": "%s  (%s, ~%s/wk)" % [r["name"], HudStyle.money(r["cost"]), HudStyle.money(RacketDefs.opening_income(id, gang.gang_id, _grid()))] + (", needs a %s" % BusinessDefs.display_name(r["needs"]).to_lower() if why != "" else ""), "cost": r["cost"], "disabled": why != "",
+					"tip": "%s\n%s. +%.1f heat a week.%s" % [r["blurb"], r["category"], r["heat"], "\n" + why if why != "" else ""]})
 	return out
 
 
@@ -762,8 +763,18 @@ static func _open_racket(gang: GangData, block: Block, b: Business, racket: Stri
 	var r := RacketDefs.get_def(racket)
 	if r.is_empty() or not r["fronts"].has(b.econ_type):
 		return _r(false, "that racket doesn't fit the %s at %s." % [_label(b), block.block_id], block.block_id)
+	if RacketDefs.opening_problem(racket, gang.gang_id, _grid()) != "":
+		return _r(false, "couldn't set up the %s at %s without a %s." % [r["name"].to_lower(), block.block_id, BusinessDefs.display_name(r["needs"]).to_lower()], block.block_id)
 	if gang.cash < r["cost"]:
 		return _r(false, "couldn't afford to set up the %s." % r["name"].to_lower(), block.block_id, "broke")
 	gang.cash -= r["cost"]
 	b.racket_id = racket
-	return _r(true, "opened a %s behind the %s at %s (about %s a week)." % [r["name"].to_lower(), _label(b), block.block_id, HudStyle.money(RacketDefs.weekly_income(b, block, _grid()))], block.block_id)
+	return _r(true, "opened %s behind the %s at %s (about %s a week)." % [_racket_words(racket), _label(b), block.block_id, HudStyle.money(RacketDefs.weekly_income(b, block, _grid()))], block.block_id)
+
+
+## "a speakeasy", "an import ring", "card games": the racket as it reads mid-sentence.
+static func _racket_words(id: String) -> String:
+	var n := RacketDefs.racket_name(id).to_lower()
+	if id in ["card_games", "dice_games", "grifters", "teamsters", "rum_running", "insider_trading"]:
+		return n
+	return ("an " if n.left(1) in ["a", "e", "i", "o", "u"] else "a ") + n
