@@ -3,15 +3,22 @@
 Pick someone and the menu at the top left shows what they can do: a captain's
 crew does the work, Francie spends the money. Pick an action, then click its
 target on the map. Or pick a building first: the menu then holds only what fits
-it, and an action is planned there at once. Right-click or Esc backs out.
+it. Either way the order dialogue opens at the bottom middle of the map: choose how
+many people go and whether by day or night, see the odds, and confirm (Enter).
+Right-click or Esc backs out.
 Orders resolve when you press Start week.
 
-**Crew work** costs one action from that captain's crew. **Francie's money
+**Crew work** costs one action per person sent from that captain's crew. **Francie's money
 moves** (Donate, Bribe police, Buy business, Open racket, Upgrade) cost cash and
 no actions, and no crew carries them out (2026-12-24). Each can be planned once a
 week per target, so an upgrade can't be stacked at its first price.
 
-**Night / Day** switch at the top: Night (quiet) = less heat and softening, only
+**People (2026-12-26).** Send anything from one person to everyone still free. Each
+one beyond what the job needs adds +8% (`MOB_SWING`, at most +40%) to its odds,
+softening, attack strength or guard. A scouting report lasts a week longer per
+extra person instead (at most 4).
+
+**Night / Day** switch in the order dialogue: Night (quiet) = less heat and softening, only
 the target is scared. Day (loud) = more heat, but the softening spreads to the
 rest of the block (40%) and the blocks around (15%), and the block grows afraid
 of you (fear lowers hostility). Loud violence costs popularity.
@@ -31,7 +38,7 @@ of you (fear lowers hostility). Loud violence costs popularity.
 | | Bribe police | block | Grease the precinct (-25 heat once; one a week across the city, `GREASE_PER_WEEK`), Look the other way ($40/wk, heat halved there), Dirty cops ($150/wk, heat x0.35 and they guard). Chief: late game, locked. |
 | Protect | Fortify | your business | Replaced Defend (2026-12-19). Strong guard on its block this week vs rival extortion and attacks; a front also keeps +2 garrison for good (max 12). |
 | | Patrol | route of up to 6 blocks | Lighter guard along it; loud patrols scare the shops. |
-| Business | Extort | selection | Owned by the crews thread (per-business, drag area). |
+| Business | Extort | selection | Paint over the shops: one person per 2 businesses. Night: +10% on the odds. Day: each shop that pays softens the rest of its block by 4%. |
 | | Buy business | business | Legal purchase (or rebuild a burnt lot) as your front. Works anywhere; 1.5x price where you don't operate yet. |
 | | Open racket | your front | Hidden illegal operation: weekly income + weekly heat. Rivals see it only by scouting. |
 | | Upgrade | your front | +25% takings and protection for good, up to 3 times. Price = max($300, 2 weeks' takings) x (upgrades + 1). |

@@ -18,6 +18,8 @@ const ASSIGNEE_SWING_MAX := 0.12
 # --- Actions
 const ACTIONS_PER_HEAD := 1         ## every gangster (captain included) is one action a week
 const EXTORT_PER_ACTION := 2        ## one action leans on this many businesses
+const MOB_SWING := 0.08             ## each person sent beyond what an order needs: +8% on how it goes
+const MOB_SWING_MAX := 0.4
 
 # --- Thugs: hired muscle for one week, always worse than real gangsters
 const THUG_COST := 60               ## per thug, for this week only

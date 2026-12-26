@@ -169,6 +169,27 @@ static func assignee_bonus(crew: Crew, action_key: String, person_id: int) -> fl
 	return clampf((fit_for(g, action_key) - 5.0) * CrewDefs.ASSIGNEE_SWING, -CrewDefs.ASSIGNEE_SWING_MAX, CrewDefs.ASSIGNEE_SWING_MAX)
 
 
+## Fewest actions an order can take: one, or enough for the shops being extorted.
+static func base_cost(order: Dictionary) -> int:
+	return maxi(1, TurnManager.extort_cost(order["targets"].size())) if order.has("targets") else 1
+
+
+## Most actions (one per person) that can go on one order: everyone who is still free.
+static func mob_room(crew: Crew, base: int) -> int:
+	return maxi(base, mini(crew.actions_left, crew.headcount() + crew.thugs)) if crew != null else base
+
+
+## People sent beyond what the order needs.
+static func extra_people(order: Dictionary) -> int:
+	return maxi(0, int(order.get("cost", 1)) - base_cost(order))
+
+
+## What the extra people add to how an order goes, on top of the captain and
+## the gangster leading it.
+static func mob_bonus(order: Dictionary) -> float:
+	return minf(extra_people(order) * CrewDefs.MOB_SWING, CrewDefs.MOB_SWING_MAX)
+
+
 static func member(crew: Crew, person_id: int) -> Gangster:
 	if crew == null:
 		return null
