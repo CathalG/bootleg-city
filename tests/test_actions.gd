@@ -68,6 +68,33 @@ func _run() -> void:
 	var home := _home()
 	_expect(home != null, "player starts with a home block")
 
+	# Extra people and the hour change the odds, on what the dialogue shows and what is rolled
+	var crew: Crew = me.active_crew()
+	var odds_slot := _slot_for("kill", home)
+	var hit := {"type": "act", "action": "kill", "block_id": home.block_id, "slot": odds_slot, "mode": "loud", "crew_id": "", "cost": 1}
+	var alone := ActionSystem.odds(hit, me)
+	hit["cost"] = 3
+	_expect(ActionSystem.odds(hit, me) > alone, "three people beat one (%.2f, %.2f)" % [alone, ActionSystem.odds(hit, me)])
+	hit["cost"] = 99
+	_expect(is_equal_approx(CrewSystem.mob_bonus(hit), CrewDefs.MOB_SWING_MAX), "the mob bonus is capped")
+	var shake := {"type": "extort", "targets": [{"block_id": home.block_id, "slot": odds_slot}], "block_id": home.block_id, "crew_id": "", "cost": 1, "mode": "loud"}
+	var by_day := ActionSystem.odds(shake, me)
+	shake["mode"] = "quiet"
+	var by_night := ActionSystem.odds(shake, me)
+	shake["cost"] = 2
+	_expect(by_night > by_day and ActionSystem.odds(shake, me) > by_night, "extort: night and extra people help (%.3f, %.3f, %.3f)" % [by_day, by_night, ActionSystem.odds(shake, me)])
+	var wins := 0
+	var shop: Business = home.businesses[odds_slot]
+	var kept := [shop.status, shop.owner_gang_id, shop.resisting_against_gang_id]
+	var expected := TerritorySystem.extort_chance(shop, me, home, 0.1)
+	for i in 2000:
+		wins += int(TerritorySystem.attempt_extort(shop, me, home, gs.rng, 0.1)["success"])
+		shop.status = kept[0]
+		shop.owner_gang_id = kept[1]
+		shop.resisting_against_gang_id = kept[2]
+	_expect(absf(wins / 2000.0 - expected) < 0.05, "shown extort odds match the dice (%.3f, %.3f)" % [expected, wins / 2000.0])
+	_expect(CrewSystem.mob_room(crew, 1) == mini(crew.actions_left, crew.headcount() + crew.thugs), "up to the whole free crew can go")
+
 	# Catalog sanity
 	for id in ActionCatalog.ACTIONS:
 		var def: Dictionary = ActionCatalog.ACTIONS[id]
@@ -124,33 +151,6 @@ func _run() -> void:
 	if res_block:
 		for act in ["intimidate", "assault", "trash", "torch", "kill", "raid", "scout"]:
 			_expect(ActionSystem.business_problem(act, res_block, res_slot, me) == "", "%s can target a residence" % act)
-
-	# Extra people and the hour change the odds, on what the dialogue shows and what is rolled
-	var crew: Crew = me.active_crew()
-	var odds_slot := _slot_for("kill", home)
-	var hit := {"type": "act", "action": "kill", "block_id": home.block_id, "slot": odds_slot, "mode": "loud", "crew_id": "", "cost": 1}
-	var alone := ActionSystem.odds(hit, me)
-	hit["cost"] = 3
-	_expect(ActionSystem.odds(hit, me) > alone, "three people beat one (%.2f, %.2f)" % [alone, ActionSystem.odds(hit, me)])
-	hit["cost"] = 99
-	_expect(is_equal_approx(CrewSystem.mob_bonus(hit), CrewDefs.MOB_SWING_MAX), "the mob bonus is capped")
-	var shake := {"type": "extort", "targets": [{"block_id": home.block_id, "slot": odds_slot}], "block_id": home.block_id, "crew_id": "", "cost": 1, "mode": "loud"}
-	var by_day := ActionSystem.odds(shake, me)
-	shake["mode"] = "quiet"
-	var by_night := ActionSystem.odds(shake, me)
-	shake["cost"] = 2
-	_expect(by_night > by_day and ActionSystem.odds(shake, me) > by_night, "extort: night and extra people help (%.3f, %.3f, %.3f)" % [by_day, by_night, ActionSystem.odds(shake, me)])
-	var wins := 0
-	var shop: Business = home.businesses[odds_slot]
-	var kept := [shop.status, shop.owner_gang_id, shop.resisting_against_gang_id]
-	var expected := TerritorySystem.extort_chance(shop, me, home, 0.1)
-	for i in 2000:
-		wins += int(TerritorySystem.attempt_extort(shop, me, home, gs.rng, 0.1)["success"])
-		shop.status = kept[0]
-		shop.owner_gang_id = kept[1]
-		shop.resisting_against_gang_id = kept[2]
-	_expect(absf(wins / 2000.0 - expected) < 0.05, "shown extort odds match the dice (%.3f, %.3f)" % [expected, wins / 2000.0])
-	_expect(CrewSystem.mob_room(crew, 1) == mini(crew.actions_left, crew.headcount() + crew.thugs), "up to the whole free crew can go")
 
 	# The starting office can host a racket straight away
 	var office_slot := -1
