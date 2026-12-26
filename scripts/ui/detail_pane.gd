@@ -326,6 +326,18 @@ static func order_lot(o: Dictionary) -> Array:
 
 
 ## "Torch Rafferty's Bar, after dark"
+## Where an order goes: a building, a block, or how many of them.
+static func order_target(o: Dictionary) -> String:
+	if o.has("targets") and o["targets"].size() > 1:
+		return "%d businesses" % o["targets"].size()
+	if o.has("path"):
+		return "%d block%s" % [o["path"].size(), "" if o["path"].size() == 1 else "s"]
+	if o.has("slot") or o.has("targets"):
+		var spot := order_lot(o)
+		return spot[0].businesses[spot[1]].display_name
+	return "Block %s" % o["block_id"].replace(",", "-")
+
+
 static func order_line(o: Dictionary) -> String:
 	var id := order_id(o)
 	var t := ActionCatalog.action_name(id)
@@ -738,19 +750,10 @@ func _page_order() -> void:
 	var money := TurnManager.is_money_order(o)
 	var night: bool = o.get("mode", "loud") == "quiet"
 	var spot := order_lot(o)
-	var where := ""
-	if o.has("targets") and o["targets"].size() > 1:
-		where = "%d businesses" % o["targets"].size()
-	elif o.has("path"):
-		where = "%d blocks" % o["path"].size()
-	elif o.has("slot") or o.has("targets"):
-		where = spot[0].businesses[spot[1]].display_name
-	else:
-		where = "Block %s" % o["block_id"].replace(",", "-")
 	var when := ""
 	if ActionCatalog.uses_mode(id):
 		when = ("Quietly" if night else "For all to see") if money else ("After dark" if night else "By day")
-	_head(Deco.order_icon(o), "icon", ActionCatalog.action_name(id), [where, _choice(o), when])
+	_head(Deco.order_icon(o), "icon", ActionCatalog.action_name(id), [order_target(o), _choice(o), when])
 	_p(ActionCatalog.get_def(id)["tip"])
 	var rows: Array = []
 	var heat := ActionSystem.order_heat(o, me)
@@ -759,6 +762,8 @@ func _page_order() -> void:
 	if cost > 0:
 		rows.append(["Cash", float(cost) / maxf(1.0, me.cash), HudStyle.money(cost), Deco.GREEN_INK])
 	if not money:
+		var sent := OrderDialog.people_going(o, TurnManager.order_crew(me, o))
+		rows.append(["People", float(sent) / maxf(1.0, me.max_actions()), str(sent)])
 		rows.append(["Actions", float(o.get("cost", 1)) / maxf(1.0, me.max_actions()), str(o.get("cost", 1))])
 	_bars(rows)
 	var acts: Array = []
@@ -805,7 +810,7 @@ func _page_order() -> void:
 
 
 ## The sub-choice made for an order: which racket, donation, bribe.
-func _choice(o: Dictionary) -> String:
+static func _choice(o: Dictionary) -> String:
 	var opt: String = o.get("option", "")
 	match order_id(o):
 		"open_racket": return RacketDefs.racket_name(opt)

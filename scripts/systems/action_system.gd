@@ -12,6 +12,8 @@ class_name ActionSystem
 ## modifier for that order (CrewSystem.action_modifier, ~0.8-1.2).
 static var _crew: Crew = null
 static var _mod := 1.0
+static var _mob := 0.0     ## the part of _mod that comes from sending extra people
+static var _extra := 0     ## how many extra people
 
 
 # ---------------------------------------------------------------- targeting
@@ -398,6 +400,66 @@ static func _lose_men(gang: GangData, n: int) -> String:
 	return "%d muscle lost" % n
 
 
+## Who carries the order out, and how much better or worse than plain men they are.
+static func _brief(order: Dictionary, gang: GangData) -> void:
+	var action: String = order.get("action", "")
+	_crew = TurnManager.order_crew(gang, order) if gang.has_crews() else null
+	_mod = CrewSystem.action_modifier(_crew, action) if _crew != null else 1.0
+	_extra = 0
+	_mob = 0.0
+	if _crew != null:
+		_extra = CrewSystem.extra_people(order)
+		_mob = CrewSystem.mob_bonus(order)
+		_mod += CrewSystem.assignee_bonus(_crew, action, order.get("gangster_id", -1)) + _mob
+
+
+## Chance an order comes off, 0 to 1, for the order dialogue. -1 when nothing is
+## left to chance.
+static func odds(order: Dictionary, gang: GangData) -> float:
+	if order.has("targets"):
+		var bonus := TurnManager.extort_order_bonus(TurnManager.order_crew(gang, order), order)
+		var total := 0.0
+		for t in order["targets"]:
+			var on: Block = _grid().blocks[t["block_id"]]
+			total += TerritorySystem.extort_chance(on.businesses[t["slot"]], gang, on, bonus)
+		return total / maxi(1, order["targets"].size())
+	if not order.has("slot"):
+		return -1.0
+	_brief(order, gang)
+	var block: Block = _grid().blocks[order["block_id"]]
+	var b: Business = block.businesses[order["slot"]]
+	var mode: String = order.get("mode", "loud")
+	match order.get("action", ""):
+		"torch": return clampf(_torch_chance(gang, b), 0.0, 1.0)
+		"kill": return _kill_chance(gang, mode, b)
+		"raid": return _raid_chance(gang, b)
+		"attack":
+			return TerritorySystem.siege_chance(_attack_commit(gang, mode, b), TerritorySystem.siege_defense(b, _grid(), block))
+	return -1.0
+
+
+## What an order will do, in a few words, when it isn't a matter of odds ("" when it is).
+static func effect_line(order: Dictionary, gang: GangData) -> String:
+	_brief(order, gang)
+	var mode: String = order.get("mode", "loud")
+	var action: String = order.get("action", "")
+	match action:
+		"intimidate", "assault", "trash":
+			var b: Business = _grid().blocks[order["block_id"]].businesses[order["slot"]]
+			return "Resistance %d%% down to %d%%" % [int(round(b.resistance * 100)), int(round(maxf(0.0, b.resistance - _soften_amount(action, mode, b, gang)) * 100))]
+		"scout": return "Report good for %d weeks" % _scout_weeks()
+		"fortify": return "Sees off %d%% of trouble" % int(round(_fortify_guard(mode) * 100))
+		"patrol": return "Sees off %d%% of trouble" % int(round(_patrol_guard() * 100))
+	return ""
+
+
+## By day, neighbours see a shop pay up and lose a little nerve.
+static func seen_paying(block: Block, gang: GangData) -> void:
+	for b in block.businesses:
+		if b.owner_gang_id != gang.gang_id:
+			_soften(b, ActionCatalog.EXTORT_DAY_SOFTEN)
+
+
 static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerator) -> Dictionary:
 	var action: String = order.get("action", "")
 	var mode: String = order.get("mode", "loud")
@@ -406,10 +468,7 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 	var bid: String = order.get("block_id", "")
 	var block: Block = _grid().blocks.get(bid)
 	var target: String = ActionCatalog.get_def(action).get("target", "")
-	_crew = TurnManager.order_crew(gang, order) if gang.has_crews() else null
-	_mod = CrewSystem.action_modifier(_crew, action) if _crew != null else 1.0
-	if _crew != null:
-		_mod += CrewSystem.assignee_bonus(_crew, action, order.get("gangster_id", -1))
+	_brief(order, gang)
 
 	if target == "business":
 		var slot: int = order.get("slot", -1)
@@ -470,8 +529,12 @@ static func _trash(gang: GangData, mode: String, block: Block, b: Business) -> D
 	return _r(true, "trashed the %s at %s: takings halved for %d weeks. %s." % [_label(b), block.block_id, ActionCatalog.TRASH_WEEKS, _resist_note(b, gang)], block.block_id)
 
 
+static func _torch_chance(gang: GangData, b: Business) -> float:
+	return (0.85 + (0.1 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0)) * _mod
+
+
 static func _torch(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
-	var chance := (0.85 + (0.1 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0)) * _mod
+	var chance := _torch_chance(gang, b)
 	_violence(gang, "torch", mode, block, b)
 	if rng.randf() > chance:
 		_soften(b, _soften_amount("torch", mode, b, gang) * 0.5)
@@ -489,16 +552,21 @@ static func _torch(gang: GangData, mode: String, block: Block, b: Business, rng:
 	return _r(true, "torched the %s at %s. A new tenant, already scared, moves in after %d weeks." % [label, block.block_id, ActionCatalog.TORCH_RESPAWN], block.block_id)
 
 
-static func _kill(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
+static func _kill_chance(gang: GangData, mode: String, b: Business) -> float:
 	var who := _owner(b)
 	var tough := who.toughness() if who != null else 0.5
 	var chance := 0.65 - tough * 0.25 + (0.2 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0)
 	if mode == "quiet":
 		chance += 0.05   ## caught alone on the way home
-	chance *= _mod
+	return clampf(chance * _mod, 0.1, 0.95)
+
+
+static func _kill(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
+	var who := _owner(b)
+	var chance := _kill_chance(gang, mode, b)
 	_violence(gang, "kill", mode, block, b)
 	var name := who.full_name() if who != null else "the owner"
-	if rng.randf() > clampf(chance, 0.1, 0.95):
+	if rng.randf() > chance:
 		b.resistance = minf(1.0, b.resistance + 0.1)
 		HeatSystem.add_heat(gang, 4.0, b, block)
 		return _r(false, "the hit on %s (%s, %s) failed. Scared but angry, and talking to the cops." % [name, _label(b), block.block_id], block.block_id, "failed")
@@ -540,11 +608,17 @@ static func _succeed(b: Business, who: Person) -> String:
 	return heir.full_name()
 
 
+static func _raid_chance(gang: GangData, b: Business) -> float:
+	if b.owner_gang_id == gang.gang_id:
+		return 0.95
+	return clampf((0.75 + (0.15 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0) - b.resistance * 0.3) * _mod, 0.1, 0.95)
+
+
 static func _raid(gang: GangData, mode: String, block: Block, b: Business, rng: RandomNumberGenerator) -> Dictionary:
 	var own := b.owner_gang_id == gang.gang_id
-	var chance := 0.95 if own else (0.75 + (0.15 if b.is_scouted_by(gang.gang_id, _turn()) else 0.0) - b.resistance * 0.3) * _mod
+	var chance := _raid_chance(gang, b)
 	_violence(gang, "raid", mode, block, b)
-	if rng.randf() > clampf(chance, 0.1, 0.95):
+	if rng.randf() > chance:
 		return _r(false, "the raid on the %s at %s went wrong: the owner had a shotgun (%s)." % [_label(b), block.block_id, _lose_men(gang, 1)], block.block_id)
 	var take := b.gross_income * rng.randf_range(0.8, 1.6) * (0.6 if mode == "quiet" else 1.0)
 	if RacketDefs.runs_racket_with_synergy(gang.gang_id, _grid(), "raids"):
@@ -561,12 +635,14 @@ static func _raid(gang: GangData, mode: String, block: Block, b: Business, rng: 
 	return _r(true, "raided the %s at %s for %s." % [_label(b), block.block_id, HudStyle.money(int(take))], block.block_id)
 
 
-static func _attack(gang: GangData, mode: String, block: Block, b: Business, option: String, rng: RandomNumberGenerator) -> Dictionary:
-	var scouted := b.is_scouted_by(gang.gang_id, _turn())
+static func _attack_commit(gang: GangData, mode: String, b: Business) -> int:
 	var base: float = CrewSystem.strength(_crew) if _crew != null else gang.total_strength * ActionCatalog.ATTACK_COMMIT
-	var commit := int(base * _mod * (1.2 if scouted else 1.0))
-	if mode == "quiet":
-		commit = int(commit * 1.1)   ## fewer of them awake at night
+	var commit := int(base * _mod * (1.2 if b.is_scouted_by(gang.gang_id, _turn()) else 1.0))
+	return int(commit * 1.1) if mode == "quiet" else commit   ## fewer of them awake at night
+
+
+static func _attack(gang: GangData, mode: String, block: Block, b: Business, option: String, rng: RandomNumberGenerator) -> Dictionary:
+	var commit := _attack_commit(gang, mode, b)
 	var rival_id := b.owner_gang_id
 	var rival: GangData = GameState.get_gang(rival_id)
 	var was_office := b.econ_type == Business.EconType.OFFICE
@@ -615,8 +691,20 @@ static func eliminate(gang_id: String) -> void:
 	gang.is_eliminated = true
 
 
+static func _scout_weeks() -> int:
+	return ActionCatalog.SCOUT_WEEKS + mini(_extra, ActionCatalog.SCOUT_EXTRA_WEEKS_MAX)
+
+
+static func _fortify_guard(mode: String) -> float:
+	return minf(ActionCatalog.FORTIFY_GUARD * (1.15 if mode == "quiet" else 1.0) * (1.0 + _mob), ActionCatalog.GUARD_MAX)
+
+
+static func _patrol_guard() -> float:
+	return ActionCatalog.PATROL_GUARD * (1.0 + _mob)
+
+
 static func _scout(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
-	b.scouted_until[gang.gang_id] = _turn() + ActionCatalog.SCOUT_WEEKS
+	b.scouted_until[gang.gang_id] = _turn() + _scout_weeks()
 	HeatSystem.add_heat(gang, ActionCatalog.heat_for("scout", mode), b, block)
 	return _r(true, "scouted the %s at %s. %s" % [_label(b), block.block_id, scout_report(b, gang)], block.block_id)
 
@@ -692,7 +780,7 @@ static func _bribe(gang: GangData, block: Block, tier_id: String) -> Dictionary:
 ## little extra garrison for good.
 static func _fortify(gang: GangData, mode: String, block: Block, b: Business) -> Dictionary:
 	var g := gang.gang_id
-	var strength := ActionCatalog.FORTIFY_GUARD * (1.15 if mode == "quiet" else 1.0)
+	var strength := _fortify_guard(mode)
 	block.guards[g] = {"guard": maxf(strength, block.guards.get(g, {}).get("guard", 0.0)), "until": _turn()}
 	if mode == "loud":
 		block.fear[g] = minf(1.0, block.fear.get(g, 0.0) + 0.05)
@@ -728,7 +816,7 @@ static func _patrol(gang: GangData, mode: String, path: Array) -> Dictionary:
 			continue
 		walked += 1
 		var cur: Dictionary = block.guards.get(g, {})
-		var guard := ActionCatalog.PATROL_GUARD
+		var guard := _patrol_guard()
 		if cur.get("until", -1) >= _turn():
 			guard = maxf(guard, cur.get("guard", 0.0))
 		block.guards[g] = {"guard": guard, "until": _turn()}

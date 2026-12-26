@@ -83,7 +83,7 @@ static func attempt_extort(business: Business, acting_gang: GangData, owner_bloc
 	# which then needs softening (its stubbornness is business.resistance).
 	if business.status != Business.Status.RESISTING:
 		## Softened owners (low resistance) are less likely to turn hostile; a strong crew helps too.
-		if rng.randf() < hostility_for(owner_block, acting_gang, GameState.grid) * (0.5 + business.resistance * 1.5) * (1.0 - bonus):
+		if rng.randf() < _hostile_chance(business, acting_gang, owner_block, bonus):
 			business.status = Business.Status.RESISTING
 			business.resisting_against_gang_id = acting_gang.gang_id
 			return {"success": false, "reason": "hostile"}
@@ -94,14 +94,7 @@ static func attempt_extort(business: Business, acting_gang: GangData, owner_bloc
 		business.backed_by_gang_id = ""
 		return {"success": true, "annoyed_gang_id": previous}
 
-	var resistance_modifier := business.resistance
-	if business.backed_by_gang_id != "":
-		resistance_modifier += 0.25   ## propped up by a rival = harder to flip
-
-	var home_bonus := 0.1 if owner_block.has_any_presence_of(acting_gang.gang_id) else 0.0
-
-	var success_chance: float = clamp(EXTORT_BASE_SUCCESS - resistance_modifier + home_bonus + bonus * 0.5, 0.05, 0.95)
-	var success := rng.randf() <= success_chance
+	var success := rng.randf() <= _fold_chance(business, acting_gang, owner_block, bonus)
 
 	if success:
 		var previous_owner := business.owner_gang_id
@@ -116,6 +109,49 @@ static func attempt_extort(business: Business, acting_gang: GangData, owner_bloc
 		return {"success": false, "reason": "resisted"}
 
 
+## Chance that a business not yet holding out turns hostile when extorted.
+static func _hostile_chance(business: Business, gang: GangData, block: Block, bonus: float) -> float:
+	return hostility_for(block, gang, GameState.grid) * (0.5 + business.resistance * 1.5) * (1.0 - bonus)
+
+
+## Chance that a holdout gives in when extorted again.
+static func _fold_chance(business: Business, gang: GangData, block: Block, bonus: float) -> float:
+	var resistance_modifier := business.resistance
+	if business.backed_by_gang_id != "":
+		resistance_modifier += 0.25   ## propped up by a rival = harder to flip
+	var home_bonus := 0.1 if block.has_any_presence_of(gang.gang_id) else 0.0
+	return clampf(EXTORT_BASE_SUCCESS - resistance_modifier + home_bonus + bonus * 0.5, 0.05, 0.95)
+
+
+## Chance that attempt_extort succeeds, for the order dialogue.
+static func extort_chance(business: Business, gang: GangData, block: Block, bonus: float) -> float:
+	var clear := 1.0
+	if business.status == Business.Status.PAYING and business.owner_gang_id != gang.gang_id:
+		clear = 1.0 - ActionSystem.guard_for(block, business.owner_gang_id)
+	if business.status == Business.Status.RESISTING:
+		return clear * _fold_chance(business, gang, block, bonus)
+	return clear * (1.0 - clampf(_hostile_chance(business, gang, block, bonus), 0.0, 1.0))
+
+
+## What a siege has to beat, before the dice.
+static func siege_defense(business: Business, grid: CityGrid, block: Block) -> float:
+	var defense := business.garrison_strength
+	defense += _adjacent_defense_buff(grid, block, business.owner_gang_id)
+	defense += int(ActionSystem.guard_for(block, business.owner_gang_id) * ActionCatalog.GUARD_SIEGE_STRENGTH)
+	return defense * (1.1 if block.has_any_presence_of(business.owner_gang_id) else 1.0)
+
+
+## Chance that attempt_siege succeeds: both sides roll 0.8 to 1.2 of their strength.
+static func siege_chance(committed: int, defense: float) -> float:
+	const STEPS := 24
+	var wins := 0
+	for i in STEPS:
+		for j in STEPS:
+			if committed * lerpf(0.8, 1.2, (i + 0.5) / STEPS) > defense * lerpf(0.8, 1.2, (j + 0.5) / STEPS):
+				wins += 1
+	return float(wins) / (STEPS * STEPS)
+
+
 ## Take a rival's FRONT business by force: committed strength vs. garrison +
 ## adjacent-block defense buff from the rival's other nearby fronts.
 static func attempt_siege(business: Business, acting_gang: GangData, committed_strength: int, grid: CityGrid, block: Block, rng: RandomNumberGenerator) -> Dictionary:
@@ -123,13 +159,8 @@ static func attempt_siege(business: Business, acting_gang: GangData, committed_s
 		push_warning("attempt_siege called on a non-FRONT business - use attempt_extort instead")
 		return {"success": false, "reason": "not_a_front"}
 
-	var defense := business.garrison_strength
-	defense += _adjacent_defense_buff(grid, block, business.owner_gang_id)
-	defense += int(ActionSystem.guard_for(block, business.owner_gang_id) * ActionCatalog.GUARD_SIEGE_STRENGTH)
-
-	var home_bonus := 1.1 if block.has_any_presence_of(business.owner_gang_id) else 1.0
 	var attack_roll: float = committed_strength * rng.randf_range(0.8, 1.2)
-	var defense_roll: float = defense * home_bonus * rng.randf_range(0.8, 1.2)
+	var defense_roll: float = siege_defense(business, grid, block) * rng.randf_range(0.8, 1.2)
 
 	if attack_roll > defense_roll:
 		var defeated_gang_id := business.owner_gang_id

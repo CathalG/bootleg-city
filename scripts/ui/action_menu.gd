@@ -5,15 +5,13 @@ class_name ActionMenu
 ## the orders that fit it. Nothing picked: the menu is away.
 ##
 ## main.gd owns the rules: it calls show_groups() with the actions and hears
-## action_picked; `mode` is the Day / Night switch for orders planned next.
+## action_picked. Day or night is chosen when confirming (OrderDialog).
 
 signal action_picked(id: String)
-signal mode_changed(mode: String)
 
 const WIDTH := 294.0
 const TILE := Vector2(131, 78)
 
-var mode := "loud"
 var active_action := ""
 var _list: VBoxContainer
 var _tiles := {}                ## action id -> Hit
@@ -32,14 +30,12 @@ func _init() -> void:
 	visible = false
 
 
-## groups: [{title, night: show the Day / Night switch, note, actions: [{id, problem}]}]
+## groups: [{title, note, actions: [{id, problem}]}]
 func show_groups(groups: Array) -> void:
 	Deco.clear(_list)
 	_tiles.clear()
 	visible = not groups.is_empty()
 	for g in groups:
-		if g.get("night", false):
-			_list.add_child(_switch())
 		_list.add_child(Deco.label(g["title"], 21, Deco.DIM, Deco.bold(), true))
 		if g.get("note", "") != "":
 			_list.add_child(Deco.label(g["note"], 20, Deco.INK, null, true))
@@ -59,35 +55,6 @@ func set_active(id: String) -> void:
 	for k in _tiles:
 		_tiles[k].on = k == id
 		_colour(_tiles[k], k == id)
-
-
-func set_mode(m: String) -> void:
-	mode = m
-	mode_changed.emit(m)
-
-
-func _switch() -> Control:
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", Deco.box(Color.TRANSPARENT, Deco.LINE, 3, 9, 3))
-	var row := Deco.hbox(0)
-	frame.add_child(row)
-	for m in ["loud", "quiet"]:
-		var on: bool = m == mode
-		var h := Deco.hbox(9)
-		h.alignment = BoxContainer.ALIGNMENT_CENTER
-		var pic := _icon("day" if m == "loud" else "night", 30)
-		if on:
-			pic.modulate = Color(0.35, 0.3, 0.25)
-		h.add_child(pic)
-		h.add_child(Deco.label(ActionCatalog.MODES[m]["name"], 23, Deco.ON_BRASS if on else Deco.INK, Deco.bold()))
-		var b := Deco.Hit.new(h, Deco.box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 6, 6), Deco.box(Deco.PANEL_HI, Color.TRANSPARENT, 0, 6, 6), Deco.box(Deco.BRASS, Color.TRANSPARENT, 0, 6, 6))
-		b.on = on
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.tooltip_text = ActionCatalog.MODES[m]["tip"]
-		var mm: String = m
-		b.pressed.connect(func(): set_mode(mm))
-		row.add_child(b)
-	return frame
 
 
 func _icon(name: String, px: float) -> TextureRect:
@@ -121,8 +88,10 @@ func _tile(id: String, problem: String) -> Deco.Hit:
 func _heat_line(id: String) -> String:
 	if id == "extort":
 		return "One action for every %d businesses, no heat" % CrewDefs.EXTORT_PER_ACTION
-	var h := ActionCatalog.heat_for(id, mode)
-	return "One action, " + ("no heat" if h <= 0.0 else ("about %d heat" % int(round(h)) if h >= 1.0 else "next to no heat"))
+	var day := ActionCatalog.heat_for(id, "loud")
+	if day < 1.5:
+		return "One action, " + ("no heat" if day <= 0.0 else "next to no heat")
+	return "One action or more, about %d heat by day, %d by night" % [int(round(day)), int(round(ActionCatalog.heat_for(id, "quiet")))]
 
 
 func _colour(tile: Deco.Hit, on: bool) -> void:

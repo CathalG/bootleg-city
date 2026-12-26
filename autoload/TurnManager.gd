@@ -137,6 +137,13 @@ static func extort_cost(n: int) -> int:
 	return int(ceil(n / float(CrewDefs.EXTORT_PER_ACTION)))
 
 
+## Everything that shifts an extort order's odds: the captain, extra people, and
+## going after closing.
+static func extort_order_bonus(crew: Crew, order: Dictionary) -> float:
+	return (CrewSystem.extort_bonus(crew) if crew != null else 0.0) + CrewSystem.mob_bonus(order) \
+			+ (ActionCatalog.EXTORT_NIGHT_BONUS if order.get("mode", "loud") == "quiet" else 0.0)
+
+
 ## Can this single slot be targeted by a soften ("soften") or siege ("siege") order?
 static func target_valid(block: Block, slot: int, gang_id: String, kind: String) -> bool:
 	if slot < 0 or slot >= block.businesses.size():
@@ -211,9 +218,10 @@ func _do_extort_block(gang: GangData, block: Block) -> void:
 
 
 ## Per-business extortion (the player's drag-select order): each target is
-## leaned on by the crew; its captain shifts the odds.
-func _do_extort_list(gang: GangData, crew: Crew, targets: Array) -> void:
-	var bonus := CrewSystem.extort_bonus(crew) if crew != null else 0.0
+## leaned on by the crew; its captain, the people sent and the hour shift the odds.
+func _do_extort_list(gang: GangData, crew: Crew, order: Dictionary) -> void:
+	var targets: Array = order["targets"]
+	var bonus := extort_order_bonus(crew, order)
 	var reachable := CrewSystem.reachable_blocks(gang, crew) if crew != null else {}
 	var won := 0
 	var hostile := 0
@@ -234,6 +242,8 @@ func _do_extort_list(gang: GangData, crew: Crew, targets: Array) -> void:
 			"outcome": "paid" if result["success"] else str(result["reason"])})
 		if result["success"]:
 			won += 1
+			if order.get("mode", "loud") == "loud":
+				ActionSystem.seen_paying(block, gang)
 		elif result.get("reason", "") == "hostile":
 			hostile += 1
 		else:
@@ -310,7 +320,7 @@ func _resolve_player_orders() -> void:
 		match o["type"]:
 			"extort":
 				if o.has("targets"):
-					_do_extort_list(player, order_crew(player, o), o["targets"])
+					_do_extort_list(player, order_crew(player, o), o)
 					var who := CrewSystem.find_gangster(player, o.get("gangster_id", -1))
 					if who != null and not last_results.is_empty():
 						var last: Dictionary = last_results[last_results.size() - 1]

@@ -41,6 +41,7 @@ func _ready() -> void:
 	_check("ground it would win is hatched", view._turf.fill_mat.get_shader_parameter("plan_on") == 1.0)
 	var spot := _lot(func(b, s): return main._lot_problem("torch", b, s) == "" and not _planned(b, s))
 	main._aim_at(spot[0], spot[1], Vector2.ZERO, "torch")
+	main._confirm_aim()
 	pane.open({"kind": "crew", "index": 0})
 	await _wait(1.0)
 	await _shot("orders-1-crew")
@@ -52,6 +53,7 @@ func _ready() -> void:
 
 	spot = _lot(func(b, s): return main._lot_problem("open_business", b, s) == "" and main._price("open_business", b, s) < 4000 and b.grid_x >= 4 and not _planned(b, s))
 	main._aim_at(spot[0], spot[1], Vector2.ZERO, "open_business")
+	main._confirm_aim()
 	pane.open({"kind": "order", "index": 2})
 	await _wait(1.0)
 	_check("one picked order, one line", view.orders._lines.size() == 1)
@@ -88,6 +90,7 @@ func _ready() -> void:
 
 	var mine := _lot(func(b, s): return main._lot_problem("fortify", b, s) == "" and b != hq[0])
 	main._aim_at(mine[0], mine[1], Vector2.ZERO, "fortify")
+	main._confirm_aim()
 	var roofs: Array = []                  ## two with the door round the back: dug in, and only planned
 	for i in 8:
 		if roofs.size() < 2 and view.lot_side(mine[0], i) in ["mu", "mv"] and mine[0].shape == Block.Shape.STREET:
@@ -96,6 +99,7 @@ func _ready() -> void:
 	if roofs.size() == 2:
 		mine[0].businesses[roofs[0]].garrison_strength = 10
 		main._aim_at(mine[0], roofs[1], Vector2.ZERO, "fortify")
+		main._confirm_aim()
 		await _frames(3)
 		_check("forts on the roof when the door is hidden", view.orders.roof_state(mine[0].block_id).size() == 2)
 	pane.open({"kind": "idle"})

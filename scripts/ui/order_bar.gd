@@ -167,6 +167,7 @@ class Card extends Control:
 	var _place_tex: Texture2D
 	var _face: Texture2D
 	var _name := ""
+	var _people := 0
 
 	func _init(o: Dictionary, city_view: IsoCityView) -> void:
 		order = o
@@ -185,6 +186,7 @@ class Card extends Control:
 		else:
 			var g := CrewSystem.find_gangster(me, o.get("gangster_id", -1))
 			_face = Portraits.of(g.person(), true) if g != null else null
+			_people = OrderDialog.people_going(o, TurnManager.order_crew(me, o))
 		tooltip_text = DetailPane.order_line(o)
 		mouse_entered.connect(func(): _over = true; queue_redraw(); hovered.emit(true))
 		mouse_exited.connect(func(): _over = false; queue_redraw(); hovered.emit(false))
@@ -210,4 +212,8 @@ class Card extends Control:
 		if icon != null:
 			draw_texture_rect(icon, Rect2(c - Vector2(15, 15), Vector2(30, 30)), false)
 		Deco.draw_face(self, _face, up + Vector2(size.x - 23, size.y - 23), 18.0)
+		if _people > 1:          ## a mob: how many go
+			var at := up + Vector2(size.x - 40, size.y - 40)
+			draw_circle(at, 12.0, Deco.DARK)
+			draw_string(Deco.bold(), at + Vector2(-12, 6), str(_people), HORIZONTAL_ALIGNMENT_CENTER, 24, 17, Deco.PAPER)
 		draw_string(Deco.bold(), up + Vector2(8, size.y - 10), _name, HORIZONTAL_ALIGNMENT_LEFT, size.x - 50, 19, Deco.DARK)

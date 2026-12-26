@@ -61,7 +61,7 @@ const ACTIONS := {
 	"patrol": {"name": "Patrol", "category": "protect", "icon": "territory", "target": "path", "modes": true,
 		"heat": 1.0, "soften": 0.04,
 		"tip": "Walk a route of up to 6 neighbouring blocks. Lighter defence along it, and loud patrols scare the shops they pass."},
-	"extort": {"name": "Extort", "category": "business", "icon": "extort", "target": "selection", "modes": false,
+	"extort": {"name": "Extort", "category": "business", "icon": "extort", "target": "selection", "modes": true,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Lean on businesses that don't pay you yet."},
 	"open_business": {"name": "Buy business", "money": true, "category": "business", "icon": "business", "target": "business", "modes": false,
@@ -135,6 +135,10 @@ const GUARD_SIEGE_STRENGTH := 12.0   ## extra garrison per 1.0 guard when a riva
 const PATROL_MAX := 6
 
 const SCOUT_WEEKS := 4
+const SCOUT_EXTRA_WEEKS_MAX := 4       ## a report lasts a week longer per extra person sent, up to this
+const GUARD_MAX := 0.9                 ## however many men stand on a door
+const EXTORT_NIGHT_BONUS := 0.1        ## the owner is alone after closing: fewer stand up to you
+const EXTORT_DAY_SOFTEN := 0.04        ## by day the rest of the block sees each shop that pays, and softens
 const SCOUT_SOFTEN_BONUS := 1.25
 const TRASH_WEEKS := 3
 const TORCH_RESPAWN := 4
