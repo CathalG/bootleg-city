@@ -107,8 +107,7 @@ func _ready() -> void:
 	## Take a building across the city, and put a racket in it the same week.
 	me.crews[0].actions_left = 9
 	me.cash = 9000
-	var far := _lot(func(b, s): return main._lot_problem("takeover", b, s) == "" and main._lot_problem("extort", b, s) != "" and not b.businesses[s].is_front() and not b.businesses[s].is_residence()
-			and not TurnManager.pending_orders.any(func(o): return o["block_id"] == b.block_id))
+	var far := _lot(func(b, s): return main._lot_problem("takeover", b, s) == "" and main._lot_problem("extort", b, s) != "" and not b.businesses[s].is_front() and not b.businesses[s].is_residence() and not TurnManager.pending_orders.any(func(o): return o["block_id"] == b.block_id))
 	pane.open({"kind": "lot", "block": far[0], "slot": far[1]})
 	view.look_at_units(view.lot_centre_units(far[0], far[1]), 1.2)
 	await _frames(5)
