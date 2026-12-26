@@ -72,8 +72,8 @@ const WEAPONS := {
 }
 
 ## Vehicles: one more action a week each (a car needs people to fill it, so at
-## most one per two heads counts), longer reach for jobs away from your turf,
-## and a bonus on some orders. Kidnaps and far raids want one.
+## most one per two heads counts), longer reach for extorting away from your turf,
+## and a bonus on some orders.
 const VEHICLES := {
 	"jalopy": {"name": "Used jalopy",    "price": 350,  "reach": 1, "bonus": {"raid": 0.05, "scout": 0.05}},
 	"truck":  {"name": "Delivery truck", "price": 700,  "reach": 1, "bonus": {"raid": 0.10, "heist": 0.10, "open_racket": 0.10}},

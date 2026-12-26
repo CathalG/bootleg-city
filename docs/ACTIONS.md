@@ -35,6 +35,11 @@ of you (fear lowers hostility). Loud violence costs popularity.
 | | Open racket | your front | Hidden illegal operation: weekly income + weekly heat. Rivals see it only by scouting. |
 | | Upgrade | your front | +25% takings and protection for good, up to 3 times. Price = max($300, 2 weeks' takings) x (upgrades + 1). |
 
+**Where (2026-12-26).** Any order can go to any building in the city, whatever the
+distance. Only extortion is held to blocks near your turf: where you have presence,
+next to a block you fully hold, or within a vehicle's reach. Patrols can walk any
+blocks too, as long as each touches the last.
+
 Residences can be targeted like any business. Phase two (shown greyed): Kidnap, Heist, Bribe DA / judge.
 
 Every chance and softening amount is multiplied by the crew captain's modifier

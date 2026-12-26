@@ -146,8 +146,6 @@ static func target_valid(block: Block, slot: int, gang_id: String, kind: String)
 		return false
 	if kind == "siege":
 		return b.status == Business.Status.FRONT
-	if not TerritorySystem.can_operate_in(block, GameState.get_gang(gang_id), GameState.grid):
-		return false
 	return b.status == Business.Status.NEUTRAL or b.status == Business.Status.PAYING or b.status == Business.Status.RESISTING
 
 

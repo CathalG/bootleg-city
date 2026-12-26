@@ -25,16 +25,15 @@ static func _turn() -> int:
 
 
 ## Why `gang` can't aim `action` at this business ("" when it can).
-## reach: CrewSystem.reachable_blocks() for the crew (vehicles reach further);
-## empty means the usual expansion rule.
+## Distance never matters here: only extortion is held to the blocks a crew can
+## reach (TurnManager.extort_valid).
 ## buying: an open_business order for this lot is already queued (so a
 ## racket can go in the same week).
-static func business_problem(action: String, block: Block, slot: int, gang: GangData, reach_map: Dictionary = {}, buying := false) -> String:
+static func business_problem(action: String, block: Block, slot: int, gang: GangData, buying := false) -> String:
 	if block == null or slot < 0 or slot >= block.businesses.size():
 		return "Pick a building."
 	var b: Business = block.businesses[slot]
 	var mine := b.owner_gang_id == gang.gang_id and b.owner_gang_id != ""
-	var reach: bool = reach_map.has(block.block_id) if not reach_map.is_empty() else TerritorySystem.can_operate_in(block, gang, _grid())
 	match action:
 		"intimidate", "assault", "trash", "torch", "kill":
 			if b.status == Business.Status.DESTROYED:
@@ -43,15 +42,11 @@ static func business_problem(action: String, block: Block, slot: int, gang: Gang
 				return "A gang's front: Attack it instead." if not mine else "That's your own front."
 			if mine:
 				return "That business already pays you."
-			if not reach:
-				return "Too far: work a block you're in, or next to one you fully hold."
 		"raid":
 			if b.status == Business.Status.DESTROYED:
 				return "Nothing worth robbing."
 			if b.is_front():
 				return "A gang's front: Attack it instead." if not mine else "That's your own front."
-			if not reach:
-				return "Too far: work a block you're in, or next to one you fully hold."
 		"attack":
 			if not b.is_front() or mine:
 				return "Attack hits a rival gang's front."
@@ -97,24 +92,19 @@ static func business_problem(action: String, block: Block, slot: int, gang: Gang
 	return ""
 
 
-## Why `gang` can't aim a block order here ("" when it can).
-static func block_problem(action: String, block: Block, gang: GangData) -> String:
+## Why a block order can't be aimed here ("" when it can).
+static func block_problem(action: String, block: Block) -> String:
 	if block == null:
 		return "Pick a block."
 	match action:
-		"donate", "bribe":
+		"donate", "bribe", "patrol":
 			return ""
-		"patrol":
-			if not TerritorySystem.can_operate_in(block, gang, _grid()):
-				return "Patrols stay where you operate."
-		_:
-			return "Not a block order."
-	return ""
+	return "Not a block order."
 
 
 ## Can `block` extend a patrol path?
-static func path_problem(path: Array, block: Block, gang: GangData) -> String:
-	var why := block_problem("patrol", block, gang)
+static func path_problem(path: Array, block: Block) -> String:
+	var why := block_problem("patrol", block)
 	if why != "":
 		return why
 	if path.has(block.block_id):
@@ -413,8 +403,7 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 
 	if target == "business":
 		var slot: int = order.get("slot", -1)
-		var reach_map: Dictionary = CrewSystem.reachable_blocks(gang, _crew) if _crew != null else {}
-		var why := business_problem(action, block, slot, gang, reach_map)
+		var why := business_problem(action, block, slot, gang)
 		if action == "scout" and why == "Your report on it is still fresh.":
 			why = ""
 		if why != "":
@@ -436,7 +425,7 @@ static func resolve(order: Dictionary, gang: GangData, rng: RandomNumberGenerato
 	elif action == "patrol":
 		return _patrol(gang, mode, order.get("path", []))
 	else:
-		var why := block_problem(action, block, gang)
+		var why := block_problem(action, block)
 		if why != "":
 			return _r(false, "%s at %s called off: %s" % [ActionCatalog.action_name(action), bid, why.to_lower()], bid, "called_off")
 		match action:

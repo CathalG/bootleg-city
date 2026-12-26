@@ -115,11 +115,11 @@ func _route(me: GangData) -> Array:
 	var best: Array = []
 	for start: Block in GameState.grid.blocks.values():
 		var path: Array = [start]
-		if ActionSystem.path_problem([], start, me) != "":
+		if ActionSystem.path_problem([], start) != "":
 			continue
 		for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
 			var next := GameState.grid.get_block(path[-1].grid_x + d.x, path[-1].grid_y + d.y)
-			if ActionSystem.path_problem(path.map(func(b): return b.block_id), next, me) == "":
+			if ActionSystem.path_problem(path.map(func(b): return b.block_id), next) == "":
 				path.append(next)
 		if path.size() > best.size():
 			best = path

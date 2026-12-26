@@ -125,6 +125,26 @@ func _run() -> void:
 		for act in ["intimidate", "assault", "trash", "torch", "kill", "raid", "scout"]:
 			_expect(ActionSystem.business_problem(act, res_block, res_slot, me) == "", "%s can target a residence" % act)
 
+	# Distance only limits extortion: every other order works across the city
+	var far: Block = null
+	var far_slot := -1
+	for block: Block in gs.grid.blocks.values():
+		if TerritorySystem.can_operate_in(block, me, gs.grid) or CrewSystem.reachable_blocks(me, me.active_crew()).has(block.block_id):
+			continue
+		for i in block.businesses.size():
+			var b: Business = block.businesses[i]
+			if far == null and b.status == Business.Status.NEUTRAL and not b.is_residence():
+				far = block
+				far_slot = i
+	_expect(far != null, "there is a block out of reach")
+	for act in ["intimidate", "assault", "trash", "torch", "kill", "raid", "scout", "open_business"]:
+		_expect(ActionSystem.business_problem(act, far, far_slot, me) == "", "%s can target a far building" % act)
+	_expect(ActionSystem.path_problem([], far) == "", "a patrol can start on a far block")
+	_expect(not TurnManager.extort_valid(far, far_slot, me.gang_id, CrewSystem.reachable_blocks(me, me.active_crew())), "extort can't reach a far building")
+	for act in ["assault", "raid"]:
+		r = _act(act, far, far_slot)
+		_expect(r.get("outcome", "") != "called_off", "far %s goes ahead: %s" % [act, r["text"]])
+
 	# The starting office can host a racket straight away
 	var office_slot := -1
 	for i in home.businesses.size():
@@ -235,7 +255,7 @@ func _run() -> void:
 	_expect(ActionSystem.upgrade_price(home.businesses[office]) > 0 and home.businesses[office].upgrades.size() == 1, "upgrade is recorded")
 	var path: Array = [home.block_id]
 	for adj: Block in gs.grid.get_adjacent_blocks(home.grid_x, home.grid_y):
-		if ActionSystem.path_problem(path, adj, me) == "":
+		if ActionSystem.path_problem(path, adj) == "":
 			path.append(adj.block_id)
 			break
 	r = ActionSystem.resolve({"type": "act", "action": "patrol", "block_id": path[0], "path": path, "mode": "loud"}, me, gs.rng)

@@ -554,9 +554,9 @@ func _block_facts(block: Block) -> void:
 	var crew := me.active_crew()
 	var facts := ["You hold %d of %d here." % [held, block.businesses.size()]]
 	if TerritorySystem.is_fully_controlled(block, me.gang_id):
-		facts.append("The whole block is yours, so the blocks beside it are open to you.")
+		facts.append("The whole block is yours, so you can extort in the blocks beside it.")
 	elif not CrewSystem.reachable_blocks(me, crew).has(block.block_id):
-		facts.append("Out of reach. Take a whole block next to it, or get the crew a car.")
+		facts.append("Too far to extort. Take a whole block next to it, or get the crew a car.")
 	facts.append("A new squeeze meets trouble %d times in a hundred." % int(round(TerritorySystem.hostility_for(block, me, GameState.grid) * 100.0)))
 	var guard := ActionSystem.guard_for(block, me.gang_id)
 	if guard > 0.0:

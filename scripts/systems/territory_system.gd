@@ -29,7 +29,7 @@ static func is_fully_controlled(block: Block, gang_id: String) -> bool:
 	return counted > 0
 
 
-## Expansion rule: a gang may only work a block where it already has presence,
+## Expansion rule: a gang may only extort in a block where it already has presence,
 ## or one next to a block it fully controls.
 static func can_operate_in(block: Block, gang: GangData, grid: CityGrid) -> bool:
 	if gang == null:

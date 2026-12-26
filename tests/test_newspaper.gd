@@ -122,6 +122,6 @@ func _lot() -> Array:
 	for block: Block in GameState.grid.blocks.values():
 		for i in block.businesses.size():
 			var b := block.businesses[i]
-			if not b.is_residence() and GameState.population.owner_of(b.business_id) != null and ActionSystem.business_problem("torch", block, i, me, CrewSystem.reachable_blocks(me, me.active_crew())) == "":
+			if not b.is_residence() and GameState.population.owner_of(b.business_id) != null and ActionSystem.business_problem("torch", block, i, me) == "":
 				return [block, i]
 	return []

@@ -39,7 +39,7 @@ var overlay := "turf"
 var aiming := ""                     ## ActionCatalog id waiting for a click on the map
 var patrol_path: Array = []          ## block ids clicked so far for a patrol
 var _drawing := false                ## the mouse is held down, drawing a patrol
-var _reach := {}                     ## blocks the active crew can work in
+var _reach := {}                     ## blocks the active crew can extort in
 
 var _hot_block: Block = null         ## under the mouse
 var _hot_slot := -1
@@ -401,16 +401,20 @@ func _price(id: String, block: Block, slot: int) -> int:
 func _lot_problem(id: String, block: Block, slot: int) -> String:
 	var me := GameState.get_player()
 	if id == "extort":
-		return "" if TurnManager.extort_valid(block, slot, me.gang_id, _reach) else "Nothing to squeeze here."
+		if TurnManager.extort_valid(block, slot, me.gang_id, _reach):
+			return ""
+		if block != null and not CrewSystem.reachable_blocks(me, me.active_crew()).has(block.block_id):
+			return "Too far to extort: work a block you're in, or next to one you fully hold."
+		return "Nothing to squeeze here."
 	match ActionCatalog.get_def(id).get("target", ""):
 		"business":
-			return ActionSystem.business_problem(id, block, slot, me, _reach, id == "open_racket" and _buying(block, slot))
+			return ActionSystem.business_problem(id, block, slot, me, id == "open_racket" and _buying(block, slot))
 		"block":
-			return ActionSystem.block_problem(id, block, me)
+			return ActionSystem.block_problem(id, block)
 		"path":
 			if not patrol_path.is_empty() and block != null and patrol_path.back() == block.block_id:
 				return ""
-			return ActionSystem.path_problem(patrol_path, block, me)
+			return ActionSystem.path_problem(patrol_path, block)
 	return "?"
 
 

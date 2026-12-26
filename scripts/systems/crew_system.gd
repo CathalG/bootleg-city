@@ -208,7 +208,7 @@ static func reach(crew: Crew) -> int:
 	return r
 
 
-## Blocks this crew can work: the usual expansion rule (presence, or next to a
+## Blocks this crew can extort in (no other order is limited): the usual expansion rule (presence, or next to a
 ## block you hold completely), plus, with a vehicle, anything within its reach
 ## of a block where you have presence. Returns block_id -> true.
 static func reachable_blocks(gang: GangData, crew: Crew) -> Dictionary:

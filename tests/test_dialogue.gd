@@ -112,7 +112,7 @@ func _week() -> void:
 		else:
 			for bid in reach:
 				for i in GameState.grid.blocks[bid].businesses.size():
-					if not o.has("slot") and not taken.has([bid, i]) and ActionSystem.business_problem(id, GameState.grid.blocks[bid], i, me, reach) == "":
+					if not o.has("slot") and not taken.has([bid, i]) and ActionSystem.business_problem(id, GameState.grid.blocks[bid], i, me) == "":
 						o["block_id"] = bid
 						o["slot"] = i
 			if not id in ["fortify", "upgrade", "open_racket"]:
