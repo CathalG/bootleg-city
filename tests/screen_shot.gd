@@ -147,6 +147,12 @@ func _mouse(view: IsoCityView, pane: DetailPane) -> void:
 	await _click(yes.global_position + yes.size * 0.5)
 	_check("confirm to plan it", main.aiming == "" and TurnManager.pending_orders.size() == 1)
 	_check("two people, by night", TurnManager.pending_orders[0]["cost"] == 2 and TurnManager.pending_orders[0]["mode"] == "quiet")
+	TurnManager.cancel_order(0)
+	for g: Gangster in GameState.get_player().crews[0].people():
+		pane.open({"kind": "person", "id": g.person_id})
+		main._aim_at(spot[0], spot[1], Vector2.ZERO, "scout")
+		_check("the man whose page is open leads", main._order_so_far()["gangster_id"] == g.person_id)
+	main._confirm_aim()
 	await _frames(40)
 	var card: Control = main.order_bar._cards[0]
 	await _click(card.global_position + card.size * 0.5)

@@ -163,6 +163,10 @@ func _line_up(order: Dictionary, crew: Crew) -> Array:
 	var load := CrewSystem.order_load(TurnManager.pending_orders, crew.crew_id)
 	var men := crew.people()
 	men.sort_custom(func(a, b): return CrewSystem.fit_for(a, key) - 100.0 * load.get(a.person_id, 0) > CrewSystem.fit_for(b, key) - 100.0 * load.get(b.person_id, 0))
+	var leader := CrewSystem.member(crew, order.get("gangster_id", -1))
+	if leader != null:
+		men.erase(leader)
+		men.push_front(leader)
 	var out: Array = men.map(func(g): return Portraits.of(g.person(), true))
 	for i in crew.thugs:
 		out.append(null)
