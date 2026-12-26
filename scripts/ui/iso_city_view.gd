@@ -36,6 +36,7 @@ const ECON_ART := {
 	"OFFICE": "sheet-06/gang-hq-social-club",
 	"WAREHOUSE": "landmarks/dock-warehouse-1",
 	"CHURCH": "landmarks/church", "FACTORY": "landmarks/factory", "DOCK_SHED": "landmarks/pier-warehouse",
+	"POLICE_STATION": "police/station",
 }
 ## Business types with more than one look: each building picks one by its id.
 const ECON_VARIANTS := {
@@ -1829,6 +1830,8 @@ func _flipped(block: Block, slot: int) -> bool:
 	if block.is_big():
 		return false
 	var side := lot_side(block, slot)
+	if block.businesses[slot].is_police():
+		return false                     ## its sign has to read
 	if slot == 4 and block.shape == Block.Shape.STREET:
 		## the near corner fronts two streets: either way round is right
 		return absi(hash([block.block_id, "corner"])) % 2 == 1

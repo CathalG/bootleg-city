@@ -11,6 +11,8 @@ class_name CityCitizens
 ## when one comes by) or, for the better off and nights out, by taxi (hail one
 ## at the kerb outside). Indoors, people are unseen: they vanish at the door.
 ## Visitors at night spots and cafes often stand about outside the door.
+## The police (PoliceForce) are all here: at home, in the station, or walking
+## their beat round the blocks, stopping at corners to look the street over.
 ##
 ## IsoCityView owns one of these: it calls step() each frame, add_obstacles()
 ## so cars stop for people on a crossing, collects visible walkers for its
@@ -34,6 +36,7 @@ const SHEETS := "res://assets/art/sprites/citizens/"
 ## Where on the clock each part of IsoCityView.CYCLE_DAY begins, and how long it lasts.
 const PART_START := [6.0, 10.0, 17.0, 20.0]
 const PART_HOURS := [4.0, 7.0, 3.0, 10.0]
+const WATCH_SHARE := 0.4             ## how often an officer stops at a corner
 const DAY_BEGINS := 4.0              ## a citizen's day runs 4am to 4am, so a night out is one day
 const NIGHT_SPOTS := ["BAR", "NIGHTCLUB", "RESTAURANT", "POOL_HALL"]
 const DAY_SPOTS := ["CAFE", "DELI", "RESTAURANT"]
@@ -62,6 +65,8 @@ var _looks_by_kind := {}             ## "businessman" etc -> {skin tone -> [look
 var _people: Array[Dictionary] = []  ## the citizens with a day: {pid, home, look, at, busy}
 var _trips: Array = []               ## today's trips, by start time: [clock, citizen index, to place, linger hours]
 var _next_trip := 0
+var _cops: Array[int] = []            ## the officers, as indexes into _people
+var _cop_next := 0
 var _active := 0
 
 ## Places: a door ({"door": key}) or away off the map by tram ({"away": stop node}).
@@ -98,6 +103,7 @@ func setup(v, p: Population) -> void:
 	_build_doors()
 	_pick_people()
 	_plan_day()
+	_place_police()
 
 
 # ---------------------------------------------------------------- sprites
@@ -163,6 +169,8 @@ func _look_for(p: Person) -> int:
 		kind = "newsboy"
 	elif p.gender == "F":
 		kind = "older-woman" if p.age >= 55 else ("woman-evening" if p.age < 30 and p.id % 3 == 0 else "woman-day")
+	elif "police" in p.occupation.to_lower():
+		kind = "police"
 	elif _manual(p):
 		kind = "workman"
 	if not _looks_by_kind.has(kind):
@@ -424,9 +432,18 @@ func _build_doors() -> void:
 # ---------------------------------------------------------------- who goes where
 
 func _pick_people() -> void:
+	_cops.clear()
 	if pop == null:
 		return
+	for id: int in pop.police.officers:
+		var p: Person = pop.people[id]
+		if _doors.has(p.home_business_id) and _doors.has(p.job_business_id):
+			_cops.append(_people.size())
+			_people.append({"pid": id, "home": p.home_business_id, "look": _look_for(p), "at": {"door": p.home_business_id},
+					"busy": false, "doing": "", "day": false, "lap": _lap_of(pop.police.officers[id]["beat"])})
 	for p: Person in pop.people:
+		if pop.police.is_officer(p.id):
+			continue
 		if p.deceased or p.home_business_id == "" or not _doors.has(p.home_business_id) or p.age < 7:
 			continue
 		var r := _hash01(p.id, 7)
@@ -448,6 +465,8 @@ func _plan_day() -> void:
 	var rng := RandomNumberGenerator.new()
 	for i in _people.size():
 		var c: Dictionary = _people[i]
+		if c.has("lap"):
+			continue                         ## the police keep their own hours (_step_police)
 		var p: Person = pop.people[c["pid"]]
 		rng.seed = hash([c["pid"], day, 31])
 		var home := {"door": c["home"]}
@@ -586,7 +605,7 @@ func _start_trip(i: int, to: Dictionary, linger: float, doing: String) -> void:
 	var from: Dictionary = c["at"]
 	c["at"] = to
 	c["doing"] = doing
-	if _active >= MAX_ACTIVE or c["look"] < 0 or from == to:
+	if (_active >= MAX_ACTIVE and not c.has("lap")) or c["look"] < 0 or from == to:
 		return
 	var w := _walker_for(i, from, to, linger)
 	if w.is_empty():
@@ -658,6 +677,10 @@ func _walker_route(i: int, from: Dictionary, to: Dictionary, linger: float) -> D
 	elif to.has("away"):
 		_route_into(w, finish, start["pos"], start["nodes"])
 		w["then"] = "board"
+	elif to.has("beat"):
+		_route_into(w, finish, start["pos"], start["nodes"])
+		w["then"] = "patrol"
+		w["node"] = to["beat"]
 	elif straight > RIDE_OVER * 0.7 and from.has("door") and _wants_taxi(i, to, rng):
 		# hail a cab at the kerb outside
 		var d: Dictionary = _doors[from["door"]]
@@ -700,13 +723,15 @@ func _wants_taxi(i: int, to: Dictionary, rng: RandomNumberGenerator) -> bool:
 	return rng.randf() < odds
 
 
-## A place's door point and the corners it can be reached from.
+## A place's door point (or a corner of a beat) and the corners it can be reached from.
 func _place_ends(place: Dictionary) -> Dictionary:
 	if place.has("door"):
 		var d = _doors.get(place["door"])
 		if d == null:
 			return {}
 		return {"pos": d["pos"], "nodes": [d["a"], d["b"]]}
+	if place.has("beat"):
+		return {"pos": _node_pos[place["beat"]], "nodes": [place["beat"]]}
 	var k: int = place["away"]
 	if k < 0:
 		return {}
@@ -782,6 +807,7 @@ func step(delta: float) -> void:
 		var t: Array = _trips[_next_trip]
 		_next_trip += 1
 		_start_trip(t[1], t[2], t[3], t[4])
+	_step_police()
 	var seen: Rect2 = view._seen_last
 	var keep: Array[Dictionary] = []
 	_stepping = true
@@ -834,6 +860,11 @@ func _move(w: Dictionary, dt: float) -> bool:
 				w["state"] = "walk"
 				w["cleared"] = true
 				_free_slot(w)
+			return true
+		"watch":                             ## an officer standing at a corner of his beat
+			w["t"] -= dt
+			if w["t"] <= 0.0:
+				_walk_beat(w)
 			return true
 		"loiter":                            ## outside the door, chatting (and now and then pacing)
 			w["t"] -= dt
@@ -941,7 +972,8 @@ func _walk(w: Dictionary, dt: float) -> bool:
 		else:
 			left = 0.0
 		var dir := (b - a) / maxf(length, 0.001)
-		w["head"] = dir
+		if length > 0.001:
+			w["head"] = dir
 		var lane: float = 0.03 + w["jit"].x * 0.05      ## keep to the right, each at their own spot
 		var seg: int = w["seg"]
 		var t := clampf(w["s"] / maxf(length, 0.001), 0.0, 1.0)
@@ -1009,6 +1041,15 @@ func _kerb_spot(w: Dictionary, at: Vector2, ahead: Vector2) -> Vector2:
 
 func _arrive(w: Dictionary) -> bool:
 	match w["then"]:
+		"patrol":
+			if _rng.randf() < WATCH_SHARE:
+				w["state"] = "watch"
+				w["t"] = _rng.randf_range(3.0, 8.0)
+				w["face"] = [0, 0, 1, 3][_rng.randi() % 4]
+				w["fflip"] = _rng.randf() < 0.5
+			else:
+				_walk_beat(w)
+			return true
 		"loiter":
 			var d: Dictionary = _doors.get(w["to"]["door"], {})
 			if d.is_empty():
@@ -1134,6 +1175,122 @@ func _mill(w: Dictionary, dt: float) -> void:
 		_loiter_spot(w, d, false)
 	else:
 		_face_crowd(w, d)
+
+
+# ---------------------------------------------------------------- the police
+
+## The corners an officer walks, in order: right round each block of his beat
+## in turn. Where a building spans two blocks, the side it shares is skipped.
+func _lap_of(beat: Array) -> Array[int]:
+	var lap: Array[int] = []
+	for id: String in beat:
+		var block: Block = grid.blocks[id]
+		var x := block.grid_x
+		var y := block.grid_y
+		var ring := [_node(x, y, 1, 1), _node(x + 1, y, -1, 1), _node(x + 1, y + 1, -1, -1), _node(x, y + 1, 1, -1)]
+		var partner: Block = grid.blocks.get(block.partner_id)
+		if partner != null:
+			ring = [ring[1], ring[2]] if partner.grid_x < x else [ring[0], ring[3]]
+		else:
+			ring.append(ring[0])
+		for k: int in ring:
+			if lap.is_empty() or lap[-1] != k:
+				lap.append(k)
+	if lap.size() > 1 and lap[-1] == lap[0]:
+		lap.pop_back()
+	return lap
+
+
+## Everyone where the clock says they should be, the patrols part way round.
+func _place_police() -> void:
+	for i in _cops:
+		var c: Dictionary = _people[i]
+		var duty := pop.police.duty(c["pid"], hour)
+		if duty == "home":
+			continue
+		c["at"] = {"door": pop.people[c["pid"]].job_business_id}
+		if duty != "beat" or c["look"] < 0 or c["lap"].size() < 2:
+			continue
+		var at: int = _rng.randi() % c["lap"].size()
+		var from := {"beat": c["lap"][at]}
+		var to := {"beat": c["lap"][(at + 1) % c["lap"].size()]}
+		var w := _walker_route(i, from, to, 0.0)
+		w["lap_at"] = (at + 1) % c["lap"].size()
+		w["seg"] = 1                         ## leg 0 only joins the corner to itself
+		if w["cross"][1] == null:
+			w["s"] = _rng.randf() * 0.9 * w["pts"][1].distance_to(w["pts"][2])
+		w["doing"] = "walking the beat"
+		walkers.append(w)
+		c["at"] = to
+		c["doing"] = w["doing"]
+		c["busy"] = true
+		_active += 1
+
+
+## Send officers where their shift wants them: to the station for roll call,
+## out on the beat, home after. A few are looked at each frame.
+func _step_police() -> void:
+	for n in mini(3, _cops.size()):
+		_cop_next = (_cop_next + 1) % _cops.size()
+		var i := _cops[_cop_next]
+		var c: Dictionary = _people[i]
+		var p: Person = pop.people[c["pid"]]
+		if c["busy"] or p.deceased:
+			continue
+		var station := {"door": p.job_business_id}
+		var home := {"door": c["home"]}
+		var duty := pop.police.duty(p.id, hour)
+		if duty == "home":
+			if c["at"] != home:
+				_start_trip(i, home, 0.0, "off duty, heading home")
+		elif c["at"] != station:
+			_start_trip(i, station, 0.0, "going on duty")
+		elif duty == "beat" and c["lap"].size() > 1:
+			_start_trip(i, {"beat": c["lap"][0]}, 0.0, "walking the beat")
+
+
+## From the corner he's at: on to the next one, or in to the station when the
+## shift is over.
+func _walk_beat(w: Dictionary) -> void:
+	var c: Dictionary = _people[w["ci"]]
+	var here: int = w["node"]
+	w.erase("door_from")                     ## that was the way out of the station
+	w["state"] = "walk"
+	w["cleared"] = false
+	if pop.police.duty(w["pid"], hour) != "beat":
+		c["at"] = {"door": pop.people[w["pid"]].job_business_id}
+		c["doing"] = "going off duty"
+		w["doing"] = c["doing"]
+		w["to"] = c["at"]
+		w["then"] = "enter"
+		_route_into(w, _place_ends(c["at"]), w["pos"], [here])
+		_door_in_at_end(w)
+		return
+	var lap: Array = c["lap"]
+	w["lap_at"] = (w.get("lap_at", 0) + 1) % lap.size()
+	w["node"] = lap[w["lap_at"]]
+	var next: PackedInt32Array = _towards(w["node"])[1]
+	var pts := PackedVector2Array([_node_pos[here]])
+	var cross := []
+	while here != w["node"] and next[here] >= 0:
+		cross.append(_crossing(here, next[here]))
+		here = next[here]
+		pts.append(_node_pos[here])
+	w["pts"] = pts
+	w["cross"] = cross
+	w["seg"] = 0
+	w["s"] = 0.0
+
+
+## What an officer is doing right now, for the pane.
+func police_status(id: int) -> String:
+	for i in _cops:
+		if _people[i]["pid"] == id:
+			var c: Dictionary = _people[i]
+			if c["busy"]:
+				return c["doing"]
+			return "off duty, at home" if c["at"] == {"door": c["home"]} else "in the station"
+	return ""
 
 
 ## Real seconds one hour of the clock takes just now.
@@ -1263,6 +1420,8 @@ func describe(w: Dictionary) -> String:
 			where = " to " + str(_doors[to["door"]]["name"]) if w["state"] != "loiter" else " at " + str(_doors[to["door"]]["name"])
 		elif to.has("away"):
 			where = " (tram)"
+		elif to.has("beat"):
+			where = ", %s" % _doors[p.job_business_id]["name"]
 		text += "\n" + doing.capitalize().substr(0, 1) + doing.substr(1) + where
 	match w["state"]:
 		"wait":

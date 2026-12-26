@@ -41,6 +41,7 @@ const TABLE := {
 	Business.EconType.WAREHOUSE:          {"name": "Warehouse",              "category": "construction", "income": 380, "weight": 0},
 	Business.EconType.FACTORY:            {"name": "Factory",                "category": "construction", "income": 900, "weight": 0},
 	Business.EconType.DOCK_SHED:          {"name": "Pier warehouse",         "category": "construction", "income": 1100, "weight": 0},
+	Business.EconType.POLICE_STATION:     {"name": "Police station",         "category": "civic",        "income": 0,   "weight": 0},
 }
 
 

@@ -46,6 +46,8 @@ func get_adjacent_blocks(x: int, y: int) -> Array:
 ## motorway_line - 1 and motorway_line. Both are fixed by the map, not rolled.
 var motorway_line := -1
 
+const STATION_SLOT := 4              ## the near corner
+const STATION_NAMES := ["1st Precinct Station", "2nd Precinct Station", "3rd Precinct Station", "4th Precinct Station"]
 const PARK_COUNT := 3
 const CHURCH_COUNT := 3
 const CHURCH_NAMES := ["St. Brendan's Church", "Holy Trinity Church", "St. Columba's Church",
@@ -70,6 +72,7 @@ func generate(rng: RandomNumberGenerator) -> void:
 				_fill_street_block(block, rng)
 			Block.Shape.LANDMARK, Block.Shape.DOUBLE:
 				_fill_big(block, rng)
+	_place_stations(rng.seed)
 
 
 ## Neighbourhoods as connected patches: the waterfront is docks (all of row 0
@@ -229,6 +232,34 @@ func _fill_big(block: Block, rng: RandomNumberGenerator) -> void:
 				biz.display_name = church_name
 				break
 	block.businesses.append(biz)
+
+
+## One police station in each quarter of the map, on a block's near corner,
+## where nothing stands in front of it.
+## Rolled on its own dice, so the rest of the city stays as it was. Never on a
+## gang's starting block, the waterfront, or in the motorway's shadow.
+func _place_stations(city_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([city_seed, "police"])
+	var starts := get_starting_positions(4)
+	for q in STATION_NAMES.size():
+		var pool: Array = blocks.values().filter(func(b: Block):
+			return b.shape == Block.Shape.STREET and b.grid_y > 0 and b.grid_y != motorway_line - 1 \
+					and int(b.grid_x >= width / 2) + 2 * int(b.grid_y >= height / 2) == q \
+					and not starts.has([b.grid_x, b.grid_y]))
+		## rather a shop's lot than somebody's home
+		var shops := pool.filter(func(b: Block): return not b.businesses[STATION_SLOT].is_residence())
+		if not shops.is_empty():
+			pool = shops
+		if pool.is_empty():
+			continue
+		var block: Block = pool[rng.randi() % pool.size()]
+		var biz := Business.new()
+		biz.business_id = block.businesses[STATION_SLOT].business_id
+		biz.econ_type = Business.EconType.POLICE_STATION
+		biz.display_name = STATION_NAMES[q]
+		biz.base_protection_revenue = 0
+		block.businesses[STATION_SLOT] = biz
 
 
 func place_starting_office(x: int, y: int, gang_id: String) -> void:

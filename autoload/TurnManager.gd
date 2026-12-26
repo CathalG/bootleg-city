@@ -109,7 +109,7 @@ static func extort_targets(block: Block, gang_id: String) -> Array:
 	if not TerritorySystem.can_operate_in(block, GameState.get_gang(gang_id), GameState.grid):
 		return targets
 	for b in block.businesses:
-		if b.owner_gang_id == gang_id:
+		if b.owner_gang_id == gang_id or b.is_police():
 			continue
 		if b.status == Business.Status.NEUTRAL or b.status == Business.Status.PAYING or b.status == Business.Status.RESISTING:
 			targets.append(b)
@@ -127,7 +127,7 @@ static func extort_valid(block: Block, slot: int, gang_id: String, reachable: Di
 	elif not reachable.has(block.block_id):
 		return false
 	var b: Business = block.businesses[slot]
-	if b.owner_gang_id == gang_id and b.status != Business.Status.RESISTING:
+	if b.is_police() or (b.owner_gang_id == gang_id and b.status != Business.Status.RESISTING):
 		return false
 	return b.status == Business.Status.NEUTRAL or b.status == Business.Status.PAYING or b.status == Business.Status.RESISTING
 
@@ -149,7 +149,7 @@ static func target_valid(block: Block, slot: int, gang_id: String, kind: String)
 	if slot < 0 or slot >= block.businesses.size():
 		return false
 	var b: Business = block.businesses[slot]
-	if b.owner_gang_id == gang_id:
+	if b.owner_gang_id == gang_id or b.is_police():
 		return false
 	if kind == "siege":
 		return b.status == Business.Status.FRONT

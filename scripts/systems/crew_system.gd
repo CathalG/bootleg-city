@@ -38,7 +38,7 @@ static func start_player_crew(gang: GangData, rng: RandomNumberGenerator) -> voi
 
 
 static func _fit_young_man(p: Person) -> bool:
-	return p.gender == "M" and p.age >= 20 and p.age <= 38 and not p.is_business_owner
+	return p.gender == "M" and p.age >= 20 and p.age <= 38 and not p.is_business_owner and not GameState.population.police.is_officer(p.id)
 
 
 static func _find_brothers(pop: Population, group: String) -> Array:
@@ -384,7 +384,7 @@ static func _candidates(gang: GangData) -> Array:
 			taken[id] = true
 	var out: Array = []
 	for p in pop.people:
-		if p.age < CrewDefs.MIN_AGE or p.age > CrewDefs.MAX_AGE or p.is_business_owner or taken.has(p.id):
+		if p.age < CrewDefs.MIN_AGE or p.age > CrewDefs.MAX_AGE or p.is_business_owner or taken.has(p.id) or pop.police.is_officer(p.id):
 			continue
 		if not near.is_empty() and not near.has(p.home_block_id):
 			continue

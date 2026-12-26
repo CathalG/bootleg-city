@@ -37,6 +37,7 @@ The greeting is what an owner says who has no strong feelings about you.
 | Warehouse | 3 looks | none planned | If it's not on the manifest, it's not here.<br>Mind the hoist. It dropped a piano last week. |
 | Factory | `landmarks/factory` | none planned | Forty men, two whistles, one of me. Be quick.<br>Can't hear you. Nobody can. What? |
 | Pier warehouse | `landmarks/pier-warehouse` | none planned | Tide's turning. Talk while I count.<br>Crates come in, crates go out, some go missing. |
+| Police station | `police/station` | none planned | see Greetings, police |
 
 ## People
 
@@ -51,7 +52,7 @@ The greeting is what an owner says who has no strong feelings about you.
 | Woman, evening dress | 1 (light) | `woman-evening` | as above | **needed** |
 | Older woman | 5 (light, dark, olive) | `older-woman` | as above | **needed** |
 | Child | 5 (light, dark, olive) | `newsboy` | child | **needed** |
-| Policeman | 1 (light) | **needed** | police | **needed** |
+| Policeman | 1 (light) | `police` | police | **needed** |
 | Priest | 1 (light) | **needed** | priest | **needed** |
 
 ## Greetings

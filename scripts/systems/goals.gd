@@ -17,7 +17,7 @@ static func all() -> Array:
 		for bid in GameState.population.blocks_in_district(hood):
 			var block: Block = GameState.grid.blocks.get(bid)
 			for b in block.businesses:
-				if b.is_residence() or b.econ_type == Business.EconType.OFFICE:
+				if b.is_residence() or b.is_police() or b.econ_type == Business.EconType.OFFICE:
 					continue
 				shops += 1
 				if b.is_controlled_by(me.gang_id):

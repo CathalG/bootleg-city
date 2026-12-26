@@ -49,7 +49,7 @@ static func build() -> String:
 		if not sounds.is_empty():
 			var found := sounds.filter(func(s): return not CityAudio._load_variants("shops", "shop_" + s, false).is_empty())
 			sound = "`shop_%s`" % found[0] if not found.is_empty() else "%s `shop_%s`" % [MISSING, sounds[0]]
-		var said: String = {"RESIDENCE": "see Greetings, landlord", "CHURCH": "see Greetings, priest"}.get(key, "")
+		var said: String = {"RESIDENCE": "see Greetings, landlord", "CHURCH": "see Greetings, priest", "POLICE_STATION": "see Greetings, police"}.get(key, "")
 		o.append("| %s | %s | %s | %s |" % [BusinessDefs.display_name(Business.EconType[key]), picture, sound, said if said != "" else _said(LineDefs.BUSINESS.get(key, []))])
 
 	o.append_array(["", "## People", "", "| Who | Portraits | Walk sheet | Greetings used | Voice |", "|---|---|---|---|---|"])
