@@ -848,8 +848,11 @@ func _order_so_far() -> Dictionary:
 		var crew := GameState.get_player().active_crew()
 		var least := CrewSystem.base_cost(o)
 		o["cost"] = clampi(dialog.people, least, CrewSystem.mob_room(crew, least))
-		## The man who'll lead it, so the odds shown are his.
-		if crew != null:
+		## The man who'll lead it, so the odds shown are his: the one whose page
+		## is open, or else the best suited.
+		if pane.page["kind"] == "person" and CrewSystem.member(crew, pane.page["id"]) != null:
+			o["gangster_id"] = pane.page["id"]
+		elif crew != null:
 			o["gangster_id"] = CrewSystem.best_for(crew, TurnManager.order_key(o), CrewSystem.order_load(TurnManager.pending_orders, crew.crew_id))
 	return o
 
