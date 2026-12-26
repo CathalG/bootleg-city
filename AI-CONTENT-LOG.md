@@ -52,6 +52,7 @@ Tool names used below:
 | City beyond the map edge: non-selectable outskirts blocks on every land side and a far shore across the harbour, fading to black, with traffic, trams, motorway and boats running off into the dark (`scripts/ui/city_outskirts.gd`, `iso_city_view.gd`); buildings reuse the existing Gemini sprites | Claude (code; pictures are existing Gemini sprites) | 2026-12-19 | Thread "Extend the city beyond the map edge" | claude/project-thread-zuamqj |
 | `assets/art/reference/gemini-2026-12-19/23-terraces-corners-a`, `24-terraces-corners-b` (terraced, semi-detached and corner houses, front and back), `25-vegetation` (trees, shrubs, hedges, planters); raw downloads on the Desktop in `gangsters-successor/gemini-sheets/2026-12-19/` | Gemini (Nano Banana), run by Cathal | 2026-12-19 | `assets/art/reference/gemini-2026-12-19/PROMPTS-23-25.md` (23-24 and 25: Cathal's chat messages, quoted there) | claude/project-thread-uhrvdp |
 | Cut from those: `sprites/terraces/` (8 houses + 7 backs, `plots.json`, `lights/`, `outline/`), `sprites/vegetation/` (12 plants) | Gemini source, keyed and sliced by Claude-written `assets/art/tools/cut_terraces.py` (+ `make_lights.py`) | 2026-12-19 | as above | claude/project-thread-uhrvdp |
+| `assets/art/sprites/citizens/police-1-any.png`, `assets/art/sprites/police/` (stand-ins: the businessman walk sheet and the sheet-01 bank recoloured, buttons, badge and sign added) | Gemini source, recoloured by Claude-written `assets/art/tools/make_police_placeholders.py` | 2026-12-27 | sources: PROMPTS.md #12 and sheet-01; replacements: #29, #30 | claude/project-thread-wyopxw |
 
 ## 2. Art: UI / HUD (player-facing)
 
@@ -97,6 +98,7 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | Action menu text: categories, action names and tooltips, donation/bribe tiers, scouting reports, result lines (`scripts/data/action_catalog.gd`, `scripts/systems/action_system.gd`); racket blurbs and rules (`scripts/data/racket_defs.gd`; racket NAMES are placeholders taken from Gangsters: Organized Crime at Cathal's request, to be replaced before launch) | Claude | 2026-12-18 | Thread "Overhaul the action menu", Cathal's action brief; design in `docs/ACTIONS.md` | claude/project-thread-c37a06 |
 | Crew and personnel text: crew names, weapon and vehicle names and tooltips, recruit and thug wording, extort result lines (`scripts/data/crew_defs.gd`, `scripts/systems/crew_system.gd`, `scripts/ui/personnel_screen.gd`, `autoload/TurnManager.gd`) | Claude | 2026-12-18 | Thread "Build crews, captains and recruitment", Cathal's brief | claude/project-thread-5pcn4q |
 | Neighbourhood mix and new building names (church names, "Pier warehouse", "Factory", staff titles such as Wharfinger and Parish priest) (`scripts/systems/city_grid.gd`, `scripts/data/business_defs.gd`, `population_defs.gd`) | Claude | 2026-12-19 | Thread "Reshape the city into real neighbourhoods" | claude/project-thread-bkp6cy |
+| In-game text: station names, duty lines ("Walking the beat") and shift hours in `scripts/systems/police_force.gd`, `city_grid.gd`, `city_citizens.gd`, `detail_pane.gd` | Claude (text) | 2026-12-27 | Thread "Put police on the streets" | claude/project-thread-wyopxw |
 
 ## 5. Code (internal; see Steam notes)
 
@@ -107,6 +109,7 @@ Finals for the UI are planned with Gemini (Nano Banana) in the paid asset pass; 
 | Asset tools: `assets/art/tools/slice_sheet.py`, `make_lights.py`, `make_ground.py`, `tools/make_ui_sprites.py`, builder page `assets/art/builder/index.html` | Claude | 2026-12-15 onward | n/a | main + branches |
 | Tests (`tests/`) | Claude | 2026-12-16 onward | n/a | main |
 | `docs/ui-wireframe/` (clickable wireframe of the main screen, not shipped; layout, code, placeholder names and dialogue; pictures packed from `assets/art`) | Claude (Opus 5.6) | 2026-12-24 | Cathal's sketch and brief in project chat | claude/project-thread-lbm2ht |
+| The police: `scripts/systems/police_force.gd`, patrols in `scripts/ui/city_citizens.gd`, `assets/art/tools/make_police_placeholders.py` | Claude (code) | 2026-12-27 | Thread "Put police on the streets" | claude/project-thread-wyopxw |
 
 ---
 

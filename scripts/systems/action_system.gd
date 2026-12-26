@@ -33,6 +33,8 @@ static func business_problem(action: String, block: Block, slot: int, gang: Gang
 	if block == null or slot < 0 or slot >= block.businesses.size():
 		return "Pick a building."
 	var b: Business = block.businesses[slot]
+	if b.is_police():
+		return "That's a police station."
 	var mine := b.owner_gang_id == gang.gang_id and b.owner_gang_id != ""
 	var reach: bool = reach_map.has(block.block_id) if not reach_map.is_empty() else TerritorySystem.can_operate_in(block, gang, _grid())
 	match action:

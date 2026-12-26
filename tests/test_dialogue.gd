@@ -41,7 +41,7 @@ func _words() -> void:
 	for id in ActionCatalog.ACTIONS:
 		_expect(LineDefs.ACCEPT.has(id) and LineDefs.OUTCOMES.has(id), "%s has words for taking it on and for how it went" % id)
 	for key in Business.EconType.keys():
-		_expect(LineDefs.BUSINESS.has(key) or key in ["RESIDENCE", "CHURCH"], "%s owners have a greeting" % key)
+		_expect(LineDefs.BUSINESS.has(key) or key in ["RESIDENCE", "CHURCH", "POLICE_STATION"], "%s owners have a greeting" % key)
 	for id in ActionCatalog.DONATIONS:
 		_expect(LineDefs.STOCK.has(id) and LineDefs.OUTCOMES["donate"]["done"].has(id), "%s says thank you" % id)
 	for id in ActionCatalog.BRIBES:

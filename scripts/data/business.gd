@@ -41,6 +41,7 @@ enum EconType {
 	WAREHOUSE,   ## docks: a single-lot brick store
 	FACTORY,     ## docks: a landmark works filling its whole block
 	DOCK_SHED,   ## docks: the pier warehouse that spans two blocks
+	POLICE_STATION,   ## a precinct's station: no trade, and no gang can hold it
 }
 
 @export var business_id: String = ""
@@ -78,6 +79,10 @@ func is_scouted_by(gang_id: String, turn: int) -> bool:
 
 func is_residence() -> bool:
 	return econ_type == EconType.RESIDENCE
+
+
+func is_police() -> bool:
+	return econ_type == EconType.POLICE_STATION
 
 
 func is_front() -> bool:

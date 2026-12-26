@@ -121,6 +121,8 @@ static func sheet_for(p: Person, gangster := false) -> String:
 			kind = "newsboy"
 		elif p.gender == "F":
 			kind = "older-woman" if p.age >= 55 else ("woman-evening" if p.age < 30 and p.id % 3 == 0 else "woman-day")
+		elif "police" in p.occupation.to_lower():
+			kind = "police"
 		elif _manual(p):
 			kind = "workman"
 		if not kinds.has(kind):

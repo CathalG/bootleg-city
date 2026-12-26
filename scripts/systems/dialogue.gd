@@ -169,6 +169,8 @@ static func mood_of(p: Person, b: Business = null) -> String:
 static func speaker_for(b: Business) -> Person:
 	if b == null:
 		return null
+	if b.is_police():
+		return GameState.population.police.captain_of(b.business_id)
 	var owner := GameState.population.owner_of(b.business_id)
 	if owner != null:
 		return owner

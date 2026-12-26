@@ -360,6 +360,8 @@ static func standing(b: Business) -> Array:
 	var me := GameState.player_gang_id
 	var other: GangData = GameState.get_gang(b.owner_gang_id)
 	var rival := other.display_name.trim_prefix("The ") if other != null else "a rival"
+	if b.is_police():
+		return ["The law", Deco.BLUE_INK]
 	match b.status:
 		Business.Status.PAYING:
 			return ["Pays you", Deco.BLUE_INK] if b.owner_gang_id == me else ["Pays the %s" % rival, Deco.RED_INK]
@@ -486,6 +488,9 @@ func _page_lot() -> void:
 	var known := mine or b.is_scouted_by(me.gang_id, GameState.current_turn)
 	var tag := standing(b)
 	_head(city_view.building_texture(b), "building", b.display_name, [kind_name(b), _cap(_district(block.block_id))], tag[0], tag[1])
+	if b.is_police():
+		_station_part(b, block)
+		return
 
 	var ad := BusinessNames.ad(b)
 	if ad != "" and b.status != Business.Status.DESTROYED:
@@ -545,6 +550,27 @@ func _page_lot() -> void:
 	_fold("The block", func(): _block_facts(block))
 
 
+## Who runs a police station, who is on duty and what each of them is doing.
+func _station_part(b: Business, block: Block) -> void:
+	var pop := GameState.population
+	var hour: float = city_view.citizens.hour
+	var ids := pop.staff_of(b.business_id)
+	_p("%d officers in three shifts, covering the %d blocks around it." % [ids.size(), pop.police.blocks_covered(b.business_id)])
+	var captain := pop.police.captain_of(b.business_id)
+	if captain != null:
+		_h2("In charge")
+		_person_row(captain, "%s, %d" % [captain.occupation, captain.age])
+	var on := ids.filter(func(id): return pop.police.duty(id, hour) != "home" and (captain == null or id != captain.id))
+	_h2("On duty now")
+	for id in on:
+		_person_row(pop.get_person(id), _cap(city_view.citizens.police_status(id)))
+	_fold("Off duty", func():
+		for id in ids:
+			if pop.police.duty(id, hour) == "home":
+				_person_row(pop.get_person(id), pop.get_person(id).occupation))
+	_fold("The block", func(): _block_facts(block))
+
+
 func _block_facts(block: Block) -> void:
 	var me := GameState.get_player()
 	var held := 0
@@ -552,7 +578,7 @@ func _block_facts(block: Block) -> void:
 		if b.is_controlled_by(me.gang_id):
 			held += 1
 	var crew := me.active_crew()
-	var facts := ["You hold %d of %d here." % [held, block.businesses.size()]]
+	var facts := ["You hold %d of %d here." % [held, block.businesses.filter(func(b): return not b.is_police()).size()]]
 	if TerritorySystem.is_fully_controlled(block, me.gang_id):
 		facts.append("The whole block is yours, so the blocks beside it are open to you.")
 	elif not CrewSystem.reachable_blocks(me, crew).has(block.block_id):
@@ -564,6 +590,9 @@ func _block_facts(block: Block) -> void:
 	match me.bribe_tiers.get(block.block_id, 0):
 		1: facts.append("The beat cops look away.")
 		2: facts.append("The beat cops work for you.")
+	var beat := GameState.population.police.on_beat(block.block_id, city_view.citizens.hour)
+	if not beat.is_empty():
+		facts.append("On this beat now: %s." % ", ".join(beat.map(func(id): return GameState.population.get_person(id).full_name())))
 	_p(" ".join(facts))
 	_bars([["Fear", block.fear.get(me.gang_id, 0.0), "%d" % int(round(block.fear.get(me.gang_id, 0.0) * 100)), Deco.FEAR_INK],
 		["Goodwill", block.goodwill.get(me.gang_id, 0.0), "%d" % int(round(block.goodwill.get(me.gang_id, 0.0) * 100)), Deco.BLUE_INK]])
@@ -610,6 +639,12 @@ func _page_person() -> void:
 			_hire_buttons(i)
 	if g != null:
 		_gangster_part(p, g)
+
+	var police := GameState.population.police
+	if police.is_officer(p.id):
+		var shift: Dictionary = PoliceForce.SHIFTS[police.officers[p.id]["shift"]]
+		_h2("On the force")
+		_p("Works the %s shift, %s. Right now: %s." % [shift["name"], shift["hours"], city_view.citizens.police_status(p.id)])
 
 	var home := _locate(p.home_business_id)
 	var work := _locate(p.job_business_id)

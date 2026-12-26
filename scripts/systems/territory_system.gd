@@ -19,10 +19,12 @@ const HOSTILITY_GOODWILL_WEIGHT := 0.10   ## x block.goodwill[gang] (0-1)
 
 
 ## A block is fully controlled when every slot in it (residences included)
-## is controlled (paying or a front) by the gang.
+## is controlled (paying or a front) by the gang. A police station doesn't count.
 static func is_fully_controlled(block: Block, gang_id: String) -> bool:
 	var counted := 0
 	for b in block.businesses:
+		if b.is_police():
+			continue                     ## nobody's to hold
 		if not b.is_controlled_by(gang_id):
 			return false
 		counted += 1

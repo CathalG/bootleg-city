@@ -363,7 +363,7 @@ static func _candidates(gang: GangData) -> Array:
 			taken[id] = true
 	var out: Array = []
 	for p in pop.people:
-		if p.age < CrewDefs.MIN_AGE or p.age > CrewDefs.MAX_AGE or p.is_business_owner or taken.has(p.id):
+		if p.age < CrewDefs.MIN_AGE or p.age > CrewDefs.MAX_AGE or p.is_business_owner or taken.has(p.id) or pop.police.is_officer(p.id):
 			continue
 		if not near.is_empty() and not near.has(p.home_block_id):
 			continue
