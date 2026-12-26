@@ -141,7 +141,7 @@ func _rebuild() -> void:
 			continue
 		var pace := route["length"] / clampf(route["length"] / WALK_PACE, WALK_TIME.x, WALK_TIME.y) as float
 		_men.append({"key": key, "pts": route["pts"], "length": route["length"], "d": 0.0, "wait": delay, "pace": pace,
-				"rest": 0.0, "look": int(o.get("gangster_id", 0)), "face": _face(o), "at": route["pts"][0], "head": Vector2(0, 1), "alpha": 0.0})
+				"rest": 0.0, "who": GangMap.BOSS if TurnManager.is_money_order(o) else int(o.get("gangster_id", -1)), "look": int(o.get("gangster_id", 0)), "at": route["pts"][0], "head": Vector2(0, 1), "alpha": 0.0})
 		delay += STAGGER
 	for o: Dictionary in _plan:
 		if not o.has("path"):
@@ -157,8 +157,7 @@ func _rebuild() -> void:
 			var who: int = o.get("gangster_id", -1) if k == 0 else -1     ## -1: the man with him
 			var was: Dictionary = beats.get([_order_key(o), who], {})
 			_beats.append({"key": _order_key(o), "who": who, "pts": pts, "length": length_of(pts), "d": was.get("d", 0.6 * (1 - k)), "dir": was.get("dir", 1.0), "loop": pts[0].is_equal_approx(pts[-1]),
-					"look": int(o.get("gangster_id", 0)) + k, "at": was.get("at", pts[0]), "head": was.get("head", Vector2(0, 1)), "alpha": 1.0,
-					"face": _face(o) if on and k == 0 else null})
+					"look": int(o.get("gangster_id", 0)) + k, "at": was.get("at", pts[0]), "head": was.get("head", Vector2(0, 1)), "alpha": 1.0})
 	if not _sketch.is_empty():
 		var sure := _sketch.slice(0, _sketch_tail) if _sketch_tail >= 0 else _sketch
 		var pts := beat(_sketch)
@@ -177,13 +176,6 @@ static func _tint(o: Dictionary) -> Color:
 static func _icon(o: Dictionary) -> Texture2D:
 	var id: String = o.get("action", o.get("type", ""))
 	return HudBrass.icon_tex(ICONS[id]) if ICONS.has(id) else Deco.order_icon(o)
-
-
-static func _face(o: Dictionary) -> Texture2D:
-	if TurnManager.is_money_order(o):
-		return Deco.boss_face()
-	var g := CrewSystem.find_gangster(GameState.get_player(), o.get("gangster_id", -1))
-	return Portraits.of(g.person(), true) if g != null else null
 
 
 ## The way from headquarters to an order's target (or round all its targets,
@@ -404,7 +396,6 @@ func step(delta: float) -> void:
 	for m in _men:
 		if m["rest"] >= LINGER + FADE:
 			continue
-		view.redraw_screen()                ## his face follows him
 		if m["wait"] > 0.0:
 			m["wait"] -= delta
 			continue
@@ -431,16 +422,34 @@ func step(delta: float) -> void:
 		var p := along(m["pts"], m["d"])
 		m["at"] = p[0]
 		m["head"] = p[1] * m["dir"]
-		if m["face"] != null:
-			view.redraw_screen()
 
 
-## Where a gangster is on his planned patrol, in lots (null when he has none).
-func patrolling(person_id: int) -> Variant:
+## Everybody walking out the plan just now: [[who, point in lots], ...], who
+## being a person id or GangMap.BOSS. One man can be on several errands.
+func out() -> Array:
+	var all: Array = []
 	for m in _beats:
-		if m["who"] == person_id:
-			return m["at"]
-	return null
+		if m["who"] >= 0:
+			all.append([m["who"], m["at"]])
+	for m in _men:
+		if m["alpha"] > 0.0:
+			all.append([m["who"], m["at"]])
+	return all
+
+
+func is_out(who: int) -> bool:
+	for m in _beats:
+		if m["who"] == who:
+			return true
+	for m in _men:
+		if m["who"] == who and m["alpha"] > 0.0:
+			return true
+	return false
+
+
+## Is an order's icon standing over this lot?
+func has_icon(block: Block, slot: int) -> bool:
+	return _icons.any(func(ic): return ic["block"] == block and ic["slot"] == slot)
 
 
 ## Everyone and everything standing on the streets, for the view to sort with
@@ -534,7 +543,7 @@ func dots(route: PackedVector2Array, gap: float) -> PackedVector2Array:
 	return out
 
 
-## Icons over the targets and the face of whoever is on his way, at screen size.
+## Icons over the targets, at screen size.
 func draw_badges(layer: CanvasItem) -> void:
 	for ic in _icons:
 		var tip: Vector2
@@ -551,9 +560,3 @@ func draw_badges(layer: CanvasItem) -> void:
 		if ic["tex"] != null:
 			var s := Vector2(27, 27) * grow
 			layer.draw_texture_rect(ic["tex"], Rect2(c - s * 0.5, s), false)
-	for m in _men + _beats:
-		if m["face"] == null or m["alpha"] < 0.5:
-			continue
-		var at := view.to_screen(view.world(m["at"].x, m["at"].y)) - Vector2(0, CityCitizens.CELL_H * view.zoom + 17)
-		layer.draw_circle(at, 15.0, Deco.BRASS)
-		Deco.draw_face(layer, m["face"], at, 13.0)
