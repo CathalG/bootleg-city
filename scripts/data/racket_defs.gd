@@ -139,6 +139,7 @@ static func weekly_income(biz: Business, block: Block, grid: CityGrid) -> int:
 	income *= RacketGoals.INCOME[biz.racket_level]
 	if biz.damaged_until >= GameState.current_turn:
 		income *= 0.5
+	income *= RacketCare.grip(biz)
 	return int(round(income))
 
 

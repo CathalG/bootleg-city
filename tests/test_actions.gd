@@ -325,6 +325,7 @@ func _run() -> void:
 	r = _act("open_racket", racket_block, racket_slot, "loud", rid)
 	_expect(rb.racket_id == rid, "open racket installs %s: %s" % [rid, r["text"]])
 	_expect(racket_block.revenue_split_for(me.gang_id)["illegal"] > illegal0, "the racket adds weekly illegal income")
+	_neglect(me, racket_block, rb)
 	me.heat = 0.0
 	ActionSystem.weekly_for_gang(me)
 	_expect(me.heat > 0.0, "a running racket adds weekly heat")
@@ -548,3 +549,50 @@ func _takeovers(far: Block, slot: int) -> void:
 	_expect(OrderMap.winnable([order]) == [[far.block_id, slot]], "the map hatches a planned takeover")
 	fresh.call(Business.Status.NEUTRAL, "", 0.5)
 	b.garrison_strength = 0
+
+
+## A racket nobody visits slips, says so once, and a visit puts it right.
+func _neglect(me: GangData, block: Block, b: Business) -> void:
+	var start: int = GameState.current_turn
+	var full := RacketDefs.weekly_income(b, block, GameState.grid)
+	var said: Array = []
+	var grips: Array = []
+	for week in 8:
+		GameState.current_turn = start + week
+		grips.append(snappedf(RacketCare.grip(b), 0.01))
+		for n in RacketCare.week_end(me):
+			if n["block"].businesses[n["slot"]] == b:
+				said.append([week, n["stage"]])
+	_expect(grips == [1.0, 1.0, 1.0, 0.8, 0.6, 0.4, 0.2, 0.2], "a neglected racket slips after two weeks, down to a fifth %s" % [grips])
+	_expect(said == [[2, "slipping"], [5, "fading"]], "it warns before it first costs you, and at the bottom %s" % [said])
+	_expect(absi(RacketDefs.weekly_income(b, block, GameState.grid) - int(full * 0.2)) <= 1, "its takings slip with it")
+	RacketCare.visit(me, {"path": [block.block_id]})
+	_expect(RacketDefs.weekly_income(b, block, GameState.grid) == full, "a patrol through the block puts it right")
+	b.racket_seen_on = start
+	GameState.current_turn = start + RacketCare.GRACE
+	TurnManager.last_results.clear()
+	TurnManager._warn_of_neglect()
+	var lines := Dialogue.scene(TurnManager.last_results.back())
+	_expect(lines.size() == 1 and not "{" in lines[0]["text"], "someone there sends word: %s" % [lines.map(func(l): return l["name"] + ": " + l["text"])])
+	_expect(WeekNote.jobs(TurnManager.last_results).size() == 1, "and it's on the notepaper")
+	var mute: Array = []
+	for id in RacketDefs.TABLE:
+		for stage in ["slipping", "fading"]:
+			if LineDefs.NEGLECT.get(id, {}).get(stage, []).all(func(l): return "{gang}" in l):
+				mute.append("%s/%s" % [id, stage])
+	_expect(mute.is_empty(), "every racket has its own warnings %s" % [mute])
+	GameState.current_turn = start
+	b.racket_growth = 0.0
+	var small := RacketCare.reach(b)
+	for week in 12:
+		RacketCare.week_end(me)
+	var grown := RacketCare.reach(b)
+	var level := b.racket_level
+	b.racket_level = 2
+	_expect(small < grown and grown < RacketCare.reach(b), "its territory spreads with good weeks, further with an upgrade (%.1f, %.1f, %.1f lots)" % [small, grown, RacketCare.reach(b)])
+	b.racket_level = level
+	GameState.current_turn = start + 5
+	RacketCare.week_end(me)
+	_expect(RacketCare.reach(b) < grown, "and draws in while it's neglected")
+	GameState.current_turn = start
+	b.racket_growth = 0.0

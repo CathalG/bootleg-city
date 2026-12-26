@@ -82,6 +82,9 @@ static func jobs(results: Array) -> Array:
 					text = "Arrested: %s" % ", ".join(r.get("people", []).map(func(id): return Dialogue._person(id).last_name))
 				bad.append({"text": text, "ok": false})
 				continue
+			"neglect":
+				bad.append({"text": "%s: %s" % ["Slipping" if outcome == "slipping" else "Nearly gone", RacketDefs.racket_name(b.racket_id).to_lower()], "ok": false})
+				continue
 			"extort":
 				var all: Array = r["targets"]
 				if all.size() == 1:

@@ -90,13 +90,18 @@ static func build() -> String:
 	for event in LineDefs.POLICE:
 		for side in LineDefs.POLICE[event]:
 			o.append("| %s | %s | %s |" % [event, "the man taken" if side == "victim" else "the police", _said(LineDefs.POLICE[event][side])])
+
+	o.append_array(["", "## A neglected racket", "", "Said by whoever minds the shop over it. `neglect/<racket>/<stage>/<number>`. {gang} is the nearest rival.", "", "| Racket | Stage | Lines |", "|---|---|---|"])
+	for id in LineDefs.NEGLECT:
+		for stage in LineDefs.NEGLECT[id]:
+			o.append("| %s | %s | %s |" % [RacketDefs.racket_name(id), stage, _said(LineDefs.NEGLECT[id][stage])])
 	return "\n".join(o) + "\n"
 
 
 ## How many lines there are, in any LineDefs table or part of one.
 static func count(at: Variant = null) -> int:
 	if at == null:
-		at = [LineDefs.GREET, LineDefs.BUSINESS, LineDefs.ACCEPT, LineDefs.OUTCOMES, LineDefs.POLICE]
+		at = [LineDefs.GREET, LineDefs.BUSINESS, LineDefs.ACCEPT, LineDefs.OUTCOMES, LineDefs.POLICE, LineDefs.NEGLECT]
 	if at is String:
 		return 1
 	var n := 0

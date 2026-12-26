@@ -561,6 +561,9 @@ func _page_lot() -> void:
 			if pair != "":
 				_p(pair)
 			_racket_goals(b)
+			var care := _care_note(b)
+			if care != "":
+				_p(care)
 	elif mine and b.is_front():
 		var fits := RacketDefs.pairing_note(b, block, GameState.grid)
 		_h2("In the back room")
@@ -615,6 +618,18 @@ func _racket_goals(b: Business) -> void:
 		_p("[b]Ready to upgrade[/b] for %s." % HudStyle.money(ActionSystem.upgrade_price(b)))
 	else:
 		_p("Meet any one of these to upgrade it." if RacketGoals.needed(b) == 1 else "Meet any %d of these to upgrade it." % RacketGoals.needed(b))
+
+
+## How a racket of yours is being looked after ("" for the headquarters).
+func _care_note(b: Business) -> String:
+	if b.econ_type == Business.EconType.OFFICE:
+		return ""
+	var weeks := RacketCare.weeks_unseen(b, GameState.current_turn)
+	var grip := RacketCare.grip(b)
+	if grip < 1.0:
+		return "[b]Neglected.[/b] Nobody has been by in %d weeks, so it earns %d%% of what it could. Any job on this block, or a patrol through it, puts it right." % [weeks, int(round(grip * 100.0))]
+	return "Your men were here %s. It slips if nobody comes by for more than %d weeks. While it's looked after its territory spreads, further with each upgrade." % [
+			"this week" if weeks == 0 else ("last week" if weeks == 1 else "%d weeks ago" % weeks), RacketCare.GRACE]
 
 
 func _block_facts(block: Block) -> void:

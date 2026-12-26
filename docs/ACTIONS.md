@@ -121,5 +121,18 @@ building fits at least one racket.
 | Insider trading | Money | financial services, real estate, property investments | $600 | |
 | Teamsters | Money | contractor, waste hauling, wholesale | $120 | +$40 per business you hold in the same trade |
 
+**Looking after them.** A racket needs your crews seen there: any job on its
+block counts, and so does a patrol through it. After two weeks without a visit
+its takings drop by a fifth of full strength a week, down to a fifth, and its
+light on the map dims with them. Whoever minds the shop warns you the week before
+it starts. One visit puts it right. The headquarters never slips
+(`scripts/systems/racket_care.gd`). Every racket type has its own warnings
+(`LineDefs.NEGLECT`).
+
+**Territory.** Any building you run has painted ground round it, however far from
+your office. Round a racket it widens each good week for about 12 weeks, faster
+the more it earns and further with each upgrade, and shrinks while neglected.
+This is only how it looks: who can be extorted hasn't changed.
+
 All numbers are first guesses in `scripts/data/action_catalog.gd` and
 `scripts/data/racket_defs.gd`. Test: `godot --headless --path . res://tests/test_actions.tscn`.

@@ -167,6 +167,7 @@ func end_turn() -> void:
 		if not g.is_eliminated:
 			ActionSystem.weekly_for_gang(g)   ## racket heat
 	_resolve_heat_consequences()
+	_warn_of_neglect()
 	ActionSystem.weekly_world()
 	GameState.grid.tick_respawns(GameState.current_turn)
 
@@ -378,7 +379,22 @@ func _resolve_player_orders() -> void:
 					_log_result(player, "paid off the police (heat down).", "", true)
 				else:
 					_log_result(player, "could not afford the bribe.", "", false)
+		if order_crew(player, o) != null and last_results.back().get("outcome", "") != "called_off":
+			RacketCare.visit(player, o)
 	pending_orders.clear()
+
+
+## Rackets nobody has looked in on are about to earn less, or have hit the
+## bottom: say so. Labelled for Dialogue and the week's note.
+func _warn_of_neglect() -> void:
+	var player := GameState.get_player()
+	for n in RacketCare.week_end(player):
+		var b: Business = n["block"].businesses[n["slot"]]
+		var what := RacketDefs.racket_name(b.racket_id).to_lower()
+		var text := "nobody has shown his face at the %s behind %s. Its takings start to slip next week." if n["stage"] == "slipping" \
+				else "the %s behind %s has all but dried up. Send a crew round."
+		_log_result(player, text % [what, b.display_name], n["block"].block_id, false)
+		last_results.back().merge({"action": "neglect", "outcome": n["stage"], "slot": n["slot"]})
 
 
 ## Person id of the man who carried an order out: the one named on it, or his

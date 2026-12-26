@@ -713,6 +713,8 @@ static func _attack(gang: GangData, mode: String, block: Block, b: Business, opt
 		b.garrison_strength = maxi(2, int(commit / 3.0))
 		b.racket_id = racket
 		RacketGoals.start(b, true)
+		b.racket_seen_on = _turn()
+		b.racket_growth = 0.0
 		b.destroyed_on_turn = -1
 		text = "took %s's %s at %s%s." % [rival_name, _label(b), block.block_id, (" with its %s" % RacketDefs.racket_name(racket).to_lower()) if racket != "" else ""]
 	else:
@@ -975,4 +977,6 @@ static func _open_racket(gang: GangData, block: Block, b: Business, racket: Stri
 	gang.cash -= r["cost"]
 	b.racket_id = racket
 	RacketGoals.start(b)
+	b.racket_seen_on = _turn()
+	b.racket_growth = 0.0
 	return _r(true, "opened a %s behind the %s at %s (about %s a week)." % [r["name"].to_lower(), _label(b), block.block_id, HudStyle.money(RacketDefs.weekly_income(b, block, _grid()))], block.block_id)
