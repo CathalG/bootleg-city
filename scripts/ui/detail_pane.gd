@@ -11,7 +11,7 @@ class_name DetailPane
 ## or the map goes out through the signals; main.gd calls refresh() after.
 
 signal paper_wanted                    ## last week's newspaper, again
-signal opened(page: Dictionary, followed: bool)     ## a new page; followed: from a name on the pane, not the map
+signal opened(page: Dictionary, go_there: bool)     ## a new page; go_there: false when it was picked on the map itself
 signal hover_lot(block_id: String, slot: int)       ## "" clears
 signal cancel_order(index: int)
 signal changed                                      ## something here changed the game
@@ -82,10 +82,10 @@ func _init() -> void:
 
 # ---------------------------------------------------------------- going places
 
-## Open a page picked on the map or the bars.
-func open(p: Dictionary) -> void:
+## Open a page picked on the bars, or on the map (then the camera stays put).
+func open(p: Dictionary, from_map := false) -> void:
 	_trail.clear()
-	_go_to(p, false)
+	_go_to(p, not from_map)
 
 
 ## Follow a name on the current page.
@@ -113,12 +113,12 @@ func next_tab() -> void:
 	open_tab(ids[(ids.find(tab) + 1) % ids.size()])
 
 
-func _go_to(p: Dictionary, followed: bool) -> void:
+func _go_to(p: Dictionary, go_there: bool) -> void:
 	page = p
 	tab = "details"
 	_unfolded.clear()
 	_scroll.scroll_vertical = 0
-	opened.emit(p, followed)       ## main.gd refreshes the screen, this pane with it
+	opened.emit(p, go_there)       ## main.gd refreshes the screen, this pane with it
 
 
 func refresh() -> void:

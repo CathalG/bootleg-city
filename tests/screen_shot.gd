@@ -124,6 +124,7 @@ func _mouse(view: IsoCityView, pane: DetailPane) -> void:
 	var face: Control = main.crew_row.get_child(1)
 	await _click(face.global_position + face.size * 0.5)
 	_check("click a captain", pane.page["kind"] == "crew")
+	await get_tree().create_timer(0.6).timeout       ## the camera goes to him
 	var tile: Control = main.action_menu._tiles["scout"]
 	await _click(tile.global_position + tile.size * 0.5)
 	_check("click an action to aim it", main.aiming == "scout")

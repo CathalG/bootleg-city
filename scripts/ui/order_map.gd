@@ -116,6 +116,9 @@ func _rebuild() -> void:
 	var walking := {}                      ## errands already under way keep their man where he is
 	for m in _men:
 		walking[m["key"]] = m
+	var beats := {}                        ## and patrols carry on from where they'd got to
+	for m in _beats:
+		beats[[m["key"], m["who"]]] = m
 	_lines.clear()
 	_icons.clear()
 	_men.clear()
@@ -151,8 +154,10 @@ func _rebuild() -> void:
 			_lines.append({"pts": pts, "colour": _tint(o), "alpha": 1.0})
 			_icons.append({"block": null, "slot": -1, "at": pts[0], "tex": _icon(o), "colour": _tint(o), "pop": 0.0, "key": 0})
 		for k in 2:
-			_beats.append({"pts": pts, "length": length_of(pts), "d": 0.6 * (1 - k), "dir": 1.0, "loop": pts[0].is_equal_approx(pts[-1]),
-					"look": int(o.get("gangster_id", 0)) + k, "at": pts[0], "head": Vector2(0, 1), "alpha": 1.0,
+			var who: int = o.get("gangster_id", -1) if k == 0 else -1     ## -1: the man with him
+			var was: Dictionary = beats.get([_order_key(o), who], {})
+			_beats.append({"key": _order_key(o), "who": who, "pts": pts, "length": length_of(pts), "d": was.get("d", 0.6 * (1 - k)), "dir": was.get("dir", 1.0), "loop": pts[0].is_equal_approx(pts[-1]),
+					"look": int(o.get("gangster_id", 0)) + k, "at": was.get("at", pts[0]), "head": was.get("head", Vector2(0, 1)), "alpha": 1.0,
 					"face": _face(o) if on and k == 0 else null})
 	if not _sketch.is_empty():
 		var sure := _sketch.slice(0, _sketch_tail) if _sketch_tail >= 0 else _sketch
@@ -428,6 +433,14 @@ func step(delta: float) -> void:
 		m["head"] = p[1] * m["dir"]
 		if m["face"] != null:
 			view.redraw_screen()
+
+
+## Where a gangster is on his planned patrol, in lots (null when he has none).
+func patrolling(person_id: int) -> Variant:
+	for m in _beats:
+		if m["who"] == person_id:
+			return m["at"]
+	return null
 
 
 ## Everyone and everything standing on the streets, for the view to sort with

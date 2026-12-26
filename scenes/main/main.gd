@@ -561,7 +561,7 @@ func _paint_overlay() -> void:
 
 # ---------------------------------------------------------------- picking things
 
-func _on_page_opened(page: Dictionary, followed: bool) -> void:
+func _on_page_opened(page: Dictionary, go_there: bool) -> void:
 	_stop_aiming()
 	_focus_block = ""
 	_focus_slot = -1
@@ -570,8 +570,6 @@ func _on_page_opened(page: Dictionary, followed: bool) -> void:
 	if page["kind"] == "lot":
 		_spare_crew()
 		_light(page["block"], page["slot"])
-		if followed:
-			city_view.glide_to(city_view.lot_centre_units(page["block"], page["slot"]), maxf(city_view.zoom, 0.7))
 	else:
 		city_view.close_card()
 		if _picked_crew() != null:
@@ -579,6 +577,30 @@ func _on_page_opened(page: Dictionary, followed: bool) -> void:
 	_find_reach()
 	_refresh_all()
 	speaker.say(_greeting(page))
+	var at: Variant = _whereabouts(page) if go_there else null
+	if at != null:
+		city_view.glide_to(at, maxf(city_view.zoom, 0.7))
+
+
+## Where on the map a page's building or gangster is, in lots (null for pages
+## about anything else). A man on patrol is on his beat, one with other work
+## sets out from headquarters, and one without may be out for a walk. Anybody
+## the map doesn't show is at headquarters.
+func _whereabouts(page: Dictionary) -> Variant:
+	if page["kind"] == "lot":
+		return city_view.lot_centre_units(page["block"], page["slot"])
+	var crew := _picked_crew()
+	if crew == null and page["kind"] != "boss":
+		return null
+	if crew != null:
+		var id: int = page["id"] if page["kind"] == "person" else crew.captain.person_id
+		var at: Variant = city_view.orders.patrolling(id)
+		if at == null and _picked_orders().is_empty():
+			at = city_view.citizens.out_walking(id)
+		if at != null:
+			return at
+	var hq := Goals.headquarters()
+	return city_view.lot_centre_units(hq[0], hq[1]) if not hq.is_empty() else null
 
 
 ## What the person on a page says as it opens ({} for pages about no one).
@@ -692,9 +714,9 @@ func _click(at: Vector2, screen_at: Vector2) -> void:
 		return
 	var pid := city_view.person_under_mouse()
 	if pid >= 0:
-		pane.open({"kind": "person", "id": pid})
+		pane.open({"kind": "person", "id": pid}, true)
 	elif block != null and hit["slot"] >= 0:
-		pane.open({"kind": "lot", "block": block, "slot": hit["slot"]})
+		pane.open({"kind": "lot", "block": block, "slot": hit["slot"]}, true)
 	elif pane.page["kind"] != "idle":
 		pane.open({"kind": "idle"})
 

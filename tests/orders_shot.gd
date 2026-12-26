@@ -84,6 +84,10 @@ func _ready() -> void:
 	pane.open({"kind": "order", "index": 3})
 	await _wait(3.0)
 	_check("two men walk it", view.orders._beats.size() == 2)
+	view.fit_city()
+	pane.open({"kind": "person", "id": TurnManager.pending_orders[3]["gangster_id"]})
+	await _wait(1.0)
+	_check("picking the man on patrol goes to his beat", _centre(view).distance_to(view.orders._beats[0]["at"]) < 1.0)
 	await _shot("orders-5-patrol")
 
 	var mine := _lot(func(b, s): return main._lot_problem("fortify", b, s) == "" and b != hq[0])
@@ -106,8 +110,40 @@ func _ready() -> void:
 	main._start_week()
 	await _wait(0.5)
 	_check("the week clears the map", view.orders._beats.is_empty() and view._turf.fill_mat.get_shader_parameter("plan_on") == 0.0)
+	await _camera(view, pane, hq)
 	print("ORDER MAP CHECKS ", "FAILED" if _failed else "PASSED")
 	get_tree().quit(1 if _failed else 0)
+
+
+## Picking someone or something on the panes moves the camera there; picking it
+## on the map doesn't.
+func _camera(view: IsoCityView, pane: DetailPane, hq: Array) -> void:
+	var home := view.lot_centre_units(hq[0], hq[1])
+	var id: int = GameState.get_player().crews[0].captain.person_id
+	var shop := _lot(func(b, _s): return b.grid_x == 8)
+	var there := view.lot_centre_units(shop[0], shop[1])
+	pane.follow({"kind": "lot", "block": shop[0], "slot": shop[1]})
+	await _wait(1.0)
+	_check("a building named on the pane", _centre(view).distance_to(there) < 0.1)
+	pane.open({"kind": "crew", "index": 0})
+	view.citizens.walkers = view.citizens.walkers.filter(func(w): return w["pid"] != id)
+	pane.open({"kind": "crew", "index": 0})
+	await _wait(1.0)
+	_check("a captain the map doesn't show is at headquarters", _centre(view).distance_to(home) < 0.1)
+	var stroll: Dictionary = view.citizens.walkers[0].duplicate()
+	stroll.merge({"pid": id, "gone": false, "state": "loiter", "linger": 9.0, "pos": there}, true)
+	view.citizens.walkers.append(stroll)
+	pane.open({"kind": "person", "id": id})
+	await _wait(0.6)
+	_check("a gangster out walking is found", _centre(view).distance_to(there) < 1.0)
+	pane.open({"kind": "lot", "block": hq[0], "slot": hq[1]}, true)
+	await _wait(0.6)
+	_check("picked on the map, the camera stays", _centre(view).distance_to(there) < 1.0)
+
+
+## The middle of the view, in lots.
+func _centre(view: IsoCityView) -> Vector2:
+	return view.units_at(view.size * 0.5)
 
 
 ## Up to four neighbouring blocks a patrol could take.
