@@ -367,7 +367,7 @@ func _refresh_menu() -> void:
 			if men.is_empty():
 				note = _lot_problem("fortify" if block.businesses[slot].is_controlled_by(me.gang_id) else "intimidate", block, slot)
 			groups.append({"title": "Send %s's crew" % crew.captain.person().first_name, "note": note, "actions": men})
-		var money := _entries(MONEY_ORDER.filter(func(id): return _lot_problem(id, block, slot) == ""), [block, slot])
+		var money := _entries(MONEY_ORDER.filter(func(id): return _lot_problem(id, block, slot) == "" or (id == "upgrade" and _racket_waiting(block, slot))), [block, slot])
 		if not money.is_empty():
 			groups.append({"title": "%s's money, no actions" % me.boss_name.get_slice(" ", 0), "actions": money})
 	action_menu.show_groups(groups)
@@ -385,6 +385,8 @@ func _cannot(id: String, lot: Array = []) -> String:
 		if me.has_crews() and me.active_crew().actions_left <= 0:
 			return "%s has no actions left this week." % me.active_crew().display_name()
 		return "" if me.actions_remaining() > 0 else "Out of actions this week."
+	if id == "upgrade" and not lot.is_empty() and _racket_waiting(lot[0], lot[1]):
+		return RacketGoals.problem(lot[0].businesses[lot[1]])
 	var need: int = {"donate": 200, "open_racket": 250}.get(id, 0)
 	if not lot.is_empty():
 		need = maxi(need, _price(id, lot[0], lot[1]))
@@ -393,6 +395,14 @@ func _cannot(id: String, lot: Array = []) -> String:
 	if not lot.is_empty() and TurnManager.money_order_planned(_order(id, lot[0], lot[1])):
 		return "Already in this week's plan."
 	return ""
+
+
+## One of your rackets with goals left before its next upgrade? (The order is
+## shown greyed out, so you can see what it still wants.)
+func _racket_waiting(block: Block, slot: int) -> bool:
+	var b: Business = block.businesses[slot]
+	return b.racket_id != "" and b.is_front() and b.owner_gang_id == GameState.player_gang_id \
+			and not RacketGoals.is_top(b) and not RacketGoals.is_ready(b)
 
 
 ## Cash not yet spoken for by this week's plan.

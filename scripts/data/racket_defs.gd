@@ -136,6 +136,7 @@ static func weekly_income(biz: Business, block: Block, grid: CityGrid) -> int:
 				for b in bl.businesses:
 					if b != biz and b.is_controlled_by(gang_id) and BusinessDefs.category(b.econ_type) == cat:
 						income += 40
+	income *= RacketGoals.INCOME[biz.racket_level]
 	if biz.damaged_until >= GameState.current_turn:
 		income *= 0.5
 	return int(round(income))

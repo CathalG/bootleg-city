@@ -41,7 +41,7 @@ of you (fear lowers hostility). Loud violence costs popularity.
 | Business | Extort | selection | Paint over the shops: one person per 2 businesses. Night: +10% on the odds. Day: each shop that pays softens the rest of its block by 4%. |
 | | Buy business | business | Legal purchase (or rebuild a burnt lot) as your front. Works anywhere; 1.5x price where you don't operate yet. |
 | | Open racket | your front | Hidden illegal operation: weekly income + weekly heat. Rivals see it only by scouting. |
-| | Upgrade | your front | +25% takings and protection for good, up to 3 times. Price = max($300, 2 weeks' takings) x (upgrades + 1). |
+| | Upgrade | your front | +25% takings and protection for good, up to 3 times. Price = max($300, 2 weeks' takings) x (upgrades + 1). With a racket in it, Upgrade raises the racket a level instead (see Racket levels). |
 
 **Where (2026-12-26).** Any order can go to any building in the city, whatever the
 distance. Only extortion is held to blocks near your turf: where you have presence,
@@ -72,6 +72,23 @@ stopped it (weights in `action_catalog.gd`, `RAID_*`):
 | Rival's men inside | Only places paying another gang; more if guarded | One thug |
 | Neighbours come running | Fades as the block becomes yours | The owner gains 10% resistance |
 | Empty till | Anywhere | Nothing |
+
+## Racket levels
+
+A racket runs from level 1 to 3 (takings x1, x1.5, x2) and has to prove itself
+before each upgrade. Progress starts again at every level, and shows on the
+building's page.
+
+| To reach | Meet | Earn | Weeks open | Rivals seen off | Price |
+|---|---|---|---|---|---|
+| Level 2 | any 1 | $1,000 | 6 | 1 | the racket's opening price |
+| Level 3 | any 2 | $2,500 | 10 | 2 | twice that |
+
+Weeks spent trashed don't count as open. A rival is seen off when their siege
+on the block fails, or your guards (Fortify, Patrol, dirty cops) turn away
+their extortion there. The upgrade also refits the shop in front (+25%, within
+its usual 3). A racket taken from a rival keeps its level, but not its
+progress. Numbers are first guesses, in `scripts/systems/racket_goals.gd`.
 
 ## Rackets
 

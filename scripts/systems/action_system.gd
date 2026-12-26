@@ -85,6 +85,8 @@ static func business_problem(action: String, block: Block, slot: int, gang: Gang
 		"upgrade":
 			if not (mine and b.is_front()):
 				return "Upgrade one of your fronts (buy the business first)."
+			if b.racket_id != "":
+				return RacketGoals.problem(b)
 			if b.is_residence():
 				return "A home has no trade to improve."
 			if b.upgrades.size() >= ActionCatalog.UPGRADE_MAX:
@@ -130,8 +132,11 @@ static func path_problem(path: Array, block: Block) -> String:
 # ---------------------------------------------------------------- prices and options
 
 ## Price of the next upgrade on a front: a couple of weeks' takings, more
-## for each upgrade it already has.
+## for each upgrade it already has. With a racket in the back, the racket is
+## what gets upgraded: its opening price, then twice that.
 static func upgrade_price(b: Business) -> int:
+	if b.racket_id != "":
+		return int(RacketDefs.get_def(b.racket_id).get("cost", 0)) * b.racket_level
 	return maxi(ActionCatalog.UPGRADE_MIN_PRICE, b.gross_income * 2) * (b.upgrades.size() + 1)
 
 
@@ -284,12 +289,13 @@ static func guard_for(block: Block, gang_id: String) -> float:
 	return g
 
 
-## Rackets add heat every week they run.
+## Rackets add heat every week they run, and get closer to an upgrade.
 static func weekly_for_gang(gang: GangData) -> void:
 	for block: Block in _grid().blocks.values():
 		for b in block.businesses:
 			if b.racket_id != "" and b.is_controlled_by(gang.gang_id):
 				HeatSystem.add_heat(gang, RacketDefs.get_def(b.racket_id).get("heat", 0.0), b, block)
+				RacketGoals.week_done(b, block, _grid())
 
 
 ## Once a week for the whole city: fear and goodwill fade, guards stand down.
@@ -706,6 +712,7 @@ static func _attack(gang: GangData, mode: String, block: Block, b: Business, opt
 		b.owner_gang_id = gang.gang_id
 		b.garrison_strength = maxi(2, int(commit / 3.0))
 		b.racket_id = racket
+		RacketGoals.start(b, true)
 		b.destroyed_on_turn = -1
 		text = "took %s's %s at %s%s." % [rival_name, _label(b), block.block_id, (" with its %s" % RacketDefs.racket_name(racket).to_lower()) if racket != "" else ""]
 	else:
@@ -900,10 +907,21 @@ static func _upgrade(gang: GangData, block: Block, b: Business, cost: int) -> Di
 	if gang.cash < cost:
 		return _r(false, "couldn't afford to upgrade the %s at %s." % [_label(b), block.block_id], block.block_id, "broke")
 	gang.cash -= cost
+	if b.racket_id != "":
+		b.racket_level += 1
+		RacketGoals.start(b, true)
+		if b.upgrades.size() < ActionCatalog.UPGRADE_MAX:
+			_fit_out(b)      ## the shop in front is done up with it
+		return _r(true, "upgraded the %s behind the %s at %s to level %d for %s: it now takes about %s a week." % [RacketDefs.racket_name(b.racket_id).to_lower(),
+			_label(b), block.block_id, b.racket_level, HudStyle.money(cost), HudStyle.money(RacketDefs.weekly_income(b, block, _grid()))], block.block_id)
+	_fit_out(b)
+	return _r(true, "upgraded the %s at %s for %s: it now takes %s a week." % [_label(b), block.block_id, HudStyle.money(cost), HudStyle.money(b.gross_income)], block.block_id)
+
+
+static func _fit_out(b: Business) -> void:
 	b.upgrades.append("level %d" % (b.upgrades.size() + 1))
 	b.gross_income = int(round(b.gross_income * ActionCatalog.UPGRADE_GAIN))
 	b.base_protection_revenue = int(round(b.base_protection_revenue * ActionCatalog.UPGRADE_GAIN))
-	return _r(true, "upgraded the %s at %s for %s: it now takes %s a week." % [_label(b), block.block_id, HudStyle.money(cost), HudStyle.money(b.gross_income)], block.block_id)
 
 
 static func _patrol(gang: GangData, mode: String, path: Array) -> Dictionary:
@@ -940,6 +958,7 @@ static func _open_business(gang: GangData, block: Block, b: Business, cost: int)
 	if rebuilt:
 		b.destroyed_on_turn = -1
 		b.soft_respawn = false
+		b.racket_id = ""         ## whatever ran here went with the old building
 	TerritorySystem.establish_front(b, gang, cost, ActionCatalog.OPEN_GARRISON)
 	b.resistance = 0.0
 	b.resisting_against_gang_id = ""
@@ -955,4 +974,5 @@ static func _open_racket(gang: GangData, block: Block, b: Business, racket: Stri
 		return _r(false, "couldn't afford to set up the %s." % r["name"].to_lower(), block.block_id, "broke")
 	gang.cash -= r["cost"]
 	b.racket_id = racket
+	RacketGoals.start(b)
 	return _r(true, "opened a %s behind the %s at %s (about %s a week)." % [r["name"].to_lower(), _label(b), block.block_id, HudStyle.money(RacketDefs.weekly_income(b, block, _grid()))], block.block_id)
