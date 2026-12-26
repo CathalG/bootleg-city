@@ -72,7 +72,7 @@ const ACTIONS := {
 		"tip": "Hide an illegal operation inside one of your fronts (your office works too, or a business you're buying this week). Weekly income and weekly heat; rivals can't see it unless they scout."},
 	"upgrade": {"name": "Upgrade", "money": true, "category": "business", "icon": "stats", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
-		"tip": "Refit one of your fronts: a better fit-out and more trade, +25% takings (and protection) for good. Up to 3 times; each costs more."},
+		"tip": "Refit one of your fronts: a better fit-out and more trade, +25% takings (and protection) for good. Up to 3 times; each costs more. With a racket in the back, this makes the racket bigger instead, once it has proved itself."},
 }
 
 ## Shown greyed in the menu so the plan stays visible.

@@ -466,6 +466,10 @@ func _page_idle() -> void:
 		if _biz(lot).racket_id == "" and not RacketDefs.fitting(_biz(lot).econ_type).is_empty():
 			tips.append([lot, "Room for a racket"])
 			break
+	for lot in held["fronts"]:
+		if RacketGoals.is_ready(_biz(lot)):
+			tips.append([lot, "Racket ready to upgrade"])
+			break
 	if not tips.is_empty() and me.active_crew() != null:
 		_h2("%s thinks" % me.active_crew().captain.person().first_name)
 		for t in tips:
@@ -523,6 +527,7 @@ func _page_lot() -> void:
 			var pair := RacketDefs.pairing_note(b, block, GameState.grid)
 			if pair != "":
 				_p(pair)
+			_racket_goals(b)
 	elif mine and b.is_front():
 		var fits := RacketDefs.pairing_note(b, block, GameState.grid)
 		_h2("In the back room")
@@ -543,6 +548,19 @@ func _page_lot() -> void:
 		_person_row(owner, "%s, %d" % [owner.occupation, owner.age])
 	_fold("Everyone here", func(): _p(GameState.population.describe_business(b.business_id)))
 	_fold("The block", func(): _block_facts(block))
+
+
+## How far a racket of yours is from its next level.
+func _racket_goals(b: Business) -> void:
+	_h2("Level %d of %d" % [b.racket_level, RacketGoals.MAX_LEVEL])
+	if RacketGoals.is_top(b):
+		_p("As big as it gets.")
+		return
+	_bars(RacketGoals.progress(b).map(func(g): return [g["name"], minf(1.0, float(g["have"]) / g["need"]), g["text"], Deco.GREEN_INK if g["done"] else Deco.BLUE_INK]))
+	if RacketGoals.is_ready(b):
+		_p("[b]Ready to upgrade[/b] for %s." % HudStyle.money(ActionSystem.upgrade_price(b)))
+	else:
+		_p("Meet any one of these to upgrade it." if RacketGoals.needed(b) == 1 else "Meet any %d of these to upgrade it." % RacketGoals.needed(b))
 
 
 func _block_facts(block: Block) -> void:
@@ -1015,7 +1033,7 @@ func _businesses_tab() -> void:
 			var b := _biz(lot)
 			var note := "%s, %s a week" % [kind_name(b), HudStyle.money(weekly_take(b, lot[0]))]
 			if group[0] == "fronts":
-				note = "%s, %s a week" % [RacketDefs.racket_name(b.racket_id) if b.racket_id != "" else "No racket yet", HudStyle.money(weekly_take(b, lot[0]))]
+				note = "%s, %s a week" % ["%s, level %d" % [RacketDefs.racket_name(b.racket_id), b.racket_level] if b.racket_id != "" else "No racket yet", HudStyle.money(weekly_take(b, lot[0]))]
 			elif group[0] == "holdouts":
 				note = "%s, %s" % [kind_name(b), _nerve_word(b.resistance).to_lower()]
 			_lot_row(lot[0], lot[1], note)

@@ -25,6 +25,51 @@ func _ready() -> void:
 		get_tree().quit(1)
 
 
+## A racket has to prove itself before it can be upgraded (RacketGoals).
+func _racket_goal_checks(block: Block, slot: int) -> void:
+	var me := _me()
+	var b: Business = block.businesses[slot]
+	_act("open_racket", block, slot, "loud", RacketDefs.fitting(b.econ_type)[0])
+	_expect(b.racket_id != "" and b.racket_level == 1, "a new racket starts at level 1")
+	var why := ActionSystem.business_problem("upgrade", block, slot, me)
+	_expect(why.contains("Meet one"), "a new racket can't be upgraded: " + why)
+	var cash := me.cash
+	var r := _act("upgrade", block, slot)
+	_expect(not r["ok"] and me.cash == cash and b.racket_level == 1, "ordering it anyway costs nothing")
+	ActionSystem.weekly_for_gang(me)
+	_expect(b.racket_weeks == 1 and b.racket_earned == RacketDefs.weekly_income(b, block, gs.grid), "a week open counts, and so do its takings")
+	b.damaged_until = gs.current_turn
+	ActionSystem.weekly_for_gang(me)
+	_expect(b.racket_weeks == 1, "a week wrecked doesn't count as open")
+	b.damaged_until = -1
+
+	# Each goal is enough on its own at level 1
+	for goal in RacketGoals.progress(b):
+		RacketGoals.start(b)
+		b.set({"earn": "racket_earned", "weeks": "racket_weeks", "defend": "racket_defended"}[goal["id"]], goal["need"])
+		_expect(ActionSystem.business_problem("upgrade", block, slot, me) == "", "%s alone unlocks level 2" % goal["id"])
+
+	# A rival's siege beaten back is the third goal
+	RacketGoals.start(b)
+	var rival: GangData = null
+	for g in gs.gangs.values():
+		if not g.is_player:
+			rival = g
+	tm._do_siege(rival, block, b, 0)
+	_expect(b.racket_defended == 1 and RacketGoals.is_ready(b), "beating back a rival unlocks it")
+	var before := RacketDefs.weekly_income(b, block, gs.grid)
+	r = _act("upgrade", block, slot)
+	_expect(r["ok"] and b.racket_level == 2 and RacketDefs.weekly_income(b, block, gs.grid) == int(round(before * 1.5)), "the upgrade raises its takings: " + r["text"])
+	_expect(RacketGoals.met(b) == 0, "goals start again at the next level")
+	b.racket_weeks = 10
+	_expect(not RacketGoals.is_ready(b), "one goal is not enough at level 2")
+	b.racket_earned = 2500
+	r = _act("upgrade", block, slot)
+	_expect(r["ok"] and b.racket_level == 3, "two are")
+	_expect(ActionSystem.business_problem("upgrade", block, slot, me).contains("as big as it gets"), "level 3 is the top")
+	b.racket_id = ""
+
+
 func _expect(ok: bool, what: String) -> void:
 	print(("  ok   " if ok else "  FAIL ") + what)
 	if not ok:
@@ -233,6 +278,7 @@ func _run() -> void:
 	r = _act("upgrade", home, office, "loud", "", {"price": ActionSystem.upgrade_price(home.businesses[office])})
 	_expect(r["ok"] and home.businesses[office].gross_income > takings, "upgrade raises takings: " + r["text"])
 	_expect(ActionSystem.upgrade_price(home.businesses[office]) > 0 and home.businesses[office].upgrades.size() == 1, "upgrade is recorded")
+	_racket_goal_checks(home, office)
 	var path: Array = [home.block_id]
 	for adj: Block in gs.grid.get_adjacent_blocks(home.grid_x, home.grid_y):
 		if ActionSystem.path_problem(path, adj, me) == "":

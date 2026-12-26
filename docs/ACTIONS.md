@@ -33,7 +33,7 @@ of you (fear lowers hostility). Loud violence costs popularity.
 | Business | Extort | selection | Owned by the crews thread (per-business, drag area). |
 | | Buy business | business | Legal purchase (or rebuild a burnt lot) as your front. Works anywhere; 1.5x price where you don't operate yet. |
 | | Open racket | your front | Hidden illegal operation: weekly income + weekly heat. Rivals see it only by scouting. |
-| | Upgrade | your front | +25% takings and protection for good, up to 3 times. Price = max($300, 2 weeks' takings) x (upgrades + 1). |
+| | Upgrade | your front | +25% takings and protection for good, up to 3 times. Price = max($300, 2 weeks' takings) x (upgrades + 1). With a racket in it, Upgrade raises the racket a level instead (see Racket levels). |
 
 Residences can be targeted like any business. Phase two (shown greyed): Kidnap, Heist, Bribe DA / judge.
 
@@ -46,6 +46,23 @@ TurnManager picks the best fit for it (average of the order's CrewDefs.CAPTAIN_S
 skipping anyone already busy while someone is free; the Orders and Personnel lenses can
 send someone else. That gangster adds +-2.5% per point above/below 5 (max +-12%) on top
 of the captain, and the result goes on his record (Gangster.history).
+
+## Racket levels
+
+A racket runs from level 1 to 3 (takings x1, x1.5, x2) and has to prove itself
+before each upgrade. Progress starts again at every level, and shows on the
+building's page.
+
+| To reach | Meet | Earn | Weeks open | Rivals seen off | Price |
+|---|---|---|---|---|---|
+| Level 2 | any 1 | $1,000 | 6 | 1 | the racket's opening price |
+| Level 3 | any 2 | $2,500 | 10 | 2 | twice that |
+
+Weeks spent trashed don't count as open. A rival is seen off when their siege
+on the block fails, or your guards (Fortify, Patrol, dirty cops) turn away
+their extortion there. The upgrade also refits the shop in front (+25%, within
+its usual 3). A racket taken from a rival keeps its level, but not its
+progress. Numbers are first guesses, in `scripts/systems/racket_goals.gd`.
 
 ## Rackets
 

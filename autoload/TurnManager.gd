@@ -193,7 +193,9 @@ func _do_extort_block(gang: GangData, block: Block) -> void:
 	var won := 0
 	var hostile := 0
 	var refused := 0
+	var guarded := {}          ## gangs whose men saw this one off
 	for biz in targets:
+		var holder: String = biz.owner_gang_id
 		var result := TerritorySystem.attempt_extort(biz, gang, block, GameState.rng)
 		if result["success"]:
 			won += 1
@@ -201,6 +203,10 @@ func _do_extort_block(gang: GangData, block: Block) -> void:
 			hostile += 1
 		else:
 			refused += 1
+			if result.get("reason", "") == "guarded":
+				guarded[holder] = true
+	for gang_id in guarded:
+		RacketGoals.saw_off_rival(block, gang_id)
 	var text := "extorted %d of %d businesses at %s" % [won, targets.size(), block.block_id]
 	if hostile > 0:
 		text += " (%d turned hostile)" % hostile
@@ -266,6 +272,7 @@ func _do_siege(gang: GangData, block: Block, biz: Business, committed: int) -> v
 		_tell_paper(gang, {"action": "siege", "outcome": "took", "slot": block.businesses.find(biz), "rival_id": holder})
 		_collapse_if_no_fronts(result["defeated_gang_id"])
 	else:
+		RacketGoals.saw_off_rival(block, holder)
 		_log_result(gang, "assault on the front at %s was repelled." % block.block_id, block.block_id, false)
 		_tell_paper(gang, {"action": "siege", "outcome": "failed", "slot": block.businesses.find(biz), "rival_id": holder})
 
