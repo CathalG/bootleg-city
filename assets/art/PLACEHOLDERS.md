@@ -44,6 +44,7 @@ replaces the walk-sheet crop.
 | Panels, paper pane and its side tabs, order cards, dials, action wheel, buttons (flat code-drawn shapes, as in the approved wireframe) | `scripts/ui/deco.gd`, `detail_pane.gd`, `order_bar.gd`, `crew_row.gd` | Paper and leather textures, if the flat look is to change | not written yet |
 | Newspaper photographs (stand-in: the map itself or a painted portrait, printed as halftone) | `scripts/ui/newspaper_screen.gd` `_photograph()`, `newspaper_sheet.gd` | Press photographs of the big moments: a building on fire, a crime scene with police, a raid, a crowd at the docks, a mugshot | not written yet |
 | The desk, the newspaper's paper and the ruled notepaper (code-drawn) | `desk_wood.gdshader`, `NewspaperSheet._draw()`, `WeekNote._draw()` | A desk top seen from above, a blank folded newspaper sheet, a sheet of notepaper | not written yet |
+| Back room pictures, one per racket (18 stand-ins drawn in code) | `assets/art/rackets/<racket_id>.png`, shown by `detail_pane.gd` `_racket_head()` | A painted scene per racket, saved under the same name | `assets/art/rackets/PROMPTS.md` #1-18 |
 | Business pictures (stand-in: the map sprite, tinted sepia) | `Deco.Picture`, kind `building` | A sepia street photograph per business type | not written yet |
 
 Icons are sprite art. The weapons, cars and thugs ledger still has the older

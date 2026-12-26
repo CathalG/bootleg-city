@@ -73,6 +73,12 @@ static func racket_name(id: String) -> String:
 	return TABLE.get(id, {}).get("name", id)
 
 
+## What the back room looks like: assets/art/rackets/<id>.png (null if missing).
+static func picture(id: String) -> Texture2D:
+	var path := "res://assets/art/rackets/%s.png" % id
+	return load(path) if ResourceLoader.exists(path) else null
+
+
 ## Rackets this business could host.
 static func fitting(econ_type) -> Array:
 	var out: Array = []
