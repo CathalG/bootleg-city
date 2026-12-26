@@ -398,7 +398,7 @@ static func draw_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float) -> v
 ## A framed print: a portrait, a building in sepia, or an icon on dark.
 class Picture extends Control:
 	var tex: Texture2D
-	var kind := "portrait"            ## "portrait" | "building" | "icon"
+	var kind := "portrait"            ## "portrait" | "building" | "icon" | "scene" (fills the frame, own colours)
 	var frame := 0.0
 
 	func _init(t: Texture2D, k: String, px: float, border := 0.0) -> void:
@@ -421,6 +421,12 @@ class Picture extends Control:
 				if tex != null:
 					var s := r.size.x * 0.68
 					draw_texture_rect(tex, Rect2(r.get_center() - Vector2(s, s) * 0.5, Vector2(s, s)), false)
+			"scene":
+				draw_rect(r, Deco.DARK)
+				if tex != null:
+					var ts := tex.get_size()
+					var side := minf(ts.x, ts.y)
+					draw_texture_rect_region(tex, r, Rect2((ts - Vector2(side, side)) * 0.5, Vector2(side, side)))
 			"building":
 				draw_rect(r, Color("#b79f73"))
 				if tex != null:

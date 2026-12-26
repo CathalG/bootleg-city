@@ -197,6 +197,21 @@ func _head(tex: Texture2D, kind: String, name: String, lines: Array, tag := "", 
 	_col.add_child(row)
 
 
+## The back room's picture beside the racket's name and what it takes in.
+func _racket_head(b: Business, block: Block) -> void:
+	var r := RacketDefs.get_def(b.racket_id)
+	var row := Deco.hbox(18)
+	row.add_child(Deco.Picture.new(RacketDefs.picture(b.racket_id), "scene", PIC, 6.0))
+	var v := Deco.vbox(0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(Deco.label(r["name"], 26, Deco.DARK, Deco.title(), true))
+	v.add_child(Deco.label("Takes in", 20, Deco.FADED))
+	v.add_child(Deco.label("%s a week" % HudStyle.money(RacketDefs.weekly_income(b, block, GameState.grid)), 28, Deco.GREEN_INK, Deco.bold(), true))
+	v.add_child(Deco.label("%.1f heat a week" % r.get("heat", 0.0), 20, Deco.RED_INK))
+	row.add_child(v)
+	_col.add_child(row)
+
+
 ## Labelled bars: [[name, 0-1, value text, colour], ...]
 func _bars(rows: Array) -> void:
 	var g := GridContainer.new()
@@ -530,7 +545,8 @@ func _page_lot() -> void:
 	if b.racket_id != "" and known:
 		_h2("In the back room")
 		var r := RacketDefs.get_def(b.racket_id)
-		_p("[b]%s[/b], about %s a week and %s heat. %s" % [r["name"], HudStyle.money(RacketDefs.weekly_income(b, block, GameState.grid)), "%.1f" % r.get("heat", 0.0), r.get("blurb", "")])
+		_racket_head(b, block)
+		_p(r.get("blurb", ""))
 		if mine:
 			var pair := RacketDefs.pairing_note(b, block, GameState.grid)
 			if pair != "":
