@@ -272,6 +272,20 @@ static func big(text: String, cb: Callable, tip := "", quiet := false) -> Hit:
 	return b
 
 
+## A short button that belongs to the row above it.
+static func small(text: String, cb: Callable, tip := "") -> Hit:
+	var normal := box(DARK, DARK, 2, 6, 4)
+	var hover := box(DARK.lightened(0.18), DARK, 2, 6, 4)
+	for s in [normal, hover]:
+		s.content_margin_left = 16
+		s.content_margin_right = 16
+	var b := Hit.new(label(text, 20, PAPER, bold()), normal, hover)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.tooltip_text = tip
+	b.pressed.connect(cb)
+	return b
+
+
 # ---------------------------------------------------------------- drawn widgets
 
 ## A bar filled to `ratio`; `ghost` shows where this week's plan takes it.
