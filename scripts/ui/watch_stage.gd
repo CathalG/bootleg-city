@@ -13,6 +13,7 @@ class_name WatchStage
 ## Fire, smoke and glass are drawn in code. Painted frames replace the blast
 ## and the flames when they exist (SHEETS: 8 frames in a row each).
 
+const CAMERA_RISE := 0.62         ## lots the camera looks above a building, to leave room for the words
 const APPROACH := 3.2            ## lots of the way there that are seen
 const PACE := 1.35               ## lots per second, walking
 const RUN := 3.4
@@ -30,6 +31,8 @@ const STEAM := [Color(0.9, 0.92, 0.94, 0.0), Color(0.86, 0.88, 0.9, 0.6), Color(
 const DUST := [Color(0.62, 0.55, 0.46, 0.5), Color(0.6, 0.54, 0.46, 0.35), Color(0.6, 0.55, 0.48, 0.0)]
 const SPARK := [Color(1.0, 0.95, 0.7), Color(1.0, 0.6, 0.2), Color(0.8, 0.2, 0.05, 0.0)]
 const FLASH := [Color(1.0, 0.97, 0.8, 1.0), Color(1.0, 0.75, 0.3, 0.7), Color(1.0, 0.5, 0.1, 0.0)]
+const GUNSMOKE := [Color(0.86, 0.87, 0.92, 0.0), Color(0.84, 0.86, 0.9, 0.42), Color(0.72, 0.74, 0.8, 0.0)]
+const GUN_LIGHT := Color(1.0, 0.74, 0.4)
 const GOLD := [Color(1.0, 0.9, 0.5), Color(0.95, 0.75, 0.25), Color(0.8, 0.55, 0.15, 0.0)]
 const GLASS := [Color(0.86, 0.94, 0.98), Color(0.7, 0.82, 0.88), Color(0.6, 0.72, 0.78, 0.0)]
 
@@ -49,6 +52,13 @@ var _blasts: Array[Dictionary] = []    ## painted explosions playing: {at, t, si
 var _at := Vector2.ZERO                ## where the effects sort among the streets, in lots
 var _light := 0.0                      ## firelight on the street, 0-1
 var _light_at := Vector2.ZERO
+var _flares: Array[Dictionary] = []    ## muzzle flashes showing: {at, dir, t, size}
+var _gun_light := 0.0                  ## what the guns light up, 0-1: jumps with a shot and dies away, so a long burst glows rather than strobes
+var _gun_at := Vector2.ZERO            ## where from, world px
+var _lamp := 0.0                       ## the light from an open door, 0-1
+var _lamp_to := 0.0
+var _lamp_at := Vector2.ZERO
+var _lit: Array = []                   ## [block, slot] whose front catches it
 var _smoking: Array[Dictionary] = []   ## burnt-out places still smoking: {at, pts, due}
 var _smoking_check := 0.0
 var _jolt := 0.0
@@ -131,6 +141,7 @@ func act(result: Dictionary, block: Block, slot: int, wait: float) -> float:
 	var who: int = result.get("person_id", -1)
 	var id: String = result.get("action", "")
 	_at = view._origin(block) + Vector2(3.04, 3.04)
+	_lit = [block, slot]
 	if view.citizens == null or view.citizens.grid != view.grid:
 		return wait
 	if id == "neglect":                   ## nobody was there, which is the trouble
@@ -191,6 +202,26 @@ func clear() -> void:
 		view.redraw_all()
 
 
+## How near the camera comes: on arrival, and closed in. Right up to a killing in the dark.
+static func closeness(result: Dictionary) -> Vector2:
+	return Vector2(2.5, 3.3) if result.get("action", "") == "kill" and result.get("mode", "loud") == "quiet" else IsoCityView.VISIT_ZOOM
+
+
+## Where the camera looks: the place itself, or its door when it all happens there.
+func focus(result: Dictionary, block: Block, slot: int) -> Vector2:
+	if closeness(result) != IsoCityView.VISIT_ZOOM and slot >= 0:
+		var door := _door(block, block.businesses[slot])
+		if not door.is_empty():
+			return door["pos"] + door["out"] * 0.3 - Vector2.ONE * 0.12
+	var at := view.lot_centre_units(block, slot) if slot >= 0 else view.block_centre_units(block)
+	return at - Vector2.ONE * CAMERA_RISE
+
+
+## Nobody is out there for now.
+func clear_men() -> void:
+	_finish_scene()
+
+
 ## Whatever was still to happen in the last scene has happened.
 func _finish_scene() -> void:
 	for id in _men.map(func(m): return m.get("reveals", "")):
@@ -202,6 +233,12 @@ func _finish_scene() -> void:
 	_bottles.clear()
 	_blasts.clear()
 	_fires.clear()
+	_flares.clear()
+	_gun_light = 0.0
+	_lamp = 0.0
+	_lamp_to = 0.0
+	if view._shine_layer != null:
+		view._shine_layer.queue_redraw()
 	_t = 0.0
 
 
@@ -464,7 +501,7 @@ func _owner(result: Dictionary, door: Dictionary, wait: float) -> Dictionary:
 func _kill(gang: Array[Dictionary], door: Dictionary, block: Block, slot: int, result: Dictionary, loud: bool) -> float:
 	var done: bool = result.get("outcome", "") == "done"
 	if not loud:
-		return _shots_inside(gang, door, block, slot, 2)
+		return _kill_by_night(gang, door, result, done)
 	var there := _walk(gang, door["pos"] + door["out"] * 0.62, door["nodes"], door["along"])
 	var v := _owner(result, door, there + 0.1)
 	_path(v, PackedVector2Array([v["at"], door["pos"]]), PACE)
@@ -486,15 +523,47 @@ func _kill(gang: Array[Dictionary], door: Dictionary, block: Block, slot: int, r
 	return fire + 1.5
 
 
-## Loud: a line of guns across the street, firing on the front of the place.
+## By night: he comes out to lock up. One man steps out of the dark across the
+## street, walks up to him and fires; the smoke is still hanging there when he
+## has gone. The other keeps watch.
+func _kill_by_night(gang: Array[Dictionary], door: Dictionary, result: Dictionary, done: bool) -> float:
+	var there := _walk(gang, door["across"], door["across_nodes"], door["along"])
+	var m := gang[0]
+	var v := _owner(result, door, there - 0.5)
+	_path(v, PackedVector2Array([v["at"], door["pos"]]), PACE * 0.7)
+	var near: Vector2 = door["pos"] + door["out"] * 0.6
+	_path(m, PackedVector2Array([m["ends"], near]), PACE * 0.8)
+	var up := _busy_until(m)
+	v["segs"].append({"do": "stand", "secs": maxf(0.3, up + 0.15 - _busy_until(v)), "head": -door["out"]})     ## at the lock
+	v["segs"].append({"do": "stand", "secs": 0.55, "head": door["out"]})          ## he hears him
+	_lamp_at = view.world(door["pos"].x, door["pos"].y)
+	_cue(maxf(0.0, there - 0.6), func(): _lamp_to = 1.0)                          ## the door opens and lights the pavement
+	var fire := up + 0.6
+	var body: Vector2 = view.world(door["pos"].x, door["pos"].y) - Vector2(0, 14)
+	var shots: Array = [0.0, 0.3, 0.52, 1.75] if done else [0.0, 0.2, 0.42, 0.66]
+	for k in shots.size():
+		_cue(fire + shots[k], func():
+			_shot(m, body + Vector2(_rng.randf_range(-5, 5), 12.0 if done and k == 3 else _rng.randf_range(-6, 5)), true, false, 7)
+			_jolt = maxf(_jolt, 0.12))
+	if done:
+		v["segs"].append({"do": "fall", "secs": 0.45, "head": door["out"]})
+		v["segs"].append({"do": "down", "secs": 99.0, "head": door["out"]})
+	else:
+		_path(v, PackedVector2Array([door["pos"], _doorstep(door)]), RUN)
+		v["segs"].append({"do": "gone", "secs": 99.0})
+	m["segs"].append({"do": "aim", "secs": fire + shots.back() + 0.9 - up, "head": -door["out"]})
+	for other in gang.slice(1):
+		other["segs"].append({"do": "stand", "secs": fire + shots.back() + 0.6 - _busy_until(other), "head": door["along"]})
+	for g in gang:
+		_run_off(g, 0.0, PACE if done else RUN)       ## no hurry
+	return fire + shots.back() + 1.1
+
+
+## A line of guns across the street, firing on the front of the place.
 func _attack(gang: Array[Dictionary], door: Dictionary, block: Block, slot: int, result: Dictionary, loud: bool) -> float:
 	var outcome: String = result.get("outcome", "")
 	var id: String = block.businesses[slot].business_id
 	gang[0]["reveals"] = id
-	if not loud:
-		var over := _shots_inside(gang, door, block, slot, 7)
-		_cue(over - 0.4, func(): _reveal(id))
-		return over
 	var there := _walk(gang, door["across"], door["across_nodes"], door["along"])
 	var panes := panes_of(block, slot)
 	if panes.is_empty():
@@ -529,19 +598,6 @@ func _attack(gang: Array[Dictionary], door: Dictionary, block: Block, slot: int,
 				_path(m, PackedVector2Array([m["ends"], door["pos"], _doorstep(door)]), PACE * 1.5)
 				m["segs"].append({"do": "gone", "secs": 99.0})
 	return stop + 0.7
-
-
-## By night: in at the door, and only the flashes show.
-func _shots_inside(gang: Array[Dictionary], door: Dictionary, block: Block, slot: int, shots: int) -> float:
-	var there := _walk(gang, door["pos"], door["nodes"], door["along"])
-	var last := 0.8 + 0.2 * shots
-	_go_in(gang, door, last + 0.6)
-	var panes := panes_of(block, slot)
-	if panes.is_empty():
-		panes = [view.world(door["pos"].x, door["pos"].y) - Vector2(0, 24)]
-	for k in shots:
-		_cue(there + 0.8 + 0.2 * k, func(): _flash(panes[_rng.randi() % panes.size()], 15.0))
-	return there + last + 0.7
 
 
 # ---------------------------------------------------------------- the men
@@ -736,13 +792,21 @@ func _coins(at: Vector2, n: int) -> void:
 
 
 ## A muzzle flash, and chips flying where it lands.
-func _shot(m: Dictionary, target: Vector2, tracer: bool) -> void:
+## A gun going off: the flash, what it lights, and smoke that hangs about.
+func _shot(m: Dictionary, target: Vector2, tracer: bool, at_glass := true, smoke := 2) -> void:
 	var toward := view.world(m["head"].x, m["head"].y).normalized()
 	var muzzle := view.world(m["at"].x, m["at"].y) + Vector2(0, -15) + toward * 11.0
 	_flash(muzzle, 11.0)
+	_flares.append({"at": muzzle, "dir": (target - muzzle).angle(), "t": 0.0, "size": _rng.randf_range(0.85, 1.25)})
+	_gun_light = minf(1.0, _gun_light + 0.75)
+	_gun_at = muzzle
+	for k in smoke:
+		_bit(muzzle + toward * _rng.randf_range(2, 9), toward * _rng.randf_range(3, 11) + Vector2(_rng.randf_range(-3, 5), _rng.randf_range(-9, -3)),
+				_rng.randf_range(2.6, 4.6), Vector2(3.0, _rng.randf_range(13, 21)), GUNSMOKE)
 	if tracer:
 		_bit(muzzle, (target - muzzle) / 0.09, 0.09, Vector2(1.6, 1.2), FLASH, 0.0, true)
-	_glass(target, 3)
+	if at_glass:
+		_glass(target, 3)
 	_puffs(target, 1, DUST, 7.0, 0.5)
 
 
@@ -795,6 +859,15 @@ func step(delta: float) -> void:
 	if not _fires.is_empty():
 		_light_at = _fires[0]["at"]
 	_light = move_toward(_light, clampf(_fires.size() / 7.0, 0.0, 0.8), delta * 1.6)
+	for f in _flares:
+		f["t"] += delta / 0.075
+	_flares = _flares.filter(func(f): return f["t"] < 1.0)
+	if _lamp != _lamp_to:
+		_lamp = move_toward(_lamp, _lamp_to, delta * 2.5)
+		view._shine_layer.queue_redraw()
+	if _gun_light > 0.0:
+		_gun_light = maxf(0.0, _gun_light - delta * lerpf(2.2, 7.0, _gun_light))
+		view._shine_layer.queue_redraw()
 	for b in _bits:
 		b["t"] += delta / b["life"]
 		b["v"].y += b["weight"] * delta
@@ -925,7 +998,12 @@ func _draw_man(m: Dictionary, foot: Vector2, pose: String, frame: int, flip: boo
 	if turn != 0.0:
 		view._c.draw_set_transform(foot, turn, Vector2.ONE)
 		foot = Vector2.ZERO
-	view._blit(tex, Rect2(foot - Vector2(w * 0.5, h * 0.97), Vector2(w, h)), flip, Color(1, 1, 1, m["alpha"]) * m.get("tint", Color.WHITE) * view._amb(Color.WHITE))
+	var light := view._amb(Color.WHITE)
+	if _lamp > 0.0:
+		light = light.lerp(Color(1.0, 0.85, 0.62), 0.75 * _lamp * clampf(1.3 - view.world(m["at"].x, m["at"].y).distance_to(_lamp_at) / 45.0, 0.0, 1.0))
+	if _gun_light > 0.0:
+		light = light.lerp(Color(1.0, 0.9, 0.75), _gun_light * clampf(1.4 - view.world(m["at"].x, m["at"].y).distance_to(_gun_at) / 110.0, 0.0, 1.0))
+	view._blit(tex, Rect2(foot - Vector2(w * 0.5, h * 0.97), Vector2(w, h)), flip, Color(1, 1, 1, m["alpha"]) * m.get("tint", Color.WHITE) * light)
 	if turn != 0.0:
 		view._c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -948,9 +1026,13 @@ func _draw_effects() -> void:
 			view._blit(tex, Rect2(f["at"] + Vector2(-w * 0.5, 5.0 - h), Vector2(w, h)), false, Color.WHITE)
 	for pass_no in 2:                          ## smoke behind, fire and splinters in front
 		for b in _bits:
-			if (b["ink"] == SMOKE or b["ink"] == STEAM or b["ink"] == DUST) != (pass_no == 0):
+			if (b["ink"] == SMOKE or b["ink"] == STEAM or b["ink"] == DUST or b["ink"] == GUNSMOKE) != (pass_no == 0):
 				continue
 			var c := _ink(b["ink"], b["t"])
+			if b["ink"] == GUNSMOKE:           ## grey in the lamplight, bright while a gun flashes
+				var a: float = c.a
+				c = (c * view._amb(Color.WHITE).lerp(Color.WHITE, 0.3 + 0.25 * _lamp)).lerp(GUN_LIGHT, 0.75 * _gun_light)
+				c.a = a
 			var s := lerpf(b["size"].x, b["size"].y, b["t"])
 			if not b["solid"]:
 				var r := Vector2(s, s * 1.5) if b["ink"] == FIRE else Vector2(s, s)       ## flames lick upwards
@@ -965,6 +1047,43 @@ func _draw_effects() -> void:
 		view._blit(tex, Rect2(b["at"] - Vector2(w, h) * 0.5, Vector2(w, h)), false, Color.WHITE)
 	for b in _bottles:
 		_draw_bottle(_bottle_at(b), b["t"] * 11.0)
+
+
+## What the guns light up in the dark, added over the city: the street round the
+## muzzle, the fronts nearby, and the flash itself. By day hardly any of it shows.
+func draw_shine(layer: Node2D) -> void:
+	if _gun_light <= 0.01 and _flares.is_empty() and _lamp <= 0.0:
+		return
+	view._c = layer
+	var dark := clampf(1.25 - view.mood["ambient"].g, 0.12, 1.0)
+	var glow := _gun_light * dark
+	var ground := _gun_at + Vector2(0, 15)
+	if _lamp > 0.0:
+		view._blit(view._glow, Rect2(_lamp_at - Vector2(52, 25), Vector2(104, 54)), false, Color(1.0, 0.68, 0.32, 0.5 * _lamp * dark))
+		view._blit(view._glow, Rect2(_lamp_at - Vector2(13, 26), Vector2(26, 32)), false, Color(1.0, 0.75, 0.4, 0.5 * _lamp * dark))
+	for reach: Vector2 in [Vector2(120, 62), Vector2(46, 25)]:
+		view._blit(view._glow, Rect2(ground - reach, reach * 2.0), false, Color(GUN_LIGHT, 0.42 * glow))
+	if not _lit.is_empty():
+		var block: Block = _lit[0]
+		for i in block.businesses.size():
+			var art := view._art_at(block, i)
+			if not view._tex.has(art) or view.is_down(block, i) or (i != _lit[1] and block.is_big()):
+				continue
+			var r := view._lot_rect(block, i, art)
+			var far := Vector2(r.get_center().x, r.end.y - r.size.x * 0.25).distance_to(_gun_at)
+			var catches := clampf(1.25 - far / 130.0, 0.0, 1.0)
+			if catches > 0.0:
+				var wreck := view._wreck_tex(look_of(block.businesses[i]), art)
+				view._blit(wreck if wreck != null else view._tex[art], r, view._flipped(block, i) and not block.is_big(), Color(GUN_LIGHT, 0.6 * catches * glow))
+	for f in _flares:                          ## a spike down the barrel's line, two shorter ones across it, a hot heart
+		var s: float = 13.0 * f["size"] * (1.0 - 0.5 * f["t"])
+		var d := Vector2.from_angle(f["dir"])
+		var side := d.orthogonal()
+		var at: Vector2 = f["at"]
+		layer.draw_colored_polygon(PackedVector2Array([at - side * s * 0.22, at + d * s * 1.7, at + side * s * 0.22, at - d * s * 0.3]), Color(1.0, 0.86, 0.5, 0.95))
+		layer.draw_colored_polygon(PackedVector2Array([at - side * s * 0.75, at + d * s * 0.5, at + side * s * 0.75, at + d * s * 0.05]), Color(1.0, 0.62, 0.22, 0.85))
+		view._blit(view._glow, Rect2(at - Vector2(s, s) * 1.5, Vector2(s, s) * 3.0), false, Color(1.0, 0.72, 0.35, 0.8))
+		layer.draw_circle(at + d * s * 0.2, s * 0.24, Color(1.0, 0.98, 0.88))
 
 
 ## The face of the man the order went to, over his head.
