@@ -2,7 +2,7 @@
 
 Written by `tools/make_glossary.tscn` from `scripts/data/line_defs.gd` and the asset folders. Change those, not this file, then run it again.
 
-383 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
+416 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
 
 ## Buildings
 
@@ -252,14 +252,14 @@ Said by whoever minds the shop over it. `neglect/<racket>/<stage>/<number>`. {ga
 | Speakeasy | fading | I poured four drinks tonight, {boss}, and two were mine. |
 | Moonshine still | slipping | Nobody's been by the still in weeks. Jars are walking off, and I'm not a big man, {boss}.<br>One of {gang} was sniffing round the still. Said he liked the smell. |
 | Moonshine still | fading | The mash has turned and the fire's out. Send somebody, or I'm pouring it down the drain. |
-| brewery | slipping | Barrels are going out the side door, {boss}, and not to our customers.<br>One of {gang} had a tour of the vats. I don't know who let him in. Nobody's here to stop him. |
-| brewery | fading | The vats are cold and the brewer's looking for honest work. |
-| distillery | slipping | The men are watering the good stuff, {boss}, and drinking the difference. They need to see you.<br>One of {gang} wanted to know how many cases we run. He knew already. |
-| distillery | fading | Not a drop this week. Copper that size makes an awful lonely sound. |
-| rum_running | slipping | The boats come in and nobody's here to count the crates, {boss}. So the crates come up short.<br>One of {gang} was waving a lantern on our stretch of water. A boat went to him. |
-| rum_running | fading | No boats tonight, nor last night. The skippers think we've shut. |
-| import_ring | slipping | The customs man wants his envelope from a face he knows, {boss}. He hasn't seen one in weeks.<br>A cargo was signed for by {gang}. Our cargo, our pier. |
-| import_ring | fading | The ships tie up at somebody else's pier now, {boss}. I just watch them. |
+| Brewery | slipping | Barrels are going out the side door, {boss}, and not to our customers.<br>One of {gang} had a tour of the vats. I don't know who let him in. Nobody's here to stop him. |
+| Brewery | fading | The vats are cold and the brewer's looking for honest work. |
+| Distillery | slipping | The men are watering the good stuff, {boss}, and drinking the difference. They need to see you.<br>One of {gang} wanted to know how many cases we run. He knew already. |
+| Distillery | fading | Not a drop this week. Copper that size makes an awful lonely sound. |
+| Rum running | slipping | The boats come in and nobody's here to count the crates, {boss}. So the crates come up short.<br>One of {gang} was waving a lantern on our stretch of water. A boat went to him. |
+| Rum running | fading | No boats tonight, nor last night. The skippers think we've shut. |
+| Import ring | slipping | The customs man wants his envelope from a face he knows, {boss}. He hasn't seen one in weeks.<br>A cargo was signed for by {gang}. Our cargo, our pier. |
+| Import ring | fading | The ships tie up at somebody else's pier now, {boss}. I just watch them. |
 | Card games | slipping | You got to start showing your face around this card game. People are stopping to pay. I think I even saw one of {gang} over here.<br>They're playing on promises, {boss}. A promise is no good to the house. |
 | Card games | fading | It's two old fellas playing for matches now, {boss}. |
 | Dice games | slipping | Somebody's brought his own dice, {boss}, and nobody's here to check them.<br>One of {gang} was holding the stakes last night. Our stakes. |
