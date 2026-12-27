@@ -90,6 +90,19 @@ their extortion there. The upgrade also refits the shop in front (+25%, within
 its usual 3). A racket taken from a rival keeps its level, but not its
 progress. Numbers are first guesses, in `scripts/systems/racket_goals.gd`.
 
+**Resistance (2026-12-27).** A fresh extortion can turn the owner into a holdout.
+The chance for a block (`TerritorySystem.hostility_for`) starts at 4%, plus up to 16
+points for rivals and your reputation, then:
+
+- **Defiance spreads:** +10 points per holdout on the block, +3 per holdout on the
+  blocks beside it (at most +30). Any gang's holdout counts.
+- **Distance:** +4 points per block beyond the first from your nearest racket or your
+  headquarters (at most +16). Opening a racket further out resets it.
+- Fear and goodwill bring it back down. The total never passes 50%.
+
+Businesses in one order are leaned on in turn, so an early refusal stiffens the rest.
+Rival gangs are spared both penalties, since they can't soften holdouts. First-guess numbers, to retune after playtesting.
+
 ## Rackets
 
 **Placeholder names.** Cathal asked (2026-12-18) to use the racket names from

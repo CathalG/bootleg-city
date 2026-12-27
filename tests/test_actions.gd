@@ -339,6 +339,8 @@ func _run() -> void:
 	_expect(racket_block.goodwill.get(me.gang_id, 0.0) > 0.0, "a donation leaves goodwill")
 	_expect(TerritorySystem.hostility_for(racket_block, me, gs.grid) <= h0, "goodwill does not raise hostility")
 
+	_resistance_spreads()
+
 	# Bribes
 	me.heat = 40.0
 	r = _act("bribe", home, -1, "loud", "grease")
@@ -726,3 +728,52 @@ func home_of(biz: Business) -> Block:
 		if block.businesses.has(biz):
 			return block
 	return null
+
+
+## Holdouts embolden the shops round them, and so does distance from a racket.
+func _resistance_spreads() -> void:
+	var gang := GangData.new()
+	gang.gang_id = "test"
+	gang.is_player = true
+	var grid := CityGrid.new(8, 1)
+	for x in 8:
+		var block := Block.new()
+		block.block_id = "t%d" % x
+		block.grid_x = x
+		for i in 4:
+			block.businesses.append(Business.new())
+			block.businesses[i].econ_type = Business.EconType.DELI
+		grid.blocks[CityGrid.key(x, 0)] = block
+	var at := func(x: int) -> float: return TerritorySystem.hostility_for(grid.get_block(x, 0), gang, grid)
+
+	var office: Business = grid.get_block(0, 0).businesses[0]
+	office.econ_type = Business.EconType.OFFICE
+	office.status = Business.Status.FRONT
+	office.owner_gang_id = "test"
+	_expect(is_equal_approx(at.call(0), at.call(1)), "no distance penalty next to the headquarters")
+	_expect(at.call(2) > at.call(1) and at.call(3) > at.call(2), "resistance grows with distance from a base")
+	_expect(is_equal_approx(at.call(7), at.call(5)), "the distance penalty levels off")
+
+	var far: float = at.call(6)
+	var front: Business = grid.get_block(6, 0).businesses[0]
+	front.status = Business.Status.FRONT
+	front.owner_gang_id = "test"
+	_expect(is_equal_approx(at.call(6), far), "a plain front is not a base")
+	front.racket_id = "numbers"
+	_expect(at.call(6) < far, "a racket further out eases resistance round it")
+
+	var calm: Array = range(8).map(func(x): return at.call(x))
+	var holdout: Business = grid.get_block(1, 0).businesses[0]
+	holdout.status = Business.Status.RESISTING
+	_expect(at.call(1) > at.call(2) - calm[2] + calm[1] and at.call(2) > calm[2], "a holdout stiffens its own block most, then the next one")
+	_expect(is_equal_approx(at.call(3), calm[3]), "two blocks off nobody has heard")
+	var one: float = at.call(1)
+	grid.get_block(1, 0).businesses[1].status = Business.Status.RESISTING
+	_expect(at.call(1) > one, "two holdouts are worse than one")
+	for i in 4:
+		grid.get_block(1, 0).businesses[i].status = Business.Status.RESISTING
+	_expect(at.call(1) <= TerritorySystem.HOSTILITY_MAX, "resistance stays under its cap")
+	grid.get_block(1, 0).fear["test"] = 1.0
+	_expect(at.call(1) < TerritorySystem.HOSTILITY_BASE + TerritorySystem.HOSTILITY_HOLDOUTS_MAX, "fear brings it back down")
+	gang.is_player = false
+	_expect(at.call(7) <= TerritorySystem.HOSTILITY_COMMON_MAX and is_equal_approx(at.call(7), at.call(3)), "rivals are spared both penalties")

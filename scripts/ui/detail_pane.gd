@@ -660,6 +660,10 @@ func _block_facts(block: Block) -> void:
 	elif not CrewSystem.reachable_blocks(me, crew).has(block.block_id):
 		facts.append("Too far to extort. Take a whole block next to it, or get the crew a car.")
 	facts.append("A new squeeze meets trouble %d times in a hundred." % int(round(TerritorySystem.hostility_for(block, me, GameState.grid) * 100.0)))
+	if TerritorySystem.holdout_hostility(block, GameState.grid) > 0.0:
+		facts.append("Holdouts here or next door are giving the others ideas.")
+	if TerritorySystem.distance_hostility(block, me.gang_id, GameState.grid) > 0.0:
+		facts.append("It's a long way from your nearest racket, so fewer here fear your name.")
 	var guard := ActionSystem.guard_for(block, me.gang_id)
 	if guard > 0.0:
 		facts.append("Your men are guarding it this week.")

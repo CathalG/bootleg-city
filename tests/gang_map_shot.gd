@@ -52,6 +52,7 @@ func _ready() -> void:
 	_check("an order can be aimed from there, with the faces out of the way", main.aiming == "scout" and view.gang.modulate.a < 1.0 and view.gang.visible)
 	var spot := _lot(func(b, s): return main._lot_problem("scout", b, s) == "" and view.pick(view.lot_screen(b, s)) == {"block": b, "slot": s} and Rect2(400, 100, 700, 600).has_point(view.lot_screen(b, s)))
 	await _click(view.global_position + view.lot_screen(spot[0], spot[1]))
+	main._confirm_aim()
 	_check("and he is the one who goes", TurnManager.pending_orders.size() == 1 and TurnManager.pending_orders[0]["gangster_id"] == man)
 	await get_tree().create_timer(1.0).timeout
 	await _shot("gang-3-order")
