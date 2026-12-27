@@ -135,6 +135,11 @@ func _whole_week() -> void:
 ## Three things days apart: the clock runs, night comes and goes, the camera
 ## goes up and comes down on the next one.
 func _timeline() -> void:
+	if main.paper.visible:                 ## left open by _whole_week
+		main.paper.close()
+		RenderingServer.render_loop_enabled = false
+		await get_tree().create_timer(0.3).timeout
+	view.set_cycle(true)
 	var lots := _lots(30)
 	var me := GameState.player_gang_id
 	var who: int = GameState.get_player().crews[0].captain.person_id
