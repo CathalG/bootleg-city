@@ -105,6 +105,10 @@ static func jobs(results: Array) -> Array:
 				text = "Gift: %s" % ActionCatalog.DONATIONS.get(r.get("option", ""), {}).get("name", "").to_lower()
 			"bribe":
 				text = "Paid off the police"
+			"event":
+				if r["text"] == "":
+					continue
+				text = r["text"]
 			"patrol":
 				text = "Patrol"
 			"open_business":

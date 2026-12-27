@@ -41,6 +41,7 @@ var _passing: Tween                   ## time running on to the next scene
 var event_card: EventCard             ## what the week is showing just now
 var paper: NewspaperScreen           ## the end of the week
 var ending: EndingScreen              ## the end of the game
+var choice: ChoiceCard                ## somebody wants an answer
 
 var overlay := "turf"
 var aiming := ""                     ## ActionCatalog id waiting for a click on the map
@@ -93,6 +94,8 @@ func _ready() -> void:
 	paper = NewspaperScreen.new()
 	paper.closed.connect(_plan_next_week)
 	add_child(paper)
+	choice = ChoiceCard.new()
+	add_child(choice)
 	ending = EndingScreen.new()
 	ending.new_game.connect(_new_game)
 	add_child(ending)
@@ -1253,6 +1256,7 @@ func _end_week() -> void:
 		city_view.look_at_units(_view_before[0], _view_before[1])
 		_view_before = []
 	city_view.let_time_go()
+	await _decide_all("week")
 	planning.visible = false
 	paper.present(pane.last_week, city_view)
 
@@ -1263,6 +1267,37 @@ func _plan_next_week() -> void:
 		return
 	planning.visible = true
 	pane.open({"kind": "idle"})
+	_decide_all("desk")
+
+
+# ---------------------------------------------------------------- choices
+
+## Put an event to the player and wait for the answer. Whatever is showing the
+## week can await this when the event's hour comes; one already answered returns
+## at once, and _end_week() asks any that were passed over, so none can be skipped.
+func decide(e: Dictionary) -> void:
+	if choice.visible or not GameState.events.waiting(e):
+		return
+	var me := GameState.get_player()
+	var cash := me.cash
+	var heat := me.heat
+	choice.ask(e)
+	var out: Array = await choice.answered
+	if e["when"] == "week":               ## it's part of the week the notes sum up
+		pane.last_week["cash"] += me.cash - cash
+		pane.last_week["heat"] += me.heat - heat
+	_refresh_all()
+	var spot := DetailPane.order_lot(out[1]) if not out[1].is_empty() else []
+	if not spot.is_empty():
+		order_bar.land(city_view.global_position + city_view.lot_screen(spot[0], spot[1]).clamp(Vector2.ZERO, city_view.size))
+
+
+## Everything waiting for this moment ("week" or "desk"), one after another.
+func _decide_all(when: String) -> void:
+	var e := GameState.events.next(when)
+	while not e.is_empty():
+		await decide(e)
+		e = GameState.events.next(when)
 
 
 func _new_game() -> void:

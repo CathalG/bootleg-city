@@ -44,8 +44,16 @@ func influence() -> float:
 
 @export var boss_name: String = ""          ## for the player: who you are
 
+## A rival: the last turn he leaves the player alone (EventSystem). -1: no truce
+@export var truce_until: int = -1
+
 ## Succession tracking (AI gangs only - flavor-only for V1)
 @export var succession_count: int = 0       ## how many times this gang's boss has been deposed
+
+
+## Is this gang keeping its hands off gang_id this week?
+func has_truce_with(gang_id: String) -> bool:
+	return gang_id == GameState.player_gang_id and truce_until >= GameState.current_turn
 
 
 func has_crews() -> bool:

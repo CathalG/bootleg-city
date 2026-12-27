@@ -1106,6 +1106,8 @@ func _page_week() -> void:
 	_buttons([Deco.big("Read the newspaper", func(): paper_wanted.emit(), "", true)])
 	var groups := {"Your outfit": [], "The police": [], "Rivals": []}
 	for r in last_week["results"]:
+		if r["text"] == "":               ## a key event not answered yet
+			continue
 		groups["The police" if r.get("police", false) else ("Your outfit" if r["gang_id"] == GameState.player_gang_id else "Rivals")].append(r)
 	for k in groups:
 		if groups[k].is_empty():
