@@ -14,13 +14,14 @@ extends Control
 ## With a building already picked, the place is known.
 ##
 ## All of it hangs off `planning`, so the screens that play the week out can
-## hide it and keep the city. Start week resolves everything at once; the people
-## involved say how it went (_show_week, a stand-in for the screen that will
-## show it happening), then the newspaper covers the map until the player is
+## hide it and keep the city. Start week resolves everything at once, then the
+## camera goes round the orders and shows each one happening while the people
+## involved say how it went (_show_week); then the newspaper covers the map until the player is
 ## ready to plan again (_end_week).
 ## Look and widgets: Deco. Rules: ActionSystem, CrewSystem, TurnManager.
 
 const EDGE := 18.0
+const CAMERA_RISE := 0.62         ## lots the camera looks above a building, to leave room for the words
 const CLICK_SLOP := 6.0          ## a press that moves further than this drags the map
 const MUSCLE_ORDER := ["extort", "takeover", "intimidate", "assault", "trash", "torch", "raid", "kill", "attack", "scout", "fortify", "patrol"]
 const MONEY_ORDER := ["open_business", "open_racket", "upgrade", "donate", "bribe"]
@@ -35,6 +36,7 @@ var pane: DetailPane
 var personnel: PersonnelScreen       ## P: weapons, cars and thugs
 var extort_area: ExtortArea
 var speaker: SpeakerPane
+var event_card: EventCard             ## what the week is showing just now
 var paper: NewspaperScreen           ## the end of the week
 
 var overlay := "turf"
@@ -67,6 +69,8 @@ var _notice_tween: Tween
 var _reporting := false               ## the week is being talked through; planning waits
 var _corner: Control                  ## the speaker, the map's legend and the name under the mouse
 var _hush: Control                    ## keeps the mouse off the plan meanwhile
+var _scene := []                       ## what the camera is on: [result, block, slot], [] for nowhere
+var _view_before := []                 ## where the player left the camera: [centre in lots, zoom]
 var _heat_news: Array = []           ## arrests and raids, gathered while a week resolves
 
 
@@ -105,7 +109,8 @@ func _build_city() -> void:
 	city_view.mouse_exited.connect(func(): _hover_at(Vector2(-1e6, -1e6)))
 	city_view.view_moved.connect(func():
 		if Rect2(Vector2.ZERO, city_view.size).has_point(city_view.get_local_mouse_position()):
-			_hover_at(city_view.get_local_mouse_position()))
+			if not _reporting:
+				_hover_at(city_view.get_local_mouse_position()))
 	add_child(city_view)
 	extort_area = ExtortArea.new(city_view)
 	extort_area.picks_changed.connect(func():
@@ -174,12 +179,21 @@ func _build_map_widgets() -> void:
 	speaker.size_flags_horizontal = Control.SIZE_SHRINK_END
 	speaker.line_started.connect(func(line):
 		if speaker.is_playing():
-			_focus_lot(line["block_id"], line["slot"]))
+			_go_and_see(line))
+	speaker.spot = _over_the_scene
 	speaker.finished.connect(func():
 		_focus_lot("", -1)
 		if _reporting:
 			_end_week())
+	speaker.words_out.connect(func(): event_card.finish())
 	corner.add_child(speaker)
+	event_card = EventCard.new()
+	event_card.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	event_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	event_card.offset_top = Deco.TOP_H + EDGE
+	event_card.offset_left = -Deco.SIDE_W * 0.5
+	event_card.offset_right = event_card.offset_left
+	planning.add_child(event_card)
 	planning.add_child(corner)
 	_corner = corner
 
@@ -1040,7 +1054,10 @@ func _start_week() -> void:
 		return
 	_stop_aiming()
 	personnel.visible = false
-	_show_week(_resolve_week())
+	var before := WatchStage.looks_now()
+	var week := _resolve_week()
+	city_view.stage.hold(week["results"], before)
+	_show_week(week)
 
 
 ## Carry out the plan. Returns what the week did to the outfit, and the news.
@@ -1066,17 +1083,21 @@ static func _tally(me: GangData) -> Dictionary:
 	return t
 
 
-## Stands in for the screen that will show the week happening: everyone
-## involved says how it went, over the map. Then the newspaper.
+## The week happening: the camera goes to each order in turn, the men on it
+## are seen doing it (WatchStage), and everyone involved says how it went, over
+## the place. Then the newspaper.
 func _show_week(result: Dictionary) -> void:
 	pane.last_week = result
 	pane.open({"kind": "week"})
 	var lines: Array = []
 	for r in result["results"]:
 		lines.append_array(Dialogue.scene(r))
+	_scene = []
 	if lines.is_empty():
 		_end_week()
 		return
+	_view_before = [city_view.units_at(city_view.size * 0.5), city_view.zoom]
+	_set_hot(null, -1)
 	_set_reporting(true)
 	speaker.play(lines)
 
@@ -1085,12 +1106,74 @@ func _set_reporting(on: bool) -> void:
 	_reporting = on
 	_hush.visible = on
 	order_bar.set_skipping(on)
+	city_view.gang.visible = not on          ## the men on each job are shown doing it instead
+	for c: Control in [action_menu, crew_row, _goal]:       ## nothing to do with them meanwhile, and they cover the map
+		c.modulate.a = 0.0 if on else 1.0
+	if not on:
+		event_card.clear()
+
+
+## A line of the week's report: go to where it happened, if that's somewhere
+## new, and hold the words back until the deed is done.
+func _go_and_see(line: Dictionary) -> void:
+	var block: Block = GameState.grid.blocks.get(line["block_id"])
+	if block == null:                      ## nowhere in particular: the camera stays
+		_scene = []
+		event_card.clear()
+		_focus_lot("", -1)
+		return
+	var here := [line["result"], block, line["slot"]]
+	if _same_scene(here, _scene):
+		return
+	var fresh: bool = _scene.is_empty() or not is_same(_scene[0], here[0])
+	_scene = here
+	if fresh:
+		event_card.show_scene(here[0], _place_name(block, line["slot"]))
+	_focus_lot("", -1)
+	var slot: int = line["slot"]
+	var at := city_view.lot_centre_units(block, slot) if slot >= 0 else city_view.block_centre_units(block)
+	at -= Vector2.ONE * CAMERA_RISE
+	var talk := speaker.time_left(func(l): return l["block_id"] == block.block_id and l["slot"] == slot and is_same(l["result"], here[0]))
+	var travel := city_view.travel_secs(at)
+	var ready := city_view.stage.act(here[0], block, slot, travel * 0.6)
+	city_view.visit(at, maxf(ready, travel) - travel + talk)
+	speaker.wait(maxf(ready, travel))
+
+
+static func _place_name(block: Block, slot: int) -> String:
+	var hood := GameState.population.district_of(block.block_id)
+	var where: String = PopulationDefs.district_name(hood) if hood != "" else ""
+	var shop := block.businesses[slot].display_name if slot >= 0 and slot < block.businesses.size() else ""
+	return ", ".join([shop, where].filter(func(t): return t != ""))
+
+
+static func _same_scene(a: Array, b: Array) -> bool:
+	return not b.is_empty() and is_same(a[0], b[0]) and a[1] == b[1] and a[2] == b[2]
+
+
+## Where the words hang while the week plays: [point, room to stay in], for SpeakerPane.spot.
+func _over_the_scene() -> Array:
+	if not _reporting or _scene.is_empty():
+		return []
+	var block: Block = _scene[1]
+	var top: Vector2
+	if _scene[2] >= 0:
+		top = city_view.lot_top(block, _scene[2])
+	else:
+		var c := city_view.block_centre_units(block)
+		top = city_view.world(c.x, c.y)
+	return [city_view.global_position + city_view.to_screen(top), city_view.get_global_rect().grow(-EDGE)]
 
 
 ## The week is over: hand the screen to the newspaper.
 func _end_week() -> void:
 	_set_reporting(false)
 	speaker.clear()
+	_scene = []
+	city_view.stage.clear()
+	if not _view_before.is_empty():
+		city_view.look_at_units(_view_before[0], _view_before[1])
+		_view_before = []
 	planning.visible = false
 	paper.present(pane.last_week, city_view)
 
@@ -1116,7 +1199,9 @@ func _on_heat_event(gang_id: String, log: Dictionary) -> void:
 		## In the order they were added above.
 		var kinds := ["indicted", "raided", "arrested"].filter(func(k): return log.get("attrition_lost", 0) > 0 if k == "arrested" else log.get(k, false))
 		for i in kinds.size():
-			_heat_news[_heat_news.size() - kinds.size() + i].merge({"action": "police", "outcome": kinds[i],
+			var hq := Goals.headquarters()
+			var where: Array = log.get("raided_lot", []) if kinds[i] == "raided" else ([hq[0].block_id, hq[1]] if not hq.is_empty() else [])
+			_heat_news[_heat_news.size() - kinds.size() + i].merge({"action": "police", "outcome": kinds[i], "where": where,
 				"people": log.get("arrested_ids", []) if kinds[i] == "arrested" else []})
 
 

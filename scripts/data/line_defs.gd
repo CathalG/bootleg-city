@@ -311,6 +311,17 @@ const OUTCOMES := {
 		"victim": {"neutral": ["Customers are asking who died and left us money.", "I've never seen the place so full."]}}},
 }
 
+## What rival gangs do to you: "messenger" is one of your own, "victim" whoever
+## has the place. {rival} is the gang.
+const RIVALS := {
+	"siege": {
+		"took": {"messenger": ["{rival} took the place, boss. We couldn't hold it.", "They came with everything, boss. It's {rival}'s now."]},
+		"failed": {"messenger": ["{rival} came for us, boss. They went home lighter.", "Still ours. Tell {rival} to bring more men next time."]}},
+	"squeeze": {"done": {
+		"messenger": ["{rival} are leaning on our people, boss. This one pays them now."],
+		"victim": ["They said you couldn't protect me. And where were you?", "I pay {rival} now. What was I to do?"]}},
+}
+
 ## What the law does to you at the end of a week.
 const POLICE := {
 	"arrested": {

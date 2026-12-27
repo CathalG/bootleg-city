@@ -287,6 +287,7 @@ const GAP := 0.55                  ## cars keep this far behind the one ahead
 var _car_tex := {}
 var _cars: Array[Dictionary] = []  ## {axis: 0 = along u / 1 = along v, line, dir, t, speed, kind}
 var traffic := true
+const VISIT_ZOOM := Vector2(1.7, 2.25)   ## visit(): on arrival, and closed in (under the 1.35x that redraws the city)
 const WALK_SPEED := 0.35           ## lots per second
 const WALKER_HEIGHT := 24.0        ## px at zoom 1: about the roof of a 1920s sedan
 var _walkers: Array[Dictionary] = []
@@ -297,6 +298,8 @@ var harbour: CityHarbour           ## boats on the water behind the docks (scrip
 var outskirts: CityOutskirts       ## the dark city beyond the map's edge (scripts/ui/city_outskirts.gd)
 var orders: OrderMap               ## the week's plan on the map: routes, icons, forts (scripts/ui/order_map.gd)
 var gang: GangMap                   ## the player's people: a face over each (scripts/ui/gang_map.gd)
+var stage: WatchStage              ## the week playing out on the streets (scripts/ui/watch_stage.gd)
+var jolt := Vector2.ZERO           ## the city shaking from a blast, in screen px
 var _routes_layer: Node2D          ## dotted order lines on the ground
 var _routes_over: Node2D           ## the same, faint, over the buildings
 var _dark_layer: Node2D            ## the darkness over the outskirts' ground, and black beyond
@@ -408,6 +411,7 @@ func _ready() -> void:
 	orders = OrderMap.new(self)
 	if ResourceLoader.exists(ART + OrderMap.BAGS_ART + ".png"):
 		_tex[OrderMap.BAGS_ART] = _sprite(ART + OrderMap.BAGS_ART + ".png")
+	stage = WatchStage.new(self)
 	_build_glow()
 	_build_signal_sprites()
 	_build_wire_sprites()
@@ -1041,7 +1045,7 @@ func _block_signature(block: Block, lights_on: bool) -> int:
 	var data := []
 	var trimmed := false
 	for k in block.businesses.size():
-		data.append(block.businesses[k].status)
+		data.append(stage.look_of(block.businesses[k]))
 		if _trimmed(block, k):
 			data.append(block.businesses[k].owner_gang_id)
 			trimmed = true
@@ -1100,7 +1104,7 @@ func _apply_camera() -> void:
 	if _ground_layer == null:
 		return
 	for layer: Node2D in _world_layers():
-		layer.position = pan
+		layer.position = pan + jolt
 		layer.scale = Vector2(zoom, zoom)
 	_update_weather()
 	_ground_layer.modulate = mood["ambient"]
@@ -1645,7 +1649,7 @@ func _place_card() -> void:
 	var b: Business = inspect_block.businesses[inspect_slot]
 	var art := _art_at(inspect_block, inspect_slot)
 	var top := world(lot.x, lot.y)
-	if b.status != Business.Status.DESTROYED and _tex.has(art):
+	if not is_down(inspect_block, inspect_slot) and _tex.has(art):
 		var sr := _lot_rect(inspect_block, inspect_slot, art)
 		top = sr.position + Vector2(sr.size.x * 0.5, 0)
 	var anchor := to_screen(top)
@@ -1796,7 +1800,7 @@ func lot_screen(block: Block, slot: int) -> Vector2:
 ## Top middle of a lot's building in world px, where its pin stands.
 func lot_top(block: Block, slot: int) -> Vector2:
 	var art := _art_at(block, slot)
-	if block.businesses[slot].status != Business.Status.DESTROYED and _tex.has(art):
+	if not is_down(block, slot) and _tex.has(art):
 		var r := _lot_rect(block, slot, art)
 		return r.position + Vector2(r.size.x * 0.5, 0)
 	var c := lot_centre_units(block, slot)
@@ -1989,8 +1993,7 @@ func _pick(s: Vector2) -> Dictionary:
 		if p.y > world(o.x + 3.0, o.y + 3.0).y + UNIT_H or p.y < world(o.x, o.y).y - PICK_RISE:
 			continue
 		for i in range(mini(RING.size(), block.businesses.size())):
-			var b: Business = block.businesses[i]
-			if b.status == Business.Status.DESTROYED:
+			if is_down(block, i):
 				continue
 			var art := _art_at(block, i)
 			if not _tex.has(art):
@@ -2144,6 +2147,31 @@ func glide_to(at: Vector2, z: float) -> void:
 		_camera_moved(), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 
+## Pan to a point of the map (in units), then close in on it slowly for `secs`
+## seconds. travel_secs() is how long the pan takes: longer from across the city.
+func travel_secs(at: Vector2) -> float:
+	return clampf(0.55 + units_at(size * 0.5).distance_to(at) * 0.045, 0.6, 1.5)
+
+
+func visit(at: Vector2, secs: float) -> void:
+	if _glide != null:
+		_glide.kill()
+	var from := to_world(size * 0.5)
+	var to := world(at.x, at.y)
+	var z0 := zoom
+	var look := func(centre: Vector2, z: float):
+		zoom = z
+		_zoom_target = z
+		pan = size * 0.5 - centre * z
+		_camera_moved()
+	_glide = create_tween()
+	_glide.tween_method(func(t: float): look.call(from.lerp(to, t), lerpf(z0, VISIT_ZOOM.x, t)), 0.0, 1.0, travel_secs(at)) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_glide.tween_callback(redraw_all)           ## lines sized for here, so nothing has to redraw during the slow part
+	_glide.tween_method(func(z: float): look.call(to, z), VISIT_ZOOM.x, VISIT_ZOOM.y, maxf(1.0, secs)) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
 ## Drag the map by this many pixels.
 func pan_by(delta: Vector2) -> void:
 	if _glide != null:
@@ -2233,6 +2261,7 @@ func _process(delta: float) -> void:
 		citizens.step(delta)
 		orders.step(delta)
 		gang.step(delta)
+		stage.step(delta)
 		_step_hover(delta)
 		_sort_movers()
 	if _mood_t < 1.0:
@@ -2383,6 +2412,8 @@ func _sort_movers() -> void:
 	orders.each_mover(func(at: Vector2, m: Dictionary, moving: bool):
 		if seen.has_point(world(at.x, at.y)):
 			_gap_movers[_mover_gap(at)].append([at.x + at.y, m, 7 if moving else 8]))
+	stage.each_mover(func(at: Vector2, m: Dictionary):
+		_gap_movers[_mover_gap(at)].append([at.x + at.y, m, 9]))
 	# Deck cars are drawn MOTOR_H above their ground point, so they are culled
 	# by where they appear (by their ground point, the ones near the bottom of
 	# the screen vanished). Cars that overlap on screen go in one gap, the
@@ -2541,6 +2572,7 @@ func _draw_in_gap(m: Array) -> void:
 		6: motorway.draw_car(m[1])
 		3: _draw_signal(m[1])
 		7, 8: orders.draw_mover(m[1])
+		9: stage.draw_mover(m[1])
 		5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(shade(m[1].get("light", 1.0))))
 
 
@@ -2616,6 +2648,7 @@ func _draw_screen_layer() -> void:
 		return
 	_draw_markers()
 	orders.draw_badges(_c)
+	stage.draw_badges(_c)
 	_draw_hover_citizen()
 	if _toast_left > 0.0:
 		var a := clampf(_toast_left, 0.0, 1.0)
@@ -3934,7 +3967,7 @@ func _car_depth(car: Dictionary) -> float:
 ## Where a car is, in units. Trams keep to their track either side of the middle.
 func _car_units(car: Dictionary) -> Vector2:
 	if not car.get("tram", false):
-		return car.get("pos", _car_point(car))
+		return car["pos"] if car.has("pos") else _car_point(car)
 	var side := 1.0 if car["axis"] == 0 else -1.0
 	var lane: float = car["line"] + TRACK_OFFSET * car["dir"] * side
 	if car["axis"] == 0:
@@ -3995,7 +4028,8 @@ func _draw_car(car: Dictionary) -> void:
 func _draw_building(block: Block, i: int, clip := Vector2(-INF, INF), drawer: Block = null) -> void:
 	var b: Business = block.businesses[i]
 	var lot := _lot_units(block, i)
-	if b.status == Business.Status.DESTROYED:
+	var look := stage.look_of(b)
+	if is_down(block, i):
 		if block.is_big():
 			## a big building comes down as a block of rubble (each half by its own block)
 			var o := _origin(drawer if drawer != null else block)
@@ -4038,6 +4072,7 @@ func _draw_building(block: Block, i: int, clip := Vector2(-INF, INF), drawer: Bl
 		var o := 2.5 / zoom
 		for off in [Vector2(-o, 0), Vector2(o, 0), Vector2(0, -o), Vector2(0, o), Vector2(-o, -o), Vector2(o, o), Vector2(-o, o), Vector2(o, -o)]:
 			_blit(_sil[art], Rect2(r.position + off, r.size), flip, _unlit(outline))
+	var wreck := _wreck_tex(look, art)
 	if outline.a <= 0.0 and _trimmed(block, i):
 		var edge := gang_color(b.owner_gang_id)
 		if target_mode and not valid:
@@ -4045,11 +4080,13 @@ func _draw_building(block: Block, i: int, clip := Vector2(-INF, INF), drawer: Bl
 		var t := clampf(TRIM / zoom, 2.0, 8.0)
 		for off in [Vector2(0, -t), Vector2(-t * 0.6, -t * 0.7), Vector2(t * 0.6, -t * 0.7)]:
 			_blit(_sil[art], Rect2(r.position + off, r.size), flip, _unlit(edge))
-	_blit(_tex[art], r, flip, tint * _amb(Color.WHITE))
-	if _sil.has(art) and not block.is_big():
+	_blit(wreck if look == "burnt" else _tex[art], r, flip, tint * _amb(Color.WHITE))
+	if look == "broken" and wreck != null and not block.is_big():
+		_blit(wreck, r, flip, tint * _amb(Color.WHITE))
+	if _sil.has(art) and not block.is_big() and look != "burnt":
 		var cell: Vector2i = RING[i]
 		_alley_wall(_sil[art], r, flip, cell.y < 2, cell.x < 2)
-	if mood["lights"] > 0.01 and _lights.has(art) and _lit(block, i):
+	if mood["lights"] > 0.01 and _lights.has(art) and _lit(block, i) and look == "":
 		_blit(_lights[art], r, flip, Color(5, 1, 1, 1))   ## lit windows: _band_mat fades them with the mood
 	orders.draw_roof(block, i, art, r)
 
@@ -4159,8 +4196,7 @@ func _draw_shadows() -> void:
 	var inset := (1.0 - BUILDING_SCALE) * 0.5
 	for block: Block in grid.blocks.values():
 		for i in range(mini(RING.size(), block.businesses.size())):
-			var b: Business = block.businesses[i]
-			if b.status == Business.Status.DESTROYED:
+			if is_down(block, i):
 				continue
 			var art := _art_at(block, i)
 			if not _tex.has(art):
@@ -4244,6 +4280,26 @@ func _blit(tex: Texture2D, r: Rect2, flip: bool, modulate_color: Color) -> void:
 	_c.draw_set_transform_matrix(base)
 
 
+## Nothing left standing on a lot: rubble, not a burnt-out shell.
+func is_down(block: Block, slot: int) -> bool:
+	var look := stage.look_of(block.businesses[slot])
+	return look == "rubble" or (look == "burnt" and (block.is_big() or _wreck_tex("burnt", _art_at(block, slot)) == null))
+
+
+## A building's wrecked art, made by assets/art/tools/make_wrecks.py: "burnt"
+## stands in for its sprite, "broken" goes over it. Loaded when first needed.
+var _wrecks := {}
+
+
+func _wreck_tex(look: String, art: String) -> Texture2D:
+	if look != "burnt" and look != "broken":
+		return null
+	var path := "%s%s/%s/%s.png" % [ART, art.get_base_dir(), look, art.get_file()]
+	if not _wrecks.has(path):
+		_wrecks[path] = _mip(path) if ResourceLoader.exists(path) else null
+	return _wrecks[path]
+
+
 func _draw_rubble(lot: Vector2) -> void:
 	if not _rubble_art.is_empty():
 		var art := _rubble_art[int(lot.x * 7.0 + lot.y * 13.0) % _rubble_art.size()]
@@ -4319,7 +4375,7 @@ func _draw_markers() -> void:
 			continue
 		for i in range(mini(RING.size(), block.businesses.size())):
 			var b: Business = block.businesses[i]
-			if b.status == Business.Status.NEUTRAL and not marks.has(i):
+			if (b.status == Business.Status.NEUTRAL and not marks.has(i)) or stage.held.has(b.business_id):
 				continue
 			if _trimmed(block, i) and not marks.has(i):
 				continue

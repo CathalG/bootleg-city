@@ -61,7 +61,7 @@ func _check_rules() -> void:
 			if not b.is_police():
 				continue
 			for a in ["intimidate", "torch", "raid", "attack", "open_business", "scout"]:
-				_expect(ActionSystem.business_problem(a, block, i, me, {block.block_id: true}) != "", "%s can't be aimed at a station" % a)
+				_expect(ActionSystem.business_problem(a, block, i, me) != "", "%s can't be aimed at a station" % a)
 			_expect(not TurnManager.extort_valid(block, i, me.gang_id, {block.block_id: true}), "a station can't be squeezed")
 			_expect(Dialogue.role_of(Dialogue.speaker_for(b), b) == "police", "the captain speaks for the station")
 			for o in block.businesses:

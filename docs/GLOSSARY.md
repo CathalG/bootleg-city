@@ -231,6 +231,17 @@ Said when someone is picked. `greet/<who>/<mood>/<number>`
 | Upgrade | done | Francie | | Look at that. You'd nearly pay the prices.<br>It'll earn that back by the summer. |
 | Upgrade | done | the owner | neutral | Customers are asking who died and left us money.<br>I've never seen the place so full. |
 
+## Rival gangs against you
+
+`rival/<event>/<outcome>/<who>/<number>`. {rival} is the gang.
+
+| Event | Outcome | Who | Lines |
+|---|---|---|---|
+| siege | took | your man | {rival} took the place, boss. We couldn't hold it.<br>They came with everything, boss. It's {rival}'s now. |
+| siege | failed | your man | {rival} came for us, boss. They went home lighter.<br>Still ours. Tell {rival} to bring more men next time. |
+| squeeze | done | your man | {rival} are leaning on our people, boss. This one pays them now. |
+| squeeze | done | the owner | They said you couldn't protect me. And where were you?<br>I pay {rival} now. What was I to do? |
+
 ## The police
 
 `police/<event>/<who>/<number>`

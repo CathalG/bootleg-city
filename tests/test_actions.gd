@@ -481,6 +481,8 @@ func _takeovers(far: Block, slot: int) -> void:
 		b.scouted_until.clear()
 		b.racket_id = ""
 	for type in BusinessDefs.TABLE:
+		if type == Business.EconType.POLICE_STATION:
+			continue
 		_expect(not RacketDefs.fitting(type).is_empty(), "a %s can hold a racket" % BusinessDefs.display_name(type).to_lower())
 
 	# Who it can be aimed at
@@ -668,9 +670,12 @@ func _check_booze(me: GangData) -> void:
 	still[1].racket_level = 2
 	_expect(Booze.output_of(still[1]) == 6, "an upgraded still makes more")
 	still[1].racket_level = 1
-	still[1].racket_seen_on = gs.current_turn - RacketCare.GRACE - 5
+	var now: int = gs.current_turn
+	gs.current_turn = now + RacketCare.GRACE + 5
+	still[1].racket_seen_on = now
 	_expect(Booze.output_of(still[1]) == 1, "a forgotten one makes very little")
 	still[1].racket_seen_on = -1
+	gs.current_turn = now
 	_expect(_income(still) == 0 and RacketDefs.weekly_worth(still[1], still[0], gs.grid) == 3 * 80 + 75, "a still that only supplies you gets the credit for it")
 	bar[1].racket_level = 2
 	book = Booze.ledger(me.gang_id, gs.grid)
