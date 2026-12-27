@@ -14,7 +14,8 @@ class_name Population
 ##      live elsewhere in the city.
 ##   5. Jobs: working people fill the owner and staff posts of the businesses
 ##      (closest home first, own community preferred); the rest get era jobs
-##      off the map (docks, factories, the police force, domestic service).
+##      off the map (docks, factories, domestic service). Policemen are posted
+##      to the stations (PoliceForce).
 ##   6. Attributes (brains, fists, nerve...) from age, traits and job; a
 ##      business's resistance to extortion then comes from its owner.
 
@@ -28,6 +29,8 @@ var home_capacity_by_business: Dictionary = {}  ## residence business_id -> peop
 var residents_by_business: Dictionary = {}      ## business_id -> Array[int]
 var staff_by_business: Dictionary = {}          ## business_id -> Array[int] (owner not included)
 var owner_by_business: Dictionary = {}          ## business_id -> int
+
+var police: PoliceForce                         ## the stations, their officers and beats
 
 var _grid: CityGrid
 var _rng := RandomNumberGenerator.new()
@@ -51,6 +54,8 @@ func generate(grid: CityGrid, new_seed: int, target: int = PopulationDefs.DEFAUL
 	_fill_homes(target)
 	_link_grown_children()
 	_assign_jobs()
+	police = PoliceForce.new()
+	police.build(grid, self)
 	_roll_attributes()
 	_apply_owner_resistance()
 
@@ -233,7 +238,7 @@ func _standouts_line(ids: Array) -> String:
 	var picks: Array = []
 	for id in ids:
 		var p := people[id]
-		if p.age < 16 or p.age > 60:
+		if p.age < 16 or p.age > 60 or police.is_officer(id):
 			continue
 		var role := p.best_role()
 		if p.role_score(role) >= 7.0:

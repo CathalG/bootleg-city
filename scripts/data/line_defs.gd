@@ -144,6 +144,7 @@ const ACCEPT := {
 	"kill": ["You're sure? Then don't tell me {his} kids' names.", "{He} won't see the weekend."],
 	"raid": ["In, out, and nobody's a hero.", "I'll bring a big bag."],
 	"attack": ["Every man we've got? About time.", "Tell the boys to say their prayers and load up."],
+	"takeover": ["I'll bring the deed. {He} can bring the pen.", "Tell {him} to pack a bag. Or don't."],
 	"scout": ["I'll sit across the road with a paper.", "{He} won't sneeze without me writing it down."],
 	"fortify": ["Sandbags and coffee. We're not going anywhere.", "Nobody gets through that door."],
 	"patrol": ["We'll stretch our legs and show our faces.", "A nice walk. With company."],
@@ -239,6 +240,18 @@ const OUTCOMES := {
 		"failed": {
 			"doer": ["{He} had a shotgun under the counter! Back in the car!", "Who keeps a gun behind the bread?"],
 			"victim": ["Come back any time. I've got the other barrel.", "Run! Go on, run, you cowards!"]},
+		"police": {
+			"doer": ["Cops! Out the back, out the back!", "Nobody knows us on that street, boss. Somebody rang the precinct before we'd our hats off."],
+			"victim": ["Officer! Over here! That's them!", "The police come when I call. Remember that."]},
+		"rivals": {
+			"doer": ["There were men sitting inside, boss, and they weren't customers.", "That place is spoken for. They made sure we knew it."],
+			"victim": ["You see? This is what I pay them for.", "My friends in the back would like a word with you."]},
+		"neighbours": {
+			"doer": ["The whole street came out, boss. Rolling pins, the lot.", "I can't shoot a grandmother. We left."],
+			"victim": ["That's my neighbors out there. All of them. Now get out.", "You picked the wrong street, mister."]},
+		"empty": {
+			"doer": ["Eleven cents and a button, boss. That was the till.", "{He}'d been to the bank already. We were an hour late."],
+			"victim": ["Look all you like. It went to the bank this morning.", "You're robbing me? Get in line behind the landlord."]},
 		"own_kept": {
 			"doer": ["Robbed one of our own. {He} took it as a lesson."],
 			"victim": ["But I pay you! All right. All right. I understand."]},
@@ -255,6 +268,19 @@ const OUTCOMES := {
 		"failed": {
 			"doer": ["Too many of them! Fall back!", "They were waiting for us, boss. We lost good men."],
 			"victim": ["That all you brought? Send flowers next time.", "Crawl home and tell them how it went."]}},
+	"takeover": {
+		"took": {
+			"doer": ["{He}'s on the sidewalk and we're behind the counter.", "Changed the locks already, boss."],
+			"victim": {
+				"afraid": ["Let me get my coat. Please, just my coat.", "Take the keys. Take them. I never want to see the place again."],
+				"aggressive": ["My name's over that door! You hear me? Mine!", "Enjoy it. I'll be back with a crowbar."],
+				"respectful": ["I'd have sold to you, {boss}. You only had to ask."]}},
+		"signed": {
+			"doer": ["{He} signed. Didn't even read it.", "Not a hand laid on {him}. {He} had the pen out before I sat down."],
+			"victim": ["There. It's signed. Now will you leave us be?", "It's only a building. That's what I'll tell the family. It's only a building."]},
+		"failed": {
+			"doer": ["We got as far as the door, boss. Then the door hit back.", "{He}'s barricaded in. We'll have to wear {him} down first."],
+			"victim": ["You'll carry me out of here in a box, and not today!", "Tell your boss it's not for sale, and it's not for stealing."]}},
 	"scout": {"done": {
 		"doer": ["I know when {he} opens, when {he} shuts and where {he} sleeps.", "Sat there all week. I could draw you the place."]}},
 	"fortify": {"done": {
@@ -285,6 +311,17 @@ const OUTCOMES := {
 		"victim": {"neutral": ["Customers are asking who died and left us money.", "I've never seen the place so full."]}}},
 }
 
+## What rival gangs do to you: "messenger" is one of your own, "victim" whoever
+## has the place. {rival} is the gang.
+const RIVALS := {
+	"siege": {
+		"took": {"messenger": ["{rival} took the place, boss. We couldn't hold it.", "They came with everything, boss. It's {rival}'s now."]},
+		"failed": {"messenger": ["{rival} came for us, boss. They went home lighter.", "Still ours. Tell {rival} to bring more men next time."]}},
+	"squeeze": {"done": {
+		"messenger": ["{rival} are leaning on our people, boss. This one pays them now."],
+		"victim": ["They said you couldn't protect me. And where were you?", "I pay {rival} now. What was I to do?"]}},
+}
+
 ## What the law does to you at the end of a week.
 const POLICE := {
 	"arrested": {
@@ -292,6 +329,83 @@ const POLICE := {
 		"police": ["In the wagon, sunshine.", "You're pinched. Mind your head."]},
 	"raided": {"police": ["This is a raid! Everybody against the wall!", "Padlock it. All of it."]},
 	"indicted": {"police": ["{boss}? You'd better come with us."]},
+}
+
+## Word from a racket your crews have stopped visiting (RacketCare), for each
+## RacketDefs id. {gang} is the nearest rival; every list needs a line without it.
+const NEGLECT := {
+	"speakeasy": {
+		"slipping": ["You got to start showing your face in this bar. Half of them are drinking on the cuff. I think I even saw one of {gang} at the back table.",
+			"Fellas are bringing their own bottles in, {boss}. Nobody's here to tell them no."],
+		"fading": ["I poured four drinks tonight, {boss}, and two were mine."]},
+	"moonshine_still": {
+		"slipping": ["Nobody's been by the still in weeks. Jars are walking off, and I'm not a big man, {boss}.",
+			"One of {gang} was sniffing round the still. Said he liked the smell."],
+		"fading": ["The mash has turned and the fire's out. Send somebody, or I'm pouring it down the drain."]},
+	"brewery": {
+		"slipping": ["Barrels are going out the side door, {boss}, and not to our customers.",
+			"One of {gang} had a tour of the vats. I don't know who let him in. Nobody's here to stop him."],
+		"fading": ["The vats are cold and the brewer's looking for honest work."]},
+	"distillery": {
+		"slipping": ["The men are watering the good stuff, {boss}, and drinking the difference. They need to see you.",
+			"One of {gang} wanted to know how many cases we run. He knew already."],
+		"fading": ["Not a drop this week. Copper that size makes an awful lonely sound."]},
+	"rum_running": {
+		"slipping": ["The boats come in and nobody's here to count the crates, {boss}. So the crates come up short.",
+			"One of {gang} was waving a lantern on our stretch of water. A boat went to him."],
+		"fading": ["No boats tonight, nor last night. The skippers think we've shut."]},
+	"import_ring": {
+		"slipping": ["The customs man wants his envelope from a face he knows, {boss}. He hasn't seen one in weeks.",
+			"A cargo was signed for by {gang}. Our cargo, our pier."],
+		"fading": ["The ships tie up at somebody else's pier now, {boss}. I just watch them."]},
+	"card_games": {
+		"slipping": ["You got to start showing your face around this card game. People are stopping to pay. I think I even saw one of {gang} over here.",
+			"They're playing on promises, {boss}. A promise is no good to the house."],
+		"fading": ["It's two old fellas playing for matches now, {boss}."]},
+	"dice_games": {
+		"slipping": ["Somebody's brought his own dice, {boss}, and nobody's here to check them.",
+			"One of {gang} was holding the stakes last night. Our stakes."],
+		"fading": ["The blanket's rolled up. They shoot craps down the street now."]},
+	"gambling_den": {
+		"slipping": ["The big losers have noticed nobody comes to collect, {boss}. They're losing bigger.",
+			"One of {gang} stood by the wheel all evening, counting. He wasn't counting his chips."],
+		"fading": ["The wheel hasn't turned since Tuesday. I dust it."]},
+	"numbers_racket": {
+		"slipping": ["The runners are coming in light, {boss}. They know nobody's checking the slips.",
+			"Two of my runners are carrying slips for {gang} as well. They didn't even hide it."],
+		"fading": ["I had nine bets today. My own mother plays somewhere else."]},
+	"prizefight_ring": {
+		"slipping": ["The fighters want to know who's paying them, {boss}. So do I. Come and stand ringside.",
+			"One of {gang} told my best boy when to fall down. He fell down."],
+		"fading": ["No crowd, no purse, no fighters. It's just a rope and a floor."]},
+	"casino": {
+		"slipping": ["The dealers are dealing to their cousins, {boss}. A place like this wants watching.",
+			"One of {gang} took the good table and asked for the manager. I said you were busy."],
+		"fading": ["The carriage trade's gone home, {boss}. I've sent the band home too."]},
+	"brothel": {
+		"slipping": ["My girls want a man on the door, {boss}, and there hasn't been one in weeks.",
+			"One of {gang} offered to mind the house for me. I didn't care for how he said it."],
+		"fading": ["Three rooms empty and the rest packing. I can't keep a house nobody protects."]},
+	"grifters": {
+		"slipping": ["The boys are working the crowds, {boss}, and keeping the lot. Who's to stop them?",
+			"My best dip is showing his takings to {gang} now. Says at least they turn up."],
+		"fading": ["There's one lad left on the corner, and I think he's robbing us."]},
+	"counterfeit_press": {
+		"slipping": ["Fellas are taking samples home, {boss}. Then spending them. Come and put a scare in somebody.",
+			"One of {gang} asked me what I print. I said wedding cards. He laughed too long."],
+		"fading": ["Out of ink, out of paper, and the printer's gone back to wedding cards."]},
+	"loan_shark": {
+		"slipping": ["They owed six by Friday, {boss}. It's Monday, and nobody's scared.",
+			"Folks are paying off {gang} first and us after. They know who'll come knocking."],
+		"fading": ["The book's full of names and the drawer's empty, {boss}."]},
+	"insider_trading": {
+		"slipping": ["Our friends on the exchange have stopped ringing, {boss}. They like to be taken to lunch.",
+			"I hear one of {gang} is getting the tips before we do. That's rather the whole business."],
+		"fading": ["I read it in the paper this morning, {boss}, same as everybody else."]},
+	"teamsters": {
+		"slipping": ["The drivers are missing their dues, {boss}. They say the union's never at the union hall.",
+			"One of {gang} stood on a truck and made a speech. They clapped."],
+		"fading": ["The hall's empty and the trucks are rolling without us."]},
 }
 
 ## People who speak for a place rather than being one citizen: name -> face

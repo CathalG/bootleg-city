@@ -36,6 +36,7 @@ const ECON_ART := {
 	"OFFICE": "sheet-06/gang-hq-social-club",
 	"WAREHOUSE": "landmarks/dock-warehouse-1",
 	"CHURCH": "landmarks/church", "FACTORY": "landmarks/factory", "DOCK_SHED": "landmarks/pier-warehouse",
+	"POLICE_STATION": "police/station",
 }
 ## Business types with more than one look: each building picks one by its id.
 const ECON_VARIANTS := {
@@ -152,6 +153,10 @@ const ROAD_KERB := Vector2(0.069, 0.931)
 ## The two tram tracks' centres across the tram piece.
 const TRAM_TRACKS := Vector2(0.203, 0.784)
 
+const RACKET_PIN := 1.6            ## pin sizes beside a plain front's
+const PAYING_PIN := 0.85
+const TRIM := 2.6                  ## screen px of colour along a paying business's roof edge
+
 signal view_moved   ## zoom or pan changed: what is under the mouse may have changed
 
 var grid: CityGrid
@@ -189,6 +194,11 @@ var show_turf := true:             ## the painted territory; map overlays with t
 		if _wash_layer != null:
 			_wash_layer.visible = v
 			_edges_layer.visible = v
+			_pools_layer.visible = v
+			_beams_layer.visible = v
+## How a business that only pays you is marked: a line of its gang's colour
+## along the top edge of its roof, or (false) a round button over it.
+var paying_trim := true
 var block_tint := {}               ## block_id -> Color painted over the block (map overlays)
 var _glide: Tween
 var _fitted := false
@@ -277,6 +287,7 @@ const GAP := 0.55                  ## cars keep this far behind the one ahead
 var _car_tex := {}
 var _cars: Array[Dictionary] = []  ## {axis: 0 = along u / 1 = along v, line, dir, t, speed, kind}
 var traffic := true
+const VISIT_ZOOM := Vector2(1.7, 2.25)   ## visit(): on arrival, and closed in (under the 1.35x that redraws the city)
 const WALK_SPEED := 0.35           ## lots per second
 const WALKER_HEIGHT := 24.0        ## px at zoom 1: about the roof of a 1920s sedan
 var _walkers: Array[Dictionary] = []
@@ -286,6 +297,9 @@ var motorway: CityMotorway         ## the elevated motorway and its traffic (scr
 var harbour: CityHarbour           ## boats on the water behind the docks (scripts/ui/city_harbour.gd)
 var outskirts: CityOutskirts       ## the dark city beyond the map's edge (scripts/ui/city_outskirts.gd)
 var orders: OrderMap               ## the week's plan on the map: routes, icons, forts (scripts/ui/order_map.gd)
+var gang: GangMap                   ## the player's people: a face over each (scripts/ui/gang_map.gd)
+var stage: WatchStage              ## the week playing out on the streets (scripts/ui/watch_stage.gd)
+var jolt := Vector2.ZERO           ## the city shaking from a blast, in screen px
 var _routes_layer: Node2D          ## dotted order lines on the ground
 var _routes_over: Node2D           ## the same, faint, over the buildings
 var _dark_layer: Node2D            ## the darkness over the outskirts' ground, and black beyond
@@ -305,6 +319,12 @@ var _hover_citizen := {}           ## the citizen under the mouse, for the name 
 var _hover_wait := 0.0
 var _gap_movers := []              ## gap index -> [[depth, thing, kind 0 car / 1 walker / 2 prop], ...], rebuilt each frame
 var _seen_last := Rect2()
+var _gap_static := []              ## gap index -> the things in it that never move, near the screen, back to front
+var _gap_signals := {}             ## gaps with a traffic light among them
+var _static_all := []              ## every such thing: [gap, [depth, thing, kind], rect in world px to look for on screen]
+var _static_for := []              ## what _static_all was built from
+var _static_seen := Rect2()        ## the part of the map _gap_static covers
+var _lights_were_on := false
 var _prop_list := []
 var _props_for: CityGrid = null
 
@@ -329,6 +349,9 @@ var _shadow_layer: Node2D         ## building shadows: faded by modulate, re-rec
 var _lamp_layer: Node2D           ## pools of lamp light: faded by modulate
 var _shade_sig := []               ## what the shadow and lamp layers were last drawn from
 var _edges_layer: Node2D          ## territory border lines, over the buildings (same paint, edge mode)
+var _beams := RacketBeams.new()    ## the light over every racket
+var _pools_layer: Node2D          ## its glow on the ground, under the buildings
+var _beams_layer: Node2D          ## the beams, over the buildings
 var _ground_dirty := true          ## streets only change with mood, zoom or a new grid
 var _screen_layer: Control         ## markers, toast, cursor badge: screen space, cheap
 var _drawn_zoom := 0.0             ## zoom the world layers' line widths were drawn for
@@ -384,9 +407,11 @@ func _ready() -> void:
 		var look := citizens.load_sheet(ART + "gangsters/%s-1-any.png" % g)
 		if not look.is_empty():
 			_gang_looks.append(look)
+	citizens.add_gang_looks(_gang_looks)
 	orders = OrderMap.new(self)
 	if ResourceLoader.exists(ART + OrderMap.BAGS_ART + ".png"):
 		_tex[OrderMap.BAGS_ART] = _sprite(ART + OrderMap.BAGS_ART + ".png")
+	stage = WatchStage.new(self)
 	_build_glow()
 	_build_signal_sprites()
 	_build_wire_sprites()
@@ -426,6 +451,7 @@ func _ready() -> void:
 	_lamp_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_wash_layer = _make_layer(_draw_wash_layer)
 	_wash_layer.material = _turf.fill_mat
+	_pools_layer = _make_layer(_draw_pools_layer)
 	_marks_layer = _make_layer(_draw_marks_layer)
 	_marks_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_routes_layer = _make_layer(func(): orders.draw_lines(_routes_layer, false))
@@ -442,8 +468,12 @@ func _ready() -> void:
 	add_child(_bands_holder)
 	_edges_layer = _make_layer(_draw_edges_layer)
 	_edges_layer.material = _turf.edge_mat
+	_beams_layer = _make_layer(_draw_beams_layer)
+	_beams_layer.material = _beams.material
 	_routes_over = _make_layer(func(): orders.draw_lines(_routes_over, true))
 	_screen_layer = _make_screen_layer(_draw_screen_layer)
+	gang = GangMap.new(self)
+	add_child(gang)
 	_build_weather()
 	_build_perf()
 	resized.connect(_on_resized)
@@ -938,11 +968,12 @@ static func shade(l: float) -> Color:
 
 
 func _world_layers() -> Array[Node2D]:
-	var out: Array[Node2D] = [_ground_layer, _harbour_layer, _shadow_layer, _lamp_layer, _wash_layer, _marks_layer, _routes_layer,
+	var out: Array[Node2D] = [_ground_layer, _harbour_layer, _shadow_layer, _lamp_layer, _wash_layer, _pools_layer, _marks_layer, _routes_layer,
 			_dark_layer, _far_layer]
 	out.append_array(_band_layers)
 	out.append_array(_gap_layers)
 	out.append(_edges_layer)
+	out.append(_beams_layer)
 	out.append(_routes_over)
 	return out
 
@@ -975,6 +1006,7 @@ func _redraw_all() -> void:
 		redraw_orders()
 		_ensure_bands()
 		var lights_on: bool = mood["lights"] > 0.01
+		_lights_were_on = lights_on
 		for block: Block in grid.blocks.values():
 			var item: Node2D = _block_items.get(block.block_id)
 			if item == null:
@@ -996,6 +1028,8 @@ func _redraw_all() -> void:
 		if repaint or first:
 			_wash_layer.queue_redraw()
 			_edges_layer.queue_redraw()
+		_beams.update(grid)
+		_redraw_beams()
 		_apply_camera()
 
 
@@ -1009,14 +1043,18 @@ func _block_signature(block: Block, lights_on: bool) -> int:
 			focus_slot if id == focus_block_id else -9, valid_slots.get(id, []),
 			inspect_slot if inspect_block == block else -9]
 	var data := []
+	var trimmed := false
 	for k in block.businesses.size():
-		data.append(block.businesses[k].status)
+		data.append(stage.look_of(block.businesses[k]))
+		if _trimmed(block, k):
+			data.append(block.businesses[k].owner_gang_id)
+			trimmed = true
 		data.append(_art_at(block, k) if k < RING.size() else "")
 	data.append(orders.roof_state(id))
 	var d := hash(data)
 	_block_data[id] = d
 	var parts := [d, hl, lights_on, target_mode, block_aim]
-	if hl != [false, -9, -9, [], -9]:
+	if trimmed or hl != [false, -9, -9, [], -9]:
 		parts.append(snappedf(log(zoom), 0.3))   ## outline thickness is drawn for the zoom
 	return hash(parts)
 
@@ -1035,6 +1073,11 @@ func _update_shade() -> void:
 		_shade_sig = sig
 		_shadow_layer.queue_redraw()
 		_lamp_layer.queue_redraw()
+
+
+func _redraw_beams() -> void:
+	_pools_layer.queue_redraw()
+	_beams_layer.queue_redraw()
 
 
 ## Only the screen-space bits changed (cursor badge, toast).
@@ -1061,11 +1104,12 @@ func _apply_camera() -> void:
 	if _ground_layer == null:
 		return
 	for layer: Node2D in _world_layers():
-		layer.position = pan
+		layer.position = pan + jolt
 		layer.scale = Vector2(zoom, zoom)
 	_update_weather()
 	_ground_layer.modulate = mood["ambient"]
 	_screen_layer.queue_redraw()
+	gang.queue_redraw()
 	if _card != null and _card.visible:
 		_place_card()
 
@@ -1605,7 +1649,7 @@ func _place_card() -> void:
 	var b: Business = inspect_block.businesses[inspect_slot]
 	var art := _art_at(inspect_block, inspect_slot)
 	var top := world(lot.x, lot.y)
-	if b.status != Business.Status.DESTROYED and _tex.has(art):
+	if not is_down(inspect_block, inspect_slot) and _tex.has(art):
 		var sr := _lot_rect(inspect_block, inspect_slot, art)
 		top = sr.position + Vector2(sr.size.x * 0.5, 0)
 	var anchor := to_screen(top)
@@ -1756,7 +1800,7 @@ func lot_screen(block: Block, slot: int) -> Vector2:
 ## Top middle of a lot's building in world px, where its pin stands.
 func lot_top(block: Block, slot: int) -> Vector2:
 	var art := _art_at(block, slot)
-	if block.businesses[slot].status != Business.Status.DESTROYED and _tex.has(art):
+	if not is_down(block, slot) and _tex.has(art):
 		var r := _lot_rect(block, slot, art)
 		return r.position + Vector2(r.size.x * 0.5, 0)
 	var c := lot_centre_units(block, slot)
@@ -1822,6 +1866,8 @@ func _flipped(block: Block, slot: int) -> bool:
 	if block.is_big():
 		return false
 	var side := lot_side(block, slot)
+	if block.businesses[slot].is_police():
+		return false                     ## its sign has to read
 	if slot == 4 and block.shape == Block.Shape.STREET:
 		## the near corner fronts two streets: either way round is right
 		return absi(hash([block.block_id, "corner"])) % 2 == 1
@@ -1947,8 +1993,7 @@ func _pick(s: Vector2) -> Dictionary:
 		if p.y > world(o.x + 3.0, o.y + 3.0).y + UNIT_H or p.y < world(o.x, o.y).y - PICK_RISE:
 			continue
 		for i in range(mini(RING.size(), block.businesses.size())):
-			var b: Business = block.businesses[i]
-			if b.status == Business.Status.DESTROYED:
+			if is_down(block, i):
 				continue
 			var art := _art_at(block, i)
 			if not _tex.has(art):
@@ -2017,6 +2062,8 @@ func blocks_between(a: Vector2, b: Vector2) -> Array[Block]:
 func fit_city() -> void:
 	if grid == null or size.x < 10.0:
 		return
+	if _glide != null:
+		_glide.kill()
 	var n := _span()
 	var map_w := n * UNIT_W
 	var map_h := n * UNIT_H
@@ -2037,6 +2084,8 @@ func _on_resized() -> void:
 
 ## Put the camera on a point of the map (in units) at a zoom, at once.
 func look_at_units(at: Vector2, z: float) -> void:
+	if _glide != null:
+		_glide.kill()
 	zoom = clampf(z, 0.15, 2.0)
 	_zoom_target = zoom
 	pan = size * 0.5 - world(at.x, at.y) * zoom
@@ -2054,7 +2103,7 @@ func photograph(at: Vector2, z: float, px: Vector2) -> Image:
 		_glide.kill()
 	var was_zoom := zoom
 	var was_pan := pan
-	var extras: Array = [_wash_layer, _marks_layer, _routes_layer, _routes_over, _edges_layer, _screen_layer]
+	var extras: Array = [_wash_layer, _pools_layer, _marks_layer, _routes_layer, _routes_over, _edges_layer, _beams_layer, _screen_layer, gang]
 	extras = extras.filter(func(layer): return layer.visible)
 	for layer in extras:
 		layer.visible = false
@@ -2096,6 +2145,31 @@ func glide_to(at: Vector2, z: float) -> void:
 		_zoom_target = zoom
 		pan = size * 0.5 - from.lerp(to, t) * zoom
 		_camera_moved(), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+## Pan to a point of the map (in units), then close in on it slowly for `secs`
+## seconds. travel_secs() is how long the pan takes: longer from across the city.
+func travel_secs(at: Vector2) -> float:
+	return clampf(0.55 + units_at(size * 0.5).distance_to(at) * 0.045, 0.6, 1.5)
+
+
+func visit(at: Vector2, secs: float) -> void:
+	if _glide != null:
+		_glide.kill()
+	var from := to_world(size * 0.5)
+	var to := world(at.x, at.y)
+	var z0 := zoom
+	var look := func(centre: Vector2, z: float):
+		zoom = z
+		_zoom_target = z
+		pan = size * 0.5 - centre * z
+		_camera_moved()
+	_glide = create_tween()
+	_glide.tween_method(func(t: float): look.call(from.lerp(to, t), lerpf(z0, VISIT_ZOOM.x, t)), 0.0, 1.0, travel_secs(at)) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_glide.tween_callback(redraw_all)           ## lines sized for here, so nothing has to redraw during the slow part
+	_glide.tween_method(func(z: float): look.call(to, z), VISIT_ZOOM.x, VISIT_ZOOM.y, maxf(1.0, secs)) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 ## Drag the map by this many pixels.
@@ -2159,6 +2233,8 @@ func _process(delta: float) -> void:
 	_step_zoom(delta)
 	_step_moved(delta)
 	_turf.step(delta)                 ## a change of territory spreading (shader parameters only)
+	if _beams.step(delta):
+		_redraw_beams()
 	if traffic and grid != null:
 		_ensure_bands()
 		if _cars.is_empty():
@@ -2184,6 +2260,8 @@ func _process(delta: float) -> void:
 			_harbour_layer.queue_redraw()
 		citizens.step(delta)
 		orders.step(delta)
+		gang.step(delta)
+		stage.step(delta)
 		_step_hover(delta)
 		_sort_movers()
 	if _mood_t < 1.0:
@@ -2193,11 +2271,15 @@ func _process(delta: float) -> void:
 		# the GPU-side light every frame, and re-records the layers that bake the
 		# light in (trees, markers) twice a second, so the cycle costs next to nothing.
 		_mood_redraw += delta
-		if _mood_ease < 5.0 or _mood_t >= 1.0 or _mood_redraw > 0.5:
-			_mood_redraw = 0.0
-			redraw_all()
+		var lights_on: bool = mood["lights"] > 0.01
+		if _mood_ease < 5.0 or _mood_t >= 1.0 or lights_on != _lights_were_on:
+			redraw_all()                       ## (windows lighting up or going out re-record the buildings)
 		else:
 			_apply_mood_light()
+			if _mood_redraw > 0.5:
+				_mood_redraw = 0.0
+				for layer in _gap_layers:
+					layer.queue_redraw()
 	elif cycle_on and grid != null:
 		_cycle_hold += delta
 		if _cycle_hold >= CYCLE_HOLD:
@@ -2279,6 +2361,16 @@ func _draw_wash_layer() -> void:
 		_draw_territory_wash()
 
 
+func _draw_pools_layer() -> void:
+	if grid != null:
+		_beams.draw_pools(_pools_layer, self, _glow)
+
+
+func _draw_beams_layer() -> void:
+	if grid != null:
+		_beams.draw(_beams_layer, self)
+
+
 func _draw_shadow_layer() -> void:
 	_c = _shadow_layer
 	if grid != null:
@@ -2311,7 +2403,7 @@ func _sort_movers() -> void:
 		if seen.has_point(world(at.x, at.y)):
 			_gap_movers[_mover_gap(at)].append([at.x + at.y, w, 1])
 	for w in citizens.walkers:
-		if w["state"] == "ride" or w["gone"]:
+		if w["state"] == "ride" or w["gone"] or orders.is_out(w["pid"]):
 			continue
 		var at: Vector2 = w["pos"]
 		if seen.has_point(world(at.x, at.y)):
@@ -2320,26 +2412,8 @@ func _sort_movers() -> void:
 	orders.each_mover(func(at: Vector2, m: Dictionary, moving: bool):
 		if seen.has_point(world(at.x, at.y)):
 			_gap_movers[_mover_gap(at)].append([at.x + at.y, m, 7 if moving else 8]))
-	# Street trees, lamps and benches stand in the same gaps as the traffic and
-	# are sorted with it, so a car in front of a tree is drawn in front of it.
-	var tall := seen.grow(UNIT_W * 1.5)
-	for prop in _props():
-		var g: int = prop.get("gap", -1)
-		if g < 0:
-			continue
-		var at: Vector2 = prop["at"]
-		if tall.has_point(world(at.x, at.y)):
-			_gap_movers[mini(g, gaps - 1)].append([at.x + at.y, prop, 2])
-	# Overhead tram wires and their poles (static, like the props).
-	for item: Array in _overhead():
-		var r: Rect2 = item[3]
-		if tall.intersects(r):
-			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5 if item[2].has("tex") else 2])
-	# The elevated motorway: deck pieces and piers (static), and the cars on it.
-	for item: Array in motorway.items():
-		var r: Rect2 = item[3]
-		if tall.intersects(r):
-			_gap_movers[mini(item[0], gaps - 1)].append([item[1], item[2], 5])
+	stage.each_mover(func(at: Vector2, m: Dictionary):
+		_gap_movers[_mover_gap(at)].append([at.x + at.y, m, 9]))
 	# Deck cars are drawn MOTOR_H above their ground point, so they are culled
 	# by where they appear (by their ground point, the ones near the bottom of
 	# the screen vanished). Cars that overlap on screen go in one gap, the
@@ -2360,36 +2434,77 @@ func _sort_movers() -> void:
 			if d[2] > c[2] and absf(d[3].x - c[3].x) < reach_x and absf(d[3].y - c[3].y) < reach_y:
 				c[2] = d[2]
 		_gap_movers[c[2]].append([c[0], c[1], 6])
-	# Traffic lights: a post on two corners of each lit junction, one for each direction.
-	for j: Vector2i in _signal_list():
-		for axis in 2:
-			var at := _signal_at(j, axis)
-			if seen.has_point(world(at.x, at.y)):
-				_gap_movers[_mover_gap(at)].append([at.x + at.y, [j, axis, at], 3])
+	var fresh := _sort_statics(seen, gaps)
 	var moved := seen != _seen_last
 	_seen_last = seen
 	var busy := {}
 	for k in gaps:
 		var list: Array = _gap_movers[k]
-		if list.is_empty():
+		if list.is_empty() and _gap_static[k].is_empty():
 			continue
 		if list.size() > 1:
 			list.sort_custom(func(a, b): return a[0] < b[0])
-		var live := moved
-		for m in list:
-			if m[2] != 2 and m[2] != 5 and m[2] != 8:
-				live = true
-				break
-		# busy: true while a car or walker is in it, false for props alone. A gap
-		# that had traffic last frame redraws once more, or the car that just
-		# left it would stay frozen there (the "popping" cars).
-		busy[k] = _has_mover(list)
-		if live or not _gap_busy.has(k) or _gap_busy[k]:
+		# busy: true while a car, walker or light is in it, false for props alone.
+		# A gap that had traffic last frame redraws once more, or the car that
+		# just left it would stay frozen there (the "popping" cars).
+		busy[k] = _gap_signals.has(k) or _has_mover(list)
+		if busy[k] or (moved and not list.is_empty()) or not _gap_busy.has(k) or _gap_busy[k]:
 			_gap_layers[k].queue_redraw()
 	for k in _gap_busy:
 		if not busy.has(k) and k < gaps:
 			_gap_layers[k].queue_redraw()   ## emptied: clear what it drew last frame
 	_gap_busy = busy
+	if fresh:
+		for layer in _gap_layers:
+			layer.queue_redraw()
+
+
+## The street furniture that shares the gaps with the traffic but never moves:
+## trees, lamps, benches, tram wires, the motorway's deck and piers, traffic
+## lights. Sorted into gaps once and kept until the screen leaves that part of
+## the map (in steps of STATIC_STEP), so a frame only sorts what moves; the two
+## lists are merged as they are drawn. Returns true when it sorted them again.
+const STATIC_STEP := 128.0          ## world px
+func _sort_statics(seen: Rect2, gaps: int) -> bool:
+	var props := _props()
+	var wires := _overhead()
+	var deck := motorway.items()
+	var lights := _signal_list()
+	var made_from := [grid.get_instance_id(), props.size(), wires.size(), deck.size(), lights.size(), gaps]
+	var lo := (seen.position / STATIC_STEP).floor() * STATIC_STEP
+	var hi := (seen.end / STATIC_STEP).ceil() * STATIC_STEP
+	var part := Rect2(lo, hi - lo)
+	if made_from == _static_for and part == _static_seen:
+		return false
+	if made_from != _static_for:
+		_static_for = made_from
+		_static_all.clear()
+		for prop in props:
+			var g: int = prop.get("gap", -1)
+			if g >= 0:
+				var at: Vector2 = prop["at"]
+				_static_all.append([mini(g, gaps - 1), [at.x + at.y, prop, 2], Rect2(world(at.x, at.y), Vector2.ZERO).grow(UNIT_W * 1.5)])
+		for item: Array in wires:
+			_static_all.append([mini(item[0], gaps - 1), [item[1], item[2], 5 if item[2].has("tex") else 2], item[3]])
+		for item: Array in deck:
+			_static_all.append([mini(item[0], gaps - 1), [item[1], item[2], 5], item[3]])
+		# a light's post on two corners of each lit junction, one for each direction
+		for j: Vector2i in lights:
+			for axis in 2:
+				var at := _signal_at(j, axis)
+				_static_all.append([_mover_gap(at), [at.x + at.y, [j, axis, at], 3], Rect2(world(at.x, at.y), Vector2.ZERO).grow(UNIT_W)])
+		_static_all.sort_custom(func(a, b): return a[1][0] < b[1][0])
+	_static_seen = part
+	_gap_signals.clear()
+	_gap_static.resize(gaps)
+	for k in gaps:
+		_gap_static[k] = []
+	for e: Array in _static_all:
+		if part.intersects(e[2], true):
+			_gap_static[e[0]].append(e[1])
+			if e[1][2] == 3:
+				_gap_signals[e[0]] = true
+	return true
 
 
 ## Where junction j's light for traffic along axis stands: on the corner to
@@ -2427,25 +2542,38 @@ func _draw_signal(item: Array) -> void:
 
 static func _has_mover(list: Array) -> bool:
 	for m in list:
-		if m[2] != 2 and m[2] != 5 and m[2] != 8:
+		if m[2] != 8:
 			return true
 	return false
 
 
 func _draw_gap(i: int) -> void:
 	_c = _gap_layers[i]
-	if grid == null or not traffic or i >= _gap_movers.size():
+	if grid == null or not traffic or i >= _gap_movers.size() or i >= _gap_static.size():
 		return
-	for m in _gap_movers[i]:
-		match m[2]:
-			0: _draw_car(m[1])
-			1: _draw_walker(m[1])
-			4: citizens.draw_walker(m[1])
-			6: motorway.draw_car(m[1])
-			3: _draw_signal(m[1])
-			7, 8: orders.draw_mover(m[1])
-			5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(shade(m[1].get("light", 1.0))))
-			_: _draw_prop(m[1])
+	var fixed: Array = _gap_static[i]
+	var n := 0
+	for m: Array in _gap_movers[i]:
+		while n < fixed.size() and fixed[n][0] <= m[0]:
+			_draw_in_gap(fixed[n])
+			n += 1
+		_draw_in_gap(m)
+	while n < fixed.size():
+		_draw_in_gap(fixed[n])
+		n += 1
+
+
+func _draw_in_gap(m: Array) -> void:
+	match m[2]:
+		2: _draw_prop(m[1])
+		0: _draw_car(m[1])
+		1: _draw_walker(m[1])
+		4: citizens.draw_walker(m[1])
+		6: motorway.draw_car(m[1])
+		3: _draw_signal(m[1])
+		7, 8: orders.draw_mover(m[1])
+		9: stage.draw_mover(m[1])
+		5: _blit(m[1]["tex"], m[1]["rect"], m[1]["flip"], _amb(shade(m[1].get("light", 1.0))))
 
 
 ## A diagonal's own layer: the street props in the gap behind it. Its blocks
@@ -2520,6 +2648,7 @@ func _draw_screen_layer() -> void:
 		return
 	_draw_markers()
 	orders.draw_badges(_c)
+	stage.draw_badges(_c)
 	_draw_hover_citizen()
 	if _toast_left > 0.0:
 		var a := clampf(_toast_left, 0.0, 1.0)
@@ -3233,30 +3362,39 @@ func _park_props(block: Block, rng: RandomNumberGenerator) -> void:
 
 
 func _draw_prop(prop: Dictionary) -> void:
-	if prop.has("rect"):
-		_blit(prop["tex"], prop["rect"], prop["flip"], _amb(Color.WHITE))   ## park railings
-		return
+	if not prop.has("rect"):
+		_place_prop(prop)
+	if prop.has("shadow"):
+		_c.draw_texture_rect(_glow, prop["shadow"], false, Color(0.05, 0.07, 0.03, 0.45 * mood.get("shadow", 1.0)))
+	_blit(prop["tex"], prop["rect"], prop["flip"], _amb(prop.get("tint", Color.WHITE)))
+
+
+## Where a prop's sprite goes, worked out the first time it is drawn: "tex",
+## "rect", and for trees "tint" and "shadow". (Park railings come with theirs.)
+func _place_prop(prop: Dictionary) -> void:
 	var tex: Texture2D = _tex[prop["art"]]
 	var w: float = UNIT_W * prop["width"]
 	var h := tex.get_height() * w / tex.get_width()
 	var p := world(prop["at"].x, prop["at"].y)
+	prop["tex"] = tex
 	## "foot": how far down the sprite its ground point sits (0.9 trees, 0.5 for a flat park lot)
 	var foot: float = prop["foot"]
 	if foot < 0.6:
 		## A park lot: its painted ground diamond's bottom corner sits on the square's bottom corner.
 		var bottom := world(prop["at"].x + w / UNIT_W * 0.5, prop["at"].y + w / UNIT_W * 0.5)
-		_blit(tex, Rect2(Vector2(p.x - w * 0.5, bottom.y - h), Vector2(w, h)), prop["flip"], _amb(Color.WHITE))
+		prop["rect"] = Rect2(Vector2(p.x - w * 0.5, bottom.y - h), Vector2(w, h))
 		return
 	if prop.get("shade", false):
 		## soft shadow of the crown, thrown down and right (light from the upper left)
 		var sh := Vector2(w * 0.42, w * 0.2)
 		var c := p + Vector2(w * 0.12, w * 0.02)
-		_c.draw_texture_rect(_glow, Rect2(c - sh, sh * 2.0), false, Color(0.05, 0.07, 0.03, 0.45 * mood.get("shadow", 1.0)))
-	var tint := (Color(0.95, 1.0, 0.9) if prop.get("lush", false) else TREE_TINT) if prop.get("shade", false) else Color.WHITE
-	_blit(tex, Rect2(Vector2(p.x - w * 0.5, p.y - h * foot), Vector2(w, h)), prop["flip"], _amb(tint))
+		prop["shadow"] = Rect2(c - sh, sh * 2.0)
+		prop["tint"] = Color(0.95, 1.0, 0.9) if prop.get("lush", false) else TREE_TINT
+	prop["rect"] = Rect2(Vector2(p.x - w * 0.5, p.y - h * foot), Vector2(w, h))
 
 
-## Hoods walking their turf: two on every owned block, and a few strays.
+## Rival hoods walking their turf: two on every owned block, and a few strays.
+## None on the player's: the gangsters there are real, each with his face over him.
 func _spawn_walkers() -> void:
 	if (_walk.get("dl", []).size() < 4 or _walk.get("ul", []).size() < 4) and _gang_looks.is_empty():
 		return
@@ -3264,6 +3402,8 @@ func _spawn_walkers() -> void:
 	rng.seed = 1931
 	for block: Block in grid.blocks.values():
 		var n := 2 if block.territory_owner_id() != "" else (1 if rng.randf() < 0.25 else 0)
+		if block.territory_owner_id() == GameState.player_gang_id:
+			n = 0
 		for j in n:
 			_walkers.append({"block": block, "p": rng.randf() * 4.0 * _ring_side(),
 					"dir": 1.0 if rng.randf() < 0.5 else -1.0, "phase": rng.randf() * 4.0})
@@ -3690,9 +3830,17 @@ func _room_ahead(car: Dictionary, delta: float) -> float:
 	var cell := Vector2i(floori(p.x), floori(p.y))
 	var best := INF
 	var blocker = null
-	for dx in range(-1, 2):
-		for dy in range(-1, 2):
-			for e in _near.get(cell + Vector2i(dx, dy), []):
+	# only the cells its path ahead runs through, not all nine round it
+	var x0 := maxi(cell.x - 1, floori(p.x + minf(h.x, 0.0) * LOOK - SIDE))
+	var x1 := mini(cell.x + 1, floori(p.x + maxf(h.x, 0.0) * LOOK + SIDE))
+	var y0 := maxi(cell.y - 1, floori(p.y + minf(h.y, 0.0) * LOOK - SIDE))
+	var y1 := mini(cell.y + 1, floori(p.y + maxf(h.y, 0.0) * LOOK + SIDE))
+	for cx in range(x0, x1 + 1):
+		for cy in range(y0, y1 + 1):
+			var here = _near.get(Vector2i(cx, cy))
+			if here == null:
+				continue
+			for e in here:
 				var other: Dictionary = e[1]
 				if is_same(other, car):
 					continue
@@ -3819,7 +3967,7 @@ func _car_depth(car: Dictionary) -> float:
 ## Where a car is, in units. Trams keep to their track either side of the middle.
 func _car_units(car: Dictionary) -> Vector2:
 	if not car.get("tram", false):
-		return car.get("pos", _car_point(car))
+		return car["pos"] if car.has("pos") else _car_point(car)
 	var side := 1.0 if car["axis"] == 0 else -1.0
 	var lane: float = car["line"] + TRACK_OFFSET * car["dir"] * side
 	if car["axis"] == 0:
@@ -3880,7 +4028,8 @@ func _draw_car(car: Dictionary) -> void:
 func _draw_building(block: Block, i: int, clip := Vector2(-INF, INF), drawer: Block = null) -> void:
 	var b: Business = block.businesses[i]
 	var lot := _lot_units(block, i)
-	if b.status == Business.Status.DESTROYED:
+	var look := stage.look_of(b)
+	if is_down(block, i):
 		if block.is_big():
 			## a big building comes down as a block of rubble (each half by its own block)
 			var o := _origin(drawer if drawer != null else block)
@@ -3923,13 +4072,30 @@ func _draw_building(block: Block, i: int, clip := Vector2(-INF, INF), drawer: Bl
 		var o := 2.5 / zoom
 		for off in [Vector2(-o, 0), Vector2(o, 0), Vector2(0, -o), Vector2(0, o), Vector2(-o, -o), Vector2(o, o), Vector2(-o, o), Vector2(o, -o)]:
 			_blit(_sil[art], Rect2(r.position + off, r.size), flip, _unlit(outline))
-	_blit(_tex[art], r, flip, tint * _amb(Color.WHITE))
-	if _sil.has(art) and not block.is_big():
+	var wreck := _wreck_tex(look, art)
+	if outline.a <= 0.0 and _trimmed(block, i):
+		var edge := gang_color(b.owner_gang_id)
+		if target_mode and not valid:
+			edge = edge.darkened(0.5)
+		var t := clampf(TRIM / zoom, 2.0, 8.0)
+		for off in [Vector2(0, -t), Vector2(-t * 0.6, -t * 0.7), Vector2(t * 0.6, -t * 0.7)]:
+			_blit(_sil[art], Rect2(r.position + off, r.size), flip, _unlit(edge))
+	_blit(wreck if look == "burnt" else _tex[art], r, flip, tint * _amb(Color.WHITE))
+	if look == "broken" and wreck != null and not block.is_big():
+		_blit(wreck, r, flip, tint * _amb(Color.WHITE))
+	if _sil.has(art) and not block.is_big() and look != "burnt":
 		var cell: Vector2i = RING[i]
 		_alley_wall(_sil[art], r, flip, cell.y < 2, cell.x < 2)
-	if mood["lights"] > 0.01 and _lights.has(art) and _lit(block, i):
+	if mood["lights"] > 0.01 and _lights.has(art) and _lit(block, i) and look == "":
 		_blit(_lights[art], r, flip, Color(5, 1, 1, 1))   ## lit windows: _band_mat fades them with the mood
 	orders.draw_roof(block, i, art, r)
+
+
+## Whether a lot carries the roof trim instead of a button. The big landmarks,
+## drawn in slices, keep the button.
+func _trimmed(block: Block, i: int) -> bool:
+	return paying_trim and block.businesses[i].status == Business.Status.PAYING and not block.is_big() \
+			and i < RING.size() and _sil.has(_art_at(block, i))
 
 
 ## One vertical slice (screen x in clip) of the double block's building, with
@@ -4030,8 +4196,7 @@ func _draw_shadows() -> void:
 	var inset := (1.0 - BUILDING_SCALE) * 0.5
 	for block: Block in grid.blocks.values():
 		for i in range(mini(RING.size(), block.businesses.size())):
-			var b: Business = block.businesses[i]
-			if b.status == Business.Status.DESTROYED:
+			if is_down(block, i):
 				continue
 			var art := _art_at(block, i)
 			if not _tex.has(art):
@@ -4115,6 +4280,26 @@ func _blit(tex: Texture2D, r: Rect2, flip: bool, modulate_color: Color) -> void:
 	_c.draw_set_transform_matrix(base)
 
 
+## Nothing left standing on a lot: rubble, not a burnt-out shell.
+func is_down(block: Block, slot: int) -> bool:
+	var look := stage.look_of(block.businesses[slot])
+	return look == "rubble" or (look == "burnt" and (block.is_big() or _wreck_tex("burnt", _art_at(block, slot)) == null))
+
+
+## A building's wrecked art, made by assets/art/tools/make_wrecks.py: "burnt"
+## stands in for its sprite, "broken" goes over it. Loaded when first needed.
+var _wrecks := {}
+
+
+func _wreck_tex(look: String, art: String) -> Texture2D:
+	if look != "burnt" and look != "broken":
+		return null
+	var path := "%s%s/%s/%s.png" % [ART, art.get_base_dir(), look, art.get_file()]
+	if not _wrecks.has(path):
+		_wrecks[path] = _mip(path) if ResourceLoader.exists(path) else null
+	return _wrecks[path]
+
+
 func _draw_rubble(lot: Vector2) -> void:
 	if not _rubble_art.is_empty():
 		var art := _rubble_art[int(lot.x * 7.0 + lot.y * 13.0) % _rubble_art.size()]
@@ -4138,10 +4323,10 @@ func _draw_territory_edges() -> void:
 ## A status pin from the Gemini map-pin set (ui/icons/pin-*.png), its tip on
 ## the building's top: the white centre carries the owner's colour. False if
 ## the pin art is missing (the code-drawn pins are used instead).
-func _draw_pin(b: Business, tip: Vector2, r_px: float, queued: bool) -> bool:
+func _draw_pin(b: Business, tip: Vector2, r_px: float, queued: bool, trimmed := false) -> bool:
 	var name := ""
 	match b.status:
-		Business.Status.PAYING: name = "pin-gang"
+		Business.Status.PAYING: name = "" if trimmed else "pin-gang"
 		Business.Status.FRONT: name = "pin-front"
 		Business.Status.RESISTING: name = "pin-warning"
 		Business.Status.DESTROYED: name = "pin-destroyed"
@@ -4152,6 +4337,12 @@ func _draw_pin(b: Business, tip: Vector2, r_px: float, queued: bool) -> bool:
 		var tex := HudBrass.icon_tex(name)
 		if tex == null:
 			return false
+		## A racket's diamond is bolder than a plain front's, and a shop that only
+		## pays has a slightly smaller button.
+		if RacketBeams.shows(b):
+			size *= RACKET_PIN
+		elif name == "pin-gang":
+			size *= PAYING_PIN
 		var r := Rect2(tip - Vector2(size * 0.5, size * 0.95), Vector2(size, size))
 		_c.draw_texture_rect(tex, r, false)
 		if name == "pin-gang":
@@ -4161,6 +4352,7 @@ func _draw_pin(b: Business, tip: Vector2, r_px: float, queued: bool) -> bool:
 			var d := size * 0.2
 			_c.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -d), c + Vector2(d, 0), c + Vector2(0, d), c + Vector2(-d, 0)]),
 					gang_color(b.owner_gang_id))
+	size = r_px * 5.0
 	if queued:
 		var order := HudBrass.icon_tex("pin-order")
 		if order == null:
@@ -4173,13 +4365,23 @@ func _draw_pin(b: Business, tip: Vector2, r_px: float, queued: bool) -> bool:
 ## Status pins above each building, drawn at a fixed screen size.
 func _draw_markers() -> void:
 	var r_px := clampf(5.0 * zoom / 0.5, 3.0, 7.0)
+	## the screen, plus room for a block's far lots, its tallest roofs and the pins themselves
+	var near := Rect2(to_world(Vector2.ZERO), size / zoom).grow(PICK_RISE + UNIT_W * 3.0 + 60.0 / zoom)
 	for block: Block in grid.blocks.values():
 		var marks: Array = marked_slots.get(block.block_id, [])
+		# Most lots carry no pin, and working out where one would stand is the
+		# slow part, so those (and blocks off the screen) are passed over first.
+		if not near.has_point(world(_origin(block).x + 1.5, _origin(block).y + 1.5)):
+			continue
 		for i in range(mini(RING.size(), block.businesses.size())):
 			var b: Business = block.businesses[i]
+			if (b.status == Business.Status.NEUTRAL and not marks.has(i)) or stage.held.has(b.business_id):
+				continue
+			if _trimmed(block, i) and not marks.has(i):
+				continue
 			var anchor := lot_top(block, i)
 			var s := to_screen(anchor) + Vector2(0, -r_px - 2)
-			if _draw_pin(b, to_screen(anchor), r_px, marks.has(i)):
+			if _draw_pin(b, to_screen(anchor), r_px, marks.has(i), _trimmed(block, i)):
 				continue
 			match b.status:
 				Business.Status.PAYING:

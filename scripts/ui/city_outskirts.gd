@@ -83,7 +83,7 @@ func _pool_near(near: Block, waterfront: bool) -> Array:
 	if near != null and not near.is_big():
 		for b: Business in near.businesses:
 			var art := view._art_for(b)
-			if not IsoCityView.BIG_STANDINS.has(art):
+			if not IsoCityView.BIG_STANDINS.has(art) and not b.is_police():
 				pool.append(art)
 	if pool.size() < 4:
 		pool.append_array(IsoCityView.RESIDENCE_ART)

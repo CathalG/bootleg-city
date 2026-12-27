@@ -23,7 +23,8 @@ const MOTTO := "All the news that will bear the light"
 const WORTH := {
 	"collapse/done": 100, "kill/done": 92, "police/indicted": 90, "attack/took": 86, "attack/destroyed": 86,
 	"torch/done": 82, "police/raided": 78, "kill/failed": 72, "attack/failed": 68, "siege/took": 64, "siege/failed": 58,
-	"torch/failed": 56, "police/arrested": 54, "raid/failed": 52, "raid/done": 50, "trash/done": 42,
+	"takeover/took": 60, "takeover/failed": 46, "takeover/signed": 24,
+	"torch/failed": 56, "police/arrested": 54, "raid/police": 53, "raid/rivals": 53, "raid/failed": 52, "raid/neighbours": 51, "raid/done": 50, "trash/done": 42,
 	"assault/done": 38, "donate/orphanage": 34, "donate/church": 32, "donate/soup_kitchen": 30, "donate/radio": 28,
 	"donate/newspaper": 27, "extort/refused": 26, "extort/paid": 22, "open_business/done": 20, "squeeze/done": 18,
 	"intimidate/done": 16, "fortify/done": 14, "patrol/done": 12, "upgrade/done": 10,
@@ -69,6 +70,24 @@ const STORIES := {
 		{"head": "BUCKETS BEAT A FIREBUG", "deck": "{Shop} Scorched but Standing",
 			"body": "{Shop} is scorched, soaked and still standing. The fire was laid at the back door, where the wood was wet from the week's weather. Trade will suffer for some weeks, the owner said, but there will be trade. The marshal has sent the door downtown.",
 			"brief": "{Shop} scorched. The marshal has impounded a door."},
+	],
+	"takeover/took": [
+		{"head": "{SHOP} CHANGES HANDS", "deck": "Owner Put Out on the Sidewalk; New Locks by Supper",
+			"body": "{Shop} in {where} has new management, and the old management learned of it from the sidewalk. Several men called this week, stayed, and sent the furniture they did not care for out by the window. A locksmith was seen at work within the hour. Police say no complaint has been made. The new proprietors were asked for their names and offered this newspaper a cigar.",
+			"brief": "{Shop}, {where}, seized by strangers. No complaint made."},
+		{"head": "OUT BY THE FRONT DOOR", "deck": "Strangers Walk Into {shop} and Do Not Walk Out Again",
+			"body": "Neighbors in {where} watched {shop} emptied of its owner this week. It took four men and about as many minutes. One carried out a hat and set it down with care. The sign over the door is to stay, and so, it seems, are the men. \"I suppose it is a kind of sale,\" said a woman across the way.",
+			"brief": "Owner of {shop} put out by force. The sign stays."},
+	],
+	"takeover/signed": [
+		{"head": "SUDDEN SALE OF {SHOP}", "deck": "Papers Signed in a Hurry; Price Not Given",
+			"body": "{Shop} in {where} was signed over to new owners this week, in some haste. The clerk who stamped the deed noticed that the space for the price had been left blank. He was told that it was correct. The seller is understood to be taking a long rest.",
+			"brief": "{Shop}, {where}, signed over. The price was left blank."},
+	],
+	"takeover/failed": [
+		{"head": "SIEGE OF {SHOP} FAILS", "deck": "Owner Holds the Door With a Broom and a Bad Temper",
+			"body": "Men who came to take possession of {shop} in {where} this week went away without it. The door was held from within by means of a counter, two barrels and a broom. The callers left a crowbar behind, which the owner has hung in the window. Police have been invited to come and look at it.",
+			"brief": "Attempt to seize {shop} fails. One crowbar left behind."},
 	],
 	"attack/took": [
 		{"head": "GANG WAR IN {WHERE}", "deck": "{Gang} Driven From {Shop}; New Faces on the Door",
@@ -118,6 +137,24 @@ const STORIES := {
 		{"head": "SHOTGUN ENDS A HOLD-UP", "deck": "Owner of {Shop} Meets Robbers at the Counter",
 			"body": "Robbers who called at {shop} this week were met across the counter by both barrels. They left faster than they came, and one had to be helped. The owner keeps the gun, {he} says, for rats. {He} has been offered free drinks at several places which do not serve drink.",
 			"brief": "Robbers at {shop} chased off with a shotgun."},
+	],
+	"raid/police": [
+		{"head": "POLICE FOIL A HOLD-UP", "deck": "Patrolmen Reach {Shop} Before the Till Is Open",
+			"body": "Police broke up a robbery at {shop} in {where} this week. A caller had reported strangers sitting in a motor with the engine running, and two patrolmen arrived as the men went in. The robbers left by a window which had been shut. The precinct says it has descriptions and means to use them.",
+			"brief": "Police interrupt a robbery at {shop}. The till was saved."},
+		{"head": "STRANGERS NOTICED IN {WHERE}", "deck": "Prompt Telephone Call Saves {Shop}",
+			"body": "A telephone call saved {shop} from robbers this week. Residents of {where} did not know the faces at the door and rang the precinct at once. Officers chased the men for three streets and came back with a hat and a flour sack. The caller asked not to be named.",
+			"brief": "Alert resident saves {shop} from robbers. Police hold a hat."},
+	],
+	"raid/rivals": [
+		{"head": "ROBBERS PICK THE WRONG DOOR", "deck": "Men Already Inside {Shop} Object to a Hold-Up",
+			"body": "Robbers who burst into {shop} in {where} this week found several large men at the back table. The men are said to be friends of {gang}. Chairs were thrown first and the robbers second. No complaint has been made by anybody, and the back table has been mended.",
+			"brief": "Hold-up at {shop} ends badly for the robbers. {Gang} mentioned."},
+	],
+	"raid/neighbours": [
+		{"head": "STREET TURNS OUT TO STOP THIEVES", "deck": "Brooms and Flatirons Save {Shop}",
+			"body": "Robbers were chased from {shop} this week by the people of {where}. A shout went up, and some forty residents came down with brooms, flatirons and one soup ladle. The thieves reached their motor under a rain of vegetables. No money was lost. The ladle has not been returned to its owner.",
+			"brief": "Neighbors with brooms drive robbers from {shop}."},
 	],
 	"trash/done": [
 		{"head": "WRECKERS HIT {SHOP}", "deck": "Fixtures Smashed, Stock Ruined; Owner \"Did Not See\"",

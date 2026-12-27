@@ -42,10 +42,13 @@ const ACTIONS := {
 		"tip": "Murder the owner. No downtime: a frightened relative or employee takes over. Scouting first makes it likelier to work."},
 	"raid": {"name": "Raid", "category": "muscle", "icon": "safe", "target": "business", "modes": true,
 		"heat": 9.0, "soften": 0.2,
-		"tip": "Rob the till at gunpoint for cash. Softens holdouts. On your own businesses it is a gamble: some fall in line, some waver."},
+		"tip": "Rob the till at gunpoint for cash. Softens holdouts. On your own businesses it is a gamble: some fall in line, some waver. Where you hold nothing, expect somebody to call the police."},
 	"attack": {"name": "Attack", "category": "muscle", "icon": "rivals", "target": "business", "modes": true,
 		"heat": 16.0, "soften": 0.0,
 		"tip": "Hit a rival front with half your muscle, then take it over or destroy it. Scouting it first helps. Taking or destroying a rival's office wipes that gang out."},
+	"takeover": {"name": "Take over", "category": "muscle", "icon": "flag", "target": "business", "modes": true,
+		"heat": 12.0, "soften": 0.2,
+		"tip": "Make any building in the city yours: the owner is thrown out and it becomes your front, ready for a racket. Soften him first and he signs it over without a fight. A rival's front has to be won from the men inside."},
 	"scout": {"name": "Scout", "category": "intel", "icon": "news", "target": "business", "modes": true,
 		"heat": 1.0, "soften": 0.0,
 		"tip": "Watch a business for a week: who owns it, where they live, their routine, and any hidden racket. Boosts violence against it for 4 weeks."},
@@ -61,7 +64,7 @@ const ACTIONS := {
 	"patrol": {"name": "Patrol", "category": "protect", "icon": "territory", "target": "path", "modes": true,
 		"heat": 1.0, "soften": 0.04,
 		"tip": "Walk a route of up to 6 neighbouring blocks. Lighter defence along it, and loud patrols scare the shops they pass."},
-	"extort": {"name": "Extort", "category": "business", "icon": "extort", "target": "selection", "modes": false,
+	"extort": {"name": "Extort", "category": "business", "icon": "extort", "target": "selection", "modes": true,
 		"heat": 0.0, "soften": 0.0,
 		"tip": "Lean on businesses that don't pay you yet."},
 	"open_business": {"name": "Buy business", "money": true, "category": "business", "icon": "business", "target": "business", "modes": false,
@@ -69,10 +72,10 @@ const ACTIONS := {
 		"tip": "Buy a business legally (or rebuild a burnt-out lot) as a front you run. Fronts earn clean money, give you a foothold in the block and can hide a racket."},
 	"open_racket": {"name": "Open racket", "money": true, "category": "business", "icon": "safe", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
-		"tip": "Hide an illegal operation inside one of your fronts (your office works too, or a business you're buying this week). Weekly income and weekly heat; rivals can't see it unless they scout."},
+		"tip": "Hide an illegal operation inside one of your fronts (your office works too, or a place you're buying or taking over this week). Weekly income and weekly heat; rivals can't see it unless they scout."},
 	"upgrade": {"name": "Upgrade", "money": true, "category": "business", "icon": "stats", "target": "business", "modes": false,
 		"heat": 0.0, "soften": 0.0,
-		"tip": "Refit one of your fronts: a better fit-out and more trade, +25% takings (and protection) for good. Up to 3 times; each costs more."},
+		"tip": "Refit one of your fronts: a better fit-out and more trade, +25% takings (and protection) for good. Up to 3 times; each costs more. With a racket in the back, this makes the racket bigger instead, once it has proved itself."},
 }
 
 ## Shown greyed in the menu so the plan stays visible.
@@ -135,10 +138,30 @@ const GUARD_SIEGE_STRENGTH := 12.0   ## extra garrison per 1.0 guard when a riva
 const PATROL_MAX := 6
 
 const SCOUT_WEEKS := 4
+const SCOUT_EXTRA_WEEKS_MAX := 4       ## a report lasts a week longer per extra person sent, up to this
+const GUARD_MAX := 0.9                 ## however many men stand on a door
+const EXTORT_NIGHT_BONUS := 0.1        ## the owner is alone after closing: fewer stand up to you
+const EXTORT_DAY_SOFTEN := 0.04        ## by day the rest of the block sees each shop that pays, and softens
 const SCOUT_SOFTEN_BONUS := 1.25
 const TRASH_WEEKS := 3
 const TORCH_RESPAWN := 4
 const ATTACK_COMMIT := 0.5
+const TAKEOVER_BASE := 0.85            ## chance against an owner with no fight in him
+const TAKEOVER_RESISTANCE := 0.6       ## chance lost against a fully stubborn one
+const TAKEOVER_SCOUTED := 0.1
+const TAKEOVER_PAYS_YOU := 0.15        ## he already answers to you
+const TAKEOVER_SIGNS_AT := 0.15        ## resistance at or under this: he signs, no violence
+const TAKEOVER_SIGN_CHANCE := 0.95
+
+## What stops a raid that has failed: relative weights (ActionSystem.raid_trouble).
+const RAID_SHOTGUN := 1.0              ## x 0.5-1.5 for how tough the owner is
+const RAID_POLICE := 3.0               ## on a block where you hold nothing; none on one that's yours
+const RAID_POLICE_NIGHT := 0.6         ## fewer patrolmen about after dark
+const RAID_RIVALS := 2.0               ## only where the place pays another gang; more if it's guarded
+const RAID_NEIGHBOURS := 0.8           ## also fades as the block becomes yours
+const RAID_EMPTY := 0.7
+const RAID_POLICE_HEAT := 5.0
+const RAID_NEIGHBOURS_NERVE := 0.1     ## resistance the owner gains
 const OPEN_BUSINESS_PRICE_WEEKS := 3   ## buy price = weekly takings x this
 const OPEN_OUTSIDE_MARKUP := 1.5       ## where you can't operate yet, the owner asks more
 const OPEN_GARRISON := 3

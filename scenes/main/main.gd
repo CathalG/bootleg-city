@@ -7,20 +7,23 @@ extends Control
 ##   CrewRow     bottom left: Francie and a portrait per captain
 ##   OrderBar    bottom: actions left, the order stack, Start week
 ##   DetailPane  right: one page on whatever is picked, plus People and Businesses
+##   GangMap     on the city: a face over each of your people; click it to give him orders
 ##   SpeakerPane bottom right of the map: whoever is picked, or did something, talking
-## Planning is three moves: pick someone, pick an action, pick a place. With a
-## building already picked, the action is enough.
+##   OrderDialog bottom middle of the map: the order being given
+## Planning is four moves: pick someone, pick an action, pick a place, confirm.
+## With a building already picked, the place is known.
 ##
 ## All of it hangs off `planning`, so the screens that play the week out can
-## hide it and keep the city. Start week resolves everything at once; the people
-## involved say how it went (_show_week, a stand-in for the screen that will
-## show it happening), then the newspaper covers the map until the player is
+## hide it and keep the city. Start week resolves everything at once, then the
+## camera goes round the orders and shows each one happening while the people
+## involved say how it went (_show_week); then the newspaper covers the map until the player is
 ## ready to plan again (_end_week).
 ## Look and widgets: Deco. Rules: ActionSystem, CrewSystem, TurnManager.
 
 const EDGE := 18.0
+const CAMERA_RISE := 0.62         ## lots the camera looks above a building, to leave room for the words
 const CLICK_SLOP := 6.0          ## a press that moves further than this drags the map
-const MUSCLE_ORDER := ["extort", "intimidate", "assault", "trash", "torch", "raid", "kill", "attack", "scout", "fortify", "patrol"]
+const MUSCLE_ORDER := ["extort", "takeover", "intimidate", "assault", "trash", "torch", "raid", "kill", "attack", "scout", "fortify", "patrol"]
 const MONEY_ORDER := ["open_business", "open_racket", "upgrade", "donate", "bribe"]
 
 var city_view: IsoCityView
@@ -33,13 +36,14 @@ var pane: DetailPane
 var personnel: PersonnelScreen       ## P: weapons, cars and thugs
 var extort_area: ExtortArea
 var speaker: SpeakerPane
+var event_card: EventCard             ## what the week is showing just now
 var paper: NewspaperScreen           ## the end of the week
 
 var overlay := "turf"
 var aiming := ""                     ## ActionCatalog id waiting for a click on the map
 var patrol_path: Array = []          ## block ids clicked so far for a patrol
 var _drawing := false                ## the mouse is held down, drawing a patrol
-var _reach := {}                     ## blocks the active crew can work in
+var _reach := {}                     ## blocks the active crew can extort in
 
 var _hot_block: Block = null         ## under the mouse
 var _hot_slot := -1
@@ -56,9 +60,8 @@ var _goal: Deco.Hit
 var _goal_title: Label
 var _goal_count: Label
 var _goal_bar: Deco.Meter
-var _hint: PanelContainer
-var _hint_text: Label
-var _hint_send: Deco.Hit
+var dialog: OrderDialog
+var _draft := {}                      ## the order waiting to be confirmed (extort and patrol keep theirs on the map)
 var _tag: Label
 var _legend: Label
 var _notice_box: Label
@@ -66,6 +69,8 @@ var _notice_tween: Tween
 var _reporting := false               ## the week is being talked through; planning waits
 var _corner: Control                  ## the speaker, the map's legend and the name under the mouse
 var _hush: Control                    ## keeps the mouse off the plan meanwhile
+var _scene := []                       ## what the camera is on: [result, block, slot], [] for nowhere
+var _view_before := []                 ## where the player left the camera: [centre in lots, zoom]
 var _heat_news: Array = []           ## arrests and raids, gathered while a week resolves
 
 
@@ -101,14 +106,15 @@ func _build_city() -> void:
 	city_view.offset_right = -Deco.SIDE_W
 	city_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	city_view.gui_input.connect(_on_map_input)
-	city_view.mouse_exited.connect(func(): _set_hot(null, -1))
+	city_view.mouse_exited.connect(func(): _hover_at(Vector2(-1e6, -1e6)))
 	city_view.view_moved.connect(func():
 		if Rect2(Vector2.ZERO, city_view.size).has_point(city_view.get_local_mouse_position()):
-			_hover_at(city_view.get_local_mouse_position()))
+			if not _reporting:
+				_hover_at(city_view.get_local_mouse_position()))
 	add_child(city_view)
 	extort_area = ExtortArea.new(city_view)
 	extort_area.picks_changed.connect(func():
-		_refresh_hint()
+		_refresh_dialog()
 		_refresh_map())
 	city_view.add_child(extort_area)
 
@@ -118,7 +124,6 @@ func _build_map_widgets() -> void:
 	action_menu = ActionMenu.new()
 	action_menu.position = Vector2(0, Deco.TOP_H)
 	action_menu.action_picked.connect(_on_action_picked)
-	action_menu.mode_changed.connect(func(_m): _refresh_menu())
 	planning.add_child(action_menu)
 	_options = PopupMenu.new()
 	_options.id_pressed.connect(_on_option_chosen)
@@ -139,7 +144,7 @@ func _build_map_widgets() -> void:
 
 	var right := -Deco.SIDE_W - DetailPane.SideTab.W - EDGE
 
-	# The pinned goal; the aiming hint takes its place while an order is armed.
+	# The pinned goal.
 	_goal_title = Deco.label("", 23, Deco.INK, Deco.bold())
 	_goal_count = Deco.label("", 21, Deco.DIM)
 	_goal_bar = Deco.Meter.new(0, Deco.BRASS, Color("#08100d"), Vector2(200, 13))
@@ -155,19 +160,6 @@ func _build_map_widgets() -> void:
 	_goal.tooltip_text = "See every goal"
 	_goal.pressed.connect(func(): pane.open({"kind": "goals"}))
 	_pin_top_right(_goal, right)
-
-	var hint_row := Deco.hbox(14)
-	_hint_text = Deco.label("", 22, Deco.ON_BRASS, Deco.bold())
-	hint_row.add_child(_hint_text)
-	_hint_send = Deco.big("Send them", _confirm_aim, "Enter")
-	hint_row.add_child(_hint_send)
-	hint_row.add_child(Deco.big("Cancel", _stop_aiming, "Esc", true))
-	_hint = PanelContainer.new()
-	var brass := Deco.box(Deco.BRASS, Color.TRANSPARENT, 0, 8, 9)
-	brass.content_margin_left = 20
-	_hint.add_theme_stylebox_override("panel", brass)
-	_hint.add_child(hint_row)
-	_pin_top_right(_hint, right)
 
 	# Bottom right: what the overlay's colours mean, and what is under the mouse.
 	var corner := Deco.vbox(8)
@@ -187,12 +179,21 @@ func _build_map_widgets() -> void:
 	speaker.size_flags_horizontal = Control.SIZE_SHRINK_END
 	speaker.line_started.connect(func(line):
 		if speaker.is_playing():
-			_focus_lot(line["block_id"], line["slot"]))
+			_go_and_see(line))
+	speaker.spot = _over_the_scene
 	speaker.finished.connect(func():
 		_focus_lot("", -1)
 		if _reporting:
 			_end_week())
+	speaker.words_out.connect(func(): event_card.finish())
 	corner.add_child(speaker)
+	event_card = EventCard.new()
+	event_card.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	event_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	event_card.offset_top = Deco.TOP_H + EDGE
+	event_card.offset_left = -Deco.SIDE_W * 0.5
+	event_card.offset_right = event_card.offset_left
+	planning.add_child(event_card)
 	planning.add_child(corner)
 	_corner = corner
 
@@ -206,6 +207,31 @@ func _build_map_widgets() -> void:
 	_notice_box.offset_top = _notice_box.offset_bottom
 	_notice_box.modulate.a = 0.0
 	planning.add_child(_notice_box)
+
+	# Bottom middle: the order being given. What else sits down there moves up.
+	dialog = OrderDialog.new()
+	dialog.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	dialog.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	dialog.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	dialog.offset_left = -Deco.SIDE_W * 0.5
+	dialog.offset_right = dialog.offset_left
+	dialog.offset_bottom = -Deco.BAR_H - 14
+	dialog.offset_top = dialog.offset_bottom
+	dialog.confirmed.connect(_confirm_aim)
+	dialog.cancelled.connect(_stop_aiming)
+	dialog.changed.connect(_refresh_dialog)
+	dialog.resized.connect(_make_room)
+	dialog.visibility_changed.connect(_make_room)
+	planning.add_child(dialog)
+
+
+## The legend and notices sit above the order dialogue while it's open.
+func _make_room() -> void:
+	var lift := dialog.size.y + 12.0 if dialog.visible else 0.0
+	_corner.offset_bottom = -Deco.BAR_H - 14 - lift
+	_corner.offset_top = _corner.offset_bottom
+	_notice_box.offset_bottom = -Deco.BAR_H - (14 + lift if dialog.visible else 170.0)
+	_notice_box.offset_top = _notice_box.offset_bottom
 
 
 func _pin_top_right(c: Control, right: float) -> void:
@@ -321,7 +347,7 @@ func _refresh_all() -> void:
 	_goal_count.text = "%d of %d" % [g["have"], g["need"]]
 	_goal_bar.set_ratio(float(g["have"]) / g["need"])
 	_refresh_menu()
-	_refresh_hint()
+	_refresh_dialog()
 	_refresh_map()
 
 
@@ -345,7 +371,7 @@ func _refresh_menu() -> void:
 	if page["kind"] == "boss":
 		groups.append({"title": "%s's money, no actions" % me.boss_name.get_slice(" ", 0), "actions": _entries(MONEY_ORDER)})
 	elif _picked_crew() != null:
-		groups.append({"title": "%s's crew" % _picked_crew().captain.person().first_name, "night": true, "actions": _entries(MUSCLE_ORDER)})
+		groups.append({"title": "%s's crew" % _picked_crew().captain.person().first_name, "actions": _entries(MUSCLE_ORDER)})
 	elif page["kind"] == "lot":
 		var block: Block = page["block"]
 		var slot: int = page["slot"]
@@ -355,8 +381,8 @@ func _refresh_menu() -> void:
 			var note := ""
 			if men.is_empty():
 				note = _lot_problem("fortify" if block.businesses[slot].is_controlled_by(me.gang_id) else "intimidate", block, slot)
-			groups.append({"title": "Send %s's crew" % crew.captain.person().first_name, "night": not men.is_empty(), "note": note, "actions": men})
-		var money := _entries(MONEY_ORDER.filter(func(id): return _lot_problem(id, block, slot) == ""), [block, slot])
+			groups.append({"title": "Send %s's crew" % crew.captain.person().first_name, "note": note, "actions": men})
+		var money := _entries(MONEY_ORDER.filter(func(id): return _lot_problem(id, block, slot) == "" or (id == "upgrade" and _racket_waiting(block, slot))), [block, slot])
 		if not money.is_empty():
 			groups.append({"title": "%s's money, no actions" % me.boss_name.get_slice(" ", 0), "actions": money})
 	action_menu.show_groups(groups)
@@ -374,6 +400,8 @@ func _cannot(id: String, lot: Array = []) -> String:
 		if me.has_crews() and me.active_crew().actions_left <= 0:
 			return "%s has no actions left this week." % me.active_crew().display_name()
 		return "" if me.actions_remaining() > 0 else "Out of actions this week."
+	if id == "upgrade" and not lot.is_empty() and _racket_waiting(lot[0], lot[1]):
+		return RacketGoals.problem(lot[0].businesses[lot[1]])
 	var need: int = {"donate": 200, "open_racket": 250}.get(id, 0)
 	if not lot.is_empty():
 		need = maxi(need, _price(id, lot[0], lot[1]))
@@ -382,6 +410,14 @@ func _cannot(id: String, lot: Array = []) -> String:
 	if not lot.is_empty() and TurnManager.money_order_planned(_order(id, lot[0], lot[1])):
 		return "Already in this week's plan."
 	return ""
+
+
+## One of your rackets with goals left before its next upgrade? (The order is
+## shown greyed out, so you can see what it still wants.)
+func _racket_waiting(block: Block, slot: int) -> bool:
+	var b: Business = block.businesses[slot]
+	return b.racket_id != "" and b.is_front() and b.owner_gang_id == GameState.player_gang_id \
+			and not RacketGoals.is_top(b) and not RacketGoals.is_ready(b)
 
 
 ## Cash not yet spoken for by this week's plan.
@@ -401,22 +437,27 @@ func _price(id: String, block: Block, slot: int) -> int:
 func _lot_problem(id: String, block: Block, slot: int) -> String:
 	var me := GameState.get_player()
 	if id == "extort":
-		return "" if TurnManager.extort_valid(block, slot, me.gang_id, _reach) else "Nothing to squeeze here."
+		if TurnManager.extort_valid(block, slot, me.gang_id, _reach):
+			return ""
+		if block != null and not CrewSystem.reachable_blocks(me, me.active_crew()).has(block.block_id):
+			return "Too far to extort: work a block you're in, or next to one you fully hold."
+		return "Nothing to squeeze here."
 	match ActionCatalog.get_def(id).get("target", ""):
 		"business":
-			return ActionSystem.business_problem(id, block, slot, me, _reach, id == "open_racket" and _buying(block, slot))
+			return ActionSystem.business_problem(id, block, slot, me, id == "open_racket" and _buying(block, slot))
 		"block":
-			return ActionSystem.block_problem(id, block, me)
+			return ActionSystem.block_problem(id, block)
 		"path":
 			if not patrol_path.is_empty() and block != null and patrol_path.back() == block.block_id:
 				return ""
-			return ActionSystem.path_problem(patrol_path, block, me)
+			return ActionSystem.path_problem(patrol_path, block)
 	return "?"
 
 
-## Is this lot being bought this week? (a racket can follow the purchase)
+## Is this lot being bought or taken over this week? (a racket can follow)
 func _buying(block: Block, slot: int) -> bool:
-	return TurnManager.money_order_planned({"action": "open_business", "block_id": block.block_id, "slot": slot})
+	return ["open_business", "takeover"].any(func(id):
+		return TurnManager.money_order_planned({"action": id, "block_id": block.block_id, "slot": slot}))
 
 
 func _refresh_map() -> void:
@@ -439,6 +480,10 @@ func _refresh_map() -> void:
 			marked_blocks[o["block_id"]] = true
 	for bid in patrol_path:
 		marked_blocks[bid] = true
+	if _draft.has("slot"):
+		mark.call(_draft["block_id"], _draft["slot"])
+	elif not _draft.is_empty():
+		marked_blocks[_draft["block_id"]] = true
 
 	city_view.selected_ids.clear()
 	city_view.focus_block_id = _focus_block
@@ -480,6 +525,7 @@ func _refresh_map() -> void:
 func _show_orders() -> void:
 	city_view.orders.set_plan(TurnManager.pending_orders, GameState.current_turn)
 	city_view.orders.pick(_picked_orders())
+	city_view.gang.refresh(_picked_people(), aiming != "")
 	var route := patrol_path.duplicate()
 	var next := aiming == "patrol" and not _drawing and _hot_block != null and _lot_problem("patrol", _hot_block, 0) == "" \
 			and not route.has(_hot_block.block_id)
@@ -561,7 +607,7 @@ func _paint_overlay() -> void:
 
 # ---------------------------------------------------------------- picking things
 
-func _on_page_opened(page: Dictionary, followed: bool) -> void:
+func _on_page_opened(page: Dictionary, go_there: bool) -> void:
 	_stop_aiming()
 	_focus_block = ""
 	_focus_slot = -1
@@ -570,8 +616,6 @@ func _on_page_opened(page: Dictionary, followed: bool) -> void:
 	if page["kind"] == "lot":
 		_spare_crew()
 		_light(page["block"], page["slot"])
-		if followed:
-			city_view.glide_to(city_view.lot_centre_units(page["block"], page["slot"]), maxf(city_view.zoom, 0.7))
 	else:
 		city_view.close_card()
 		if _picked_crew() != null:
@@ -579,6 +623,29 @@ func _on_page_opened(page: Dictionary, followed: bool) -> void:
 	_find_reach()
 	_refresh_all()
 	speaker.say(_greeting(page))
+	var at: Variant = _whereabouts(page) if go_there else null
+	if at != null:
+		city_view.glide_to(at, maxf(city_view.zoom, 0.7))
+
+
+## Where on the map a page's building or gangster is, in lots (null for pages
+## about anything else).
+func _whereabouts(page: Dictionary) -> Variant:
+	if page["kind"] == "lot":
+		return city_view.lot_centre_units(page["block"], page["slot"])
+	var who := _picked_people()
+	return city_view.gang.place_of(who[0]) if not who.is_empty() else null
+
+
+## Who the open page is about, for the faces on the map: person ids, a captain
+## before his men, or GangMap.BOSS.
+func _picked_people() -> Array:
+	if pane.page["kind"] == "boss":
+		return [GangMap.BOSS]
+	var crew := _picked_crew()
+	if crew == null:
+		return []
+	return [pane.page["id"]] if pane.page["kind"] == "person" else crew.people().map(func(g): return g.person_id)
 
 
 ## What the person on a page says as it opens ({} for pages about no one).
@@ -679,7 +746,7 @@ func _draw_patrol(from: Vector2, to: Vector2) -> void:
 		elif not patrol_path.has(block.block_id) and _lot_problem("patrol", block, 0) == "":
 			patrol_path.append(block.block_id)
 	if patrol_path != before:
-		_refresh_hint()
+		_refresh_dialog()
 		_refresh_map()
 
 
@@ -690,16 +757,38 @@ func _click(at: Vector2, screen_at: Vector2) -> void:
 		if block != null:
 			_aim_at(block, hit["slot"], screen_at)
 		return
+	var face := city_view.gang.at(at)
+	if not face.is_empty():
+		pane.open(_page_for(face), true)
+		return
 	var pid := city_view.person_under_mouse()
 	if pid >= 0:
-		pane.open({"kind": "person", "id": pid})
+		pane.open({"kind": "person", "id": pid}, true)
 	elif block != null and hit["slot"] >= 0:
-		pane.open({"kind": "lot", "block": block, "slot": hit["slot"]})
+		pane.open({"kind": "lot", "block": block, "slot": hit["slot"]}, true)
 	elif pane.page["kind"] != "idle":
 		pane.open({"kind": "idle"})
 
 
+## Clicking a face picks him, ready for orders: Francie, a captain with his
+## crew, or a gangster on his own.
+func _page_for(face: Dictionary) -> Dictionary:
+	if face["who"] == GangMap.BOSS:
+		return {"kind": "boss"}
+	if face["captain"]:
+		return {"kind": "crew", "index": face["crew"]}
+	return {"kind": "person", "id": face["who"]}
+
+
 func _hover_at(at: Vector2) -> void:
+	var face := city_view.gang.at(at) if aiming == "" else {}
+	if city_view.gang.hover(face):
+		_set_hot(null, -1)
+		_tag.text = city_view.gang.describe(face) if not face.is_empty() else ""
+		_tag.visible = _tag.text != ""
+		city_view.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not face.is_empty() else (Control.CURSOR_CROSS if aiming != "" else Control.CURSOR_ARROW)
+	if not face.is_empty():
+		return
 	var hit := city_view.pick(at)
 	_set_hot(hit["block"], hit["slot"])
 
@@ -753,10 +842,15 @@ func _on_action_picked(id: String) -> void:
 	if not lot.is_empty():
 		_aim_at(lot[0], lot[1], get_global_mouse_position(), id)
 		return
+	_arm(id)
+
+
+## The action is chosen; the map now takes clicks for its target.
+func _arm(id: String) -> void:
 	aiming = id
 	action_menu.set_active(id)
 	city_view.mouse_default_cursor_shape = Control.CURSOR_CROSS
-	_refresh_hint()
+	_refresh_dialog()
 	_refresh_map()
 
 
@@ -764,49 +858,82 @@ func _stop_aiming() -> void:
 	if aiming == "":
 		return
 	aiming = ""
+	_draft = {}
+	dialog.people = 1
 	_drawing = false
 	patrol_path.clear()
 	extort_area.end()
 	action_menu.set_active("")
 	city_view.mouse_default_cursor_shape = Control.CURSOR_ARROW
-	_refresh_hint()
+	_refresh_dialog()
 	_refresh_map()
 
 
-## The brass strip at the top right while an order is waiting for its target.
-func _refresh_hint() -> void:
-	_hint.visible = aiming != ""
-	_goal.visible = aiming == ""
+## The dialogue while an order is being given: what to click, or the order to confirm.
+func _refresh_dialog() -> void:
 	if aiming == "":
+		dialog.visible = false
 		return
-	var name := ActionCatalog.action_name(aiming)
-	_hint_send.visible = false
+	speaker.clear()              ## the greeting makes way
+	var order := _order_so_far()
+	if not order.is_empty():
+		dialog.show_order(order, null if TurnManager.is_money_order(order) else GameState.get_player().active_crew(), _free_cash())
+		return
+	var text := "%s: pick a building" % ActionCatalog.action_name(aiming)
 	match ActionCatalog.get_def(aiming).get("target", ""):
-		"selection":
-			var n := extort_area.picks.size()
-			var cost := TurnManager.extort_cost(n)
-			_hint_text.text = "Extort: paint over the shops to squeeze" if n == 0 else "Extort %d business%s, %d action%s" % [n, "" if n == 1 else "es", cost, "" if cost == 1 else "s"]
-			if extort_area.is_full():
-				_hint_text.text += ". That's all this crew can do"
-			_hint_send.visible = n > 0
-		"path":
-			_hint_text.text = "Patrol: draw a route over your blocks" if patrol_path.is_empty() else "Patrol: %d of %d blocks" % [patrol_path.size(), ActionCatalog.PATROL_MAX]
-			_hint_send.visible = not patrol_path.is_empty()
-		"block":
-			_hint_text.text = "%s: pick a block" % name
-		_:
-			_hint_text.text = "%s: pick a building" % name
-	_hint.offset_left = _hint.offset_right      ## shrink back; it grows leftwards to fit
+		"selection": text = "Extort: paint over the shops to squeeze"
+		"path": text = "Patrol: draw a route over the blocks"
+		"block": text = "%s: pick a block" % ActionCatalog.action_name(aiming)
+	dialog.ask(Deco.order_icon({"action": aiming}), text)
+
+
+## The order as it stands, with the people and the hour chosen in the dialogue
+## ({} while it has no target).
+func _order_so_far() -> Dictionary:
+	var o := {}
+	if _extorting():
+		var picks: Array = extort_area.picks.duplicate()
+		if not picks.is_empty():
+			o = {"type": "extort", "targets": picks, "block_id": picks[0]["block_id"], "crew_id": ""}
+	elif aiming == "patrol":
+		if not patrol_path.is_empty():
+			o = {"type": "act", "action": "patrol", "block_id": patrol_path[0], "path": patrol_path.duplicate(), "crew_id": ""}
+	else:
+		o = _draft.duplicate()
+	if o.is_empty():
+		return o
+	o["mode"] = dialog.mode if ActionCatalog.uses_mode(aiming) else "loud"
+	if not TurnManager.is_money_order(o):
+		var crew := GameState.get_player().active_crew()
+		var least := CrewSystem.base_cost(o)
+		o["cost"] = clampi(dialog.people, least, CrewSystem.mob_room(crew, least))
+		## The man who'll lead it, so the odds shown are his: the one whose page
+		## is open, or else the best suited.
+		if pane.page["kind"] == "person" and CrewSystem.member(crew, pane.page["id"]) != null:
+			o["gangster_id"] = pane.page["id"]
+		elif crew != null:
+			o["gangster_id"] = CrewSystem.best_for(crew, TurnManager.order_key(o), CrewSystem.order_load(TurnManager.pending_orders, crew.crew_id))
+	return o
 
 
 func _confirm_aim() -> void:
-	if _extorting():
-		_confirm_extort()
-	elif not patrol_path.is_empty():
-		_confirm_patrol()
+	var order := _order_so_far()
+	if not order.is_empty():
+		_plan(order)
 
 
-## Send the armed order (or `id`) to this lot or its block.
+## An order with everything but a yes: show it in the dialogue.
+func _ask(order: Dictionary) -> void:
+	_draft = order
+	_arm(order["action"])
+	if order.has("slot"):       ## don't let the dialogue hide the building it is about
+		var block: Block = GameState.grid.blocks[order["block_id"]]
+		var at := city_view.global_position + city_view.lot_screen(block, order["slot"])
+		if dialog.get_global_rect().grow(40).has_point(at):
+			city_view.glide_to(city_view.lot_centre_units(block, order["slot"]), city_view.zoom)
+
+
+## Aim the armed order (or `id`) at this lot or its block.
 func _aim_at(block: Block, slot: int, screen_at: Vector2, id := aiming) -> void:
 	var why := _lot_problem(id, block, slot)
 	if why != "":
@@ -814,19 +941,15 @@ func _aim_at(block: Block, slot: int, screen_at: Vector2, id := aiming) -> void:
 		return
 	if id == "patrol":
 		if not patrol_path.is_empty() and patrol_path.back() == block.block_id:
-			_confirm_patrol()
 			return
 		patrol_path.append(block.block_id)
-		if patrol_path.size() >= ActionCatalog.PATROL_MAX:
-			_confirm_patrol()
-			return
-		_refresh_hint()
+		_refresh_dialog()
 		_refresh_map()
 		return
 	var order := _order(id, block, slot)
 	var options := ActionSystem.options_for(id, block, slot, GameState.get_player())
 	if options.is_empty():
-		_plan(order)
+		_ask(order)
 		return
 	_waiting = order
 	_options.clear()
@@ -844,8 +967,7 @@ func _aim_at(block: Block, slot: int, screen_at: Vector2, id := aiming) -> void:
 
 
 func _order(id: String, block: Block, slot: int) -> Dictionary:
-	var o := {"type": "act", "action": id, "block_id": block.block_id, "crew_id": "",
-		"mode": action_menu.mode if ActionCatalog.uses_mode(id) and not ActionCatalog.is_money(id) else "loud"}
+	var o := {"type": "act", "action": id, "block_id": block.block_id, "crew_id": ""}
 	if ActionCatalog.get_def(id).get("target", "") == "business":
 		o["slot"] = slot
 		o["label"] = block.businesses[slot].display_name
@@ -860,15 +982,14 @@ func _on_option_chosen(i: int) -> void:
 	var order := _waiting.duplicate()
 	order["option"] = _options.get_item_metadata(_options.get_item_index(i))
 	_waiting = {}
-	_plan(order)
-
-
-func _confirm_patrol() -> void:
-	_plan({"type": "act", "action": "patrol", "block_id": patrol_path[0], "path": patrol_path.duplicate(), "crew_id": "", "mode": action_menu.mode})
+	_ask(order)
 
 
 ## Put an order in the week's plan; its card flies from the map to the stack.
+## With one gangster picked, he is the one who goes.
 func _plan(order: Dictionary) -> void:
+	if pane.page["kind"] == "person" and _picked_crew() != null and not TurnManager.is_money_order(order):
+		order["gangster_id"] = pane.page["id"]
 	if ActionSystem.order_cost(order, GameState.get_player()) > _free_cash():
 		_notice("Not enough cash for that this week.")
 		return
@@ -924,12 +1045,6 @@ func _begin_extort(start_with: Array) -> void:
 	extort_area.begin(valid, start_with, (crew.actions_left if crew != null else me.actions_remaining()) * CrewDefs.EXTORT_PER_ACTION)
 
 
-func _confirm_extort() -> void:
-	var picks: Array = extort_area.picks.duplicate()
-	if not picks.is_empty():
-		_plan({"type": "extort", "targets": picks, "block_id": picks[0]["block_id"], "cost": TurnManager.extort_cost(picks.size()), "crew_id": ""})
-
-
 # ---------------------------------------------------------------- the week
 
 ## Carry out the plan; or, while the week is being talked through, get on to its end.
@@ -939,7 +1054,10 @@ func _start_week() -> void:
 		return
 	_stop_aiming()
 	personnel.visible = false
-	_show_week(_resolve_week())
+	var before := WatchStage.looks_now()
+	var week := _resolve_week()
+	city_view.stage.hold(week["results"], before)
+	_show_week(week)
 
 
 ## Carry out the plan. Returns what the week did to the outfit, and the news.
@@ -965,17 +1083,21 @@ static func _tally(me: GangData) -> Dictionary:
 	return t
 
 
-## Stands in for the screen that will show the week happening: everyone
-## involved says how it went, over the map. Then the newspaper.
+## The week happening: the camera goes to each order in turn, the men on it
+## are seen doing it (WatchStage), and everyone involved says how it went, over
+## the place. Then the newspaper.
 func _show_week(result: Dictionary) -> void:
 	pane.last_week = result
 	pane.open({"kind": "week"})
 	var lines: Array = []
 	for r in result["results"]:
 		lines.append_array(Dialogue.scene(r))
+	_scene = []
 	if lines.is_empty():
 		_end_week()
 		return
+	_view_before = [city_view.units_at(city_view.size * 0.5), city_view.zoom]
+	_set_hot(null, -1)
 	_set_reporting(true)
 	speaker.play(lines)
 
@@ -984,12 +1106,74 @@ func _set_reporting(on: bool) -> void:
 	_reporting = on
 	_hush.visible = on
 	order_bar.set_skipping(on)
+	city_view.gang.visible = not on          ## the men on each job are shown doing it instead
+	for c: Control in [action_menu, crew_row, _goal]:       ## nothing to do with them meanwhile, and they cover the map
+		c.modulate.a = 0.0 if on else 1.0
+	if not on:
+		event_card.clear()
+
+
+## A line of the week's report: go to where it happened, if that's somewhere
+## new, and hold the words back until the deed is done.
+func _go_and_see(line: Dictionary) -> void:
+	var block: Block = GameState.grid.blocks.get(line["block_id"])
+	if block == null:                      ## nowhere in particular: the camera stays
+		_scene = []
+		event_card.clear()
+		_focus_lot("", -1)
+		return
+	var here := [line["result"], block, line["slot"]]
+	if _same_scene(here, _scene):
+		return
+	var fresh: bool = _scene.is_empty() or not is_same(_scene[0], here[0])
+	_scene = here
+	if fresh:
+		event_card.show_scene(here[0], _place_name(block, line["slot"]))
+	_focus_lot("", -1)
+	var slot: int = line["slot"]
+	var at := city_view.lot_centre_units(block, slot) if slot >= 0 else city_view.block_centre_units(block)
+	at -= Vector2.ONE * CAMERA_RISE
+	var talk := speaker.time_left(func(l): return l["block_id"] == block.block_id and l["slot"] == slot and is_same(l["result"], here[0]))
+	var travel := city_view.travel_secs(at)
+	var ready := city_view.stage.act(here[0], block, slot, travel * 0.6)
+	city_view.visit(at, maxf(ready, travel) - travel + talk)
+	speaker.wait(maxf(ready, travel))
+
+
+static func _place_name(block: Block, slot: int) -> String:
+	var hood := GameState.population.district_of(block.block_id)
+	var where: String = PopulationDefs.district_name(hood) if hood != "" else ""
+	var shop := block.businesses[slot].display_name if slot >= 0 and slot < block.businesses.size() else ""
+	return ", ".join([shop, where].filter(func(t): return t != ""))
+
+
+static func _same_scene(a: Array, b: Array) -> bool:
+	return not b.is_empty() and is_same(a[0], b[0]) and a[1] == b[1] and a[2] == b[2]
+
+
+## Where the words hang while the week plays: [point, room to stay in], for SpeakerPane.spot.
+func _over_the_scene() -> Array:
+	if not _reporting or _scene.is_empty():
+		return []
+	var block: Block = _scene[1]
+	var top: Vector2
+	if _scene[2] >= 0:
+		top = city_view.lot_top(block, _scene[2])
+	else:
+		var c := city_view.block_centre_units(block)
+		top = city_view.world(c.x, c.y)
+	return [city_view.global_position + city_view.to_screen(top), city_view.get_global_rect().grow(-EDGE)]
 
 
 ## The week is over: hand the screen to the newspaper.
 func _end_week() -> void:
 	_set_reporting(false)
 	speaker.clear()
+	_scene = []
+	city_view.stage.clear()
+	if not _view_before.is_empty():
+		city_view.look_at_units(_view_before[0], _view_before[1])
+		_view_before = []
 	planning.visible = false
 	paper.present(pane.last_week, city_view)
 
@@ -1015,7 +1199,9 @@ func _on_heat_event(gang_id: String, log: Dictionary) -> void:
 		## In the order they were added above.
 		var kinds := ["indicted", "raided", "arrested"].filter(func(k): return log.get("attrition_lost", 0) > 0 if k == "arrested" else log.get(k, false))
 		for i in kinds.size():
-			_heat_news[_heat_news.size() - kinds.size() + i].merge({"action": "police", "outcome": kinds[i],
+			var hq := Goals.headquarters()
+			var where: Array = log.get("raided_lot", []) if kinds[i] == "raided" else ([hq[0].block_id, hq[1]] if not hq.is_empty() else [])
+			_heat_news[_heat_news.size() - kinds.size() + i].merge({"action": "police", "outcome": kinds[i], "where": where,
 				"people": log.get("arrested_ids", []) if kinds[i] == "arrested" else []})
 
 
