@@ -13,7 +13,14 @@ const HOSTILITY_BASE := 0.04
 const HOSTILITY_PER_RIVAL_ON_BLOCK := 0.02       ## per rival-controlled business on the same block
 const HOSTILITY_PER_RIVAL_ADJACENT := 0.005      ## per rival-controlled business on a neighbouring block
 const HOSTILITY_REPUTATION_WEIGHT := 0.10        ## x gang.reputation (0-1)
-const HOSTILITY_MAX := 0.20
+const HOSTILITY_COMMON_MAX := 0.20               ## most that rivals and reputation can add up to
+const HOSTILITY_PER_HOLDOUT_ON_BLOCK := 0.10     ## defiance spreads: per business already refusing on the block
+const HOSTILITY_PER_HOLDOUT_ADJACENT := 0.03     ## per one refusing on a neighbouring block
+const HOSTILITY_HOLDOUTS_MAX := 0.30
+const BASE_REACH := 1                            ## blocks from a racket or the headquarters where your name still carries
+const HOSTILITY_PER_BLOCK_AWAY := 0.04           ## per block beyond that
+const HOSTILITY_DISTANCE_MAX := 0.16
+const HOSTILITY_MAX := 0.50
 const HOSTILITY_FEAR_WEIGHT := 0.08       ## x block.fear[gang] (0-1)
 const HOSTILITY_GOODWILL_WEIGHT := 0.10   ## x block.goodwill[gang] (0-1)
 
@@ -50,12 +57,55 @@ static func _rival_controlled_count(block: Block, gang_id: String) -> int:
 	return n
 
 
+static func holdouts_on(block: Block) -> int:
+	var n := 0
+	for b in block.businesses:
+		if b.status == Business.Status.RESISTING:
+			n += 1
+	return n
+
+
+## Owners take heart from a neighbour who refuses, whichever gang he refused.
+static func holdout_hostility(block: Block, grid: CityGrid) -> float:
+	var h := holdouts_on(block) * HOSTILITY_PER_HOLDOUT_ON_BLOCK
+	for adj in grid.get_adjacent_blocks(block.grid_x, block.grid_y):
+		h += holdouts_on(adj) * HOSTILITY_PER_HOLDOUT_ADJACENT
+	return minf(h, HOSTILITY_HOLDOUTS_MAX)
+
+
+## Blocks, walking the streets, to the gang's nearest racket or headquarters
+## (-1 if it has neither).
+static func blocks_from_base(block: Block, gang_id: String, grid: CityGrid) -> int:
+	var best := -1
+	for other: Block in grid.blocks.values():
+		var d := absi(other.grid_x - block.grid_x) + absi(other.grid_y - block.grid_y)
+		if best >= 0 and d >= best:
+			continue
+		for b in other.businesses:
+			if b.is_controlled_by(gang_id) and (b.racket_id != "" or b.econ_type == Business.EconType.OFFICE):
+				best = d
+				break
+	return best
+
+
+## The further from a gang's nearest base, the less its name frightens anyone.
+static func distance_hostility(block: Block, gang_id: String, grid: CityGrid) -> float:
+	var d := blocks_from_base(block, gang_id, grid)
+	if d < 0:
+		return HOSTILITY_DISTANCE_MAX
+	return minf(maxi(0, d - BASE_REACH) * HOSTILITY_PER_BLOCK_AWAY, HOSTILITY_DISTANCE_MAX)
+
+
 static func hostility_for(block: Block, gang: GangData, grid: CityGrid) -> float:
 	var h := HOSTILITY_BASE
 	h += _rival_controlled_count(block, gang.gang_id) * HOSTILITY_PER_RIVAL_ON_BLOCK
 	for adj in grid.get_adjacent_blocks(block.grid_x, block.grid_y):
 		h += _rival_controlled_count(adj, gang.gang_id) * HOSTILITY_PER_RIVAL_ADJACENT
 	h += gang.reputation * HOSTILITY_REPUTATION_WEIGHT
+	h = minf(h, HOSTILITY_COMMON_MAX)
+	## Rivals are spared: they have no way to soften a holdout, so it would only stall them.
+	if gang.is_player:
+		h += holdout_hostility(block, grid) + distance_hostility(block, gang.gang_id, grid)
 	## Local feeling (ActionSystem): fear from loud violence, goodwill from donations.
 	h -= block.fear.get(gang.gang_id, 0.0) * HOSTILITY_FEAR_WEIGHT
 	h -= block.goodwill.get(gang.gang_id, 0.0) * HOSTILITY_GOODWILL_WEIGHT
