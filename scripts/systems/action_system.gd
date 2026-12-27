@@ -441,6 +441,11 @@ static func odds(order: Dictionary, gang: GangData) -> float:
 		"raid": return _raid_chance(gang, b)
 		"attack":
 			return TerritorySystem.siege_chance(_attack_commit(gang, mode, b), TerritorySystem.siege_defense(b, _grid(), block))
+		"takeover":
+			if takeover_kind(b) == "attack":
+				return TerritorySystem.siege_chance(_attack_commit(gang, mode, b), TerritorySystem.siege_defense(b, _grid(), block))
+			var guarded := b.status == Business.Status.PAYING and b.owner_gang_id != gang.gang_id
+			return takeover_chance(b, gang, _mod) * (1.0 - (guard_for(block, b.owner_gang_id) if guarded else 0.0))
 	return -1.0
 
 

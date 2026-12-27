@@ -518,6 +518,10 @@ func _takeovers(far: Block, slot: int) -> void:
 			failures.append("a failed takeover leaves a holdout")
 	_expect(seen.has("took") and seen.has("failed"), "it can go either way %s" % [seen.keys()])
 
+	fresh.call(Business.Status.NEUTRAL, "", 0.6)
+	_expect(is_equal_approx(ActionSystem.odds({"type": "act", "action": "takeover", "block_id": far.block_id, "slot": slot, "mode": "loud", "crew_id": ""}, me),
+			ActionSystem.takeover_chance(b, me, ActionSystem._mod)), "the dialogue shows a takeover's odds")
+
 	# A broken owner signs, with far less heat, and the plan's forecast agrees
 	fresh.call(Business.Status.NEUTRAL, "", 0.1)
 	var order := {"type": "act", "action": "takeover", "block_id": far.block_id, "slot": slot, "mode": "loud", "crew_id": ""}

@@ -2,7 +2,7 @@
 
 Written by `tools/make_glossary.tscn` from `scripts/data/line_defs.gd` and the asset folders. Change those, not this file, then run it again.
 
-416 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
+423 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
 
 ## Buildings
 
