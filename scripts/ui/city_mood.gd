@@ -83,3 +83,24 @@ static func blend(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 		var av = a.get(k, b[k])
 		out[k] = lerp(av, b[k], t)
 	return out
+
+
+## The light round the clock, for time running on its own: [hour, preset], eased
+## between.
+const ROUND_THE_CLOCK := [[0.0, "Night"], [5.0, "Night"], [7.5, "Clear day"], [16.5, "Clear day"], [18.5, "Golden dusk"], [20.5, "Night"], [24.0, "Night"]]
+
+
+static func at_hour(hour: float) -> Dictionary:
+	var h := fposmod(hour, 24.0)
+	for i in range(1, ROUND_THE_CLOCK.size()):
+		var to: Array = ROUND_THE_CLOCK[i]
+		if h <= to[0]:
+			var from: Array = ROUND_THE_CLOCK[i - 1]
+			return blend(PRESETS[from[1]], PRESETS[to[1]], smoothstep(from[0], to[0], h))
+	return get_preset("Night")
+
+
+## 0 by day to 1 at night.
+static func darkness(hour: float) -> float:
+	var h := fposmod(hour, 24.0)
+	return 1.0 - smoothstep(5.0, 7.0, h) + smoothstep(18.0, 20.5, h)
