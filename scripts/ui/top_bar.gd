@@ -14,6 +14,8 @@ const OVERLAYS := [
 	{"id": "rivals", "icon": "rivals", "name": "Rivals"},
 ]
 
+const HEAT_ALARM := Color("#f08a70")        ## Deco.RED is too dark to read this small on the bar
+
 var _influence: Deco.Dial
 var _fear: Deco.Meter
 var _popularity: Deco.Meter
@@ -147,7 +149,11 @@ func refresh() -> void:
 	var plan := ActionSystem.pending_heat(TurnManager.pending_orders, me)
 	_heat.put(me.heat / 100.0, plan / 100.0)
 	_heat_value.text = str(int(round(me.heat)))
+	var risk := HeatSystem.stage(HeatSystem.forecast(me, TurnManager.pending_orders))
 	_heat_note.text = "%+d planned" % int(round(plan)) if absf(plan) >= 0.5 else "Heat"
+	if risk >= 2:
+		_heat_note.text = "Raids likely" if risk == 2 else "They'll take you in"
+	_heat_note.add_theme_color_override("font_color", HEAT_ALARM if risk >= 2 else Deco.DIM)
 
 	var spend := ActionSystem.pending_cash(TurnManager.pending_orders, me)
 	_cash_value.text = HudStyle.money(me.cash)

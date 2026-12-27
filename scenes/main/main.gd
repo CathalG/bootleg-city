@@ -38,6 +38,7 @@ var extort_area: ExtortArea
 var speaker: SpeakerPane
 var event_card: EventCard             ## what the week is showing just now
 var paper: NewspaperScreen           ## the end of the week
+var ending: EndingScreen              ## the end of the game
 
 var overlay := "turf"
 var aiming := ""                     ## ActionCatalog id waiting for a click on the map
@@ -90,6 +91,9 @@ func _ready() -> void:
 	paper = NewspaperScreen.new()
 	paper.closed.connect(_plan_next_week)
 	add_child(paper)
+	ending = EndingScreen.new()
+	ending.new_game.connect(_new_game)
+	add_child(ending)
 	_refresh_all()
 	_open_on_home.call_deferred()
 
@@ -1054,6 +1058,10 @@ func _start_week() -> void:
 		return
 	_stop_aiming()
 	personnel.visible = false
+	## A plan that could finish you is read back once before it goes ahead.
+	if pane.page["kind"] != "danger" and HeatSystem.danger(GameState.get_player(), TurnManager.pending_orders) != "":
+		pane.open({"kind": "danger"})
+		return
 	var before := WatchStage.looks_now()
 	var week := _resolve_week()
 	city_view.stage.hold(week["results"], before)
@@ -1179,8 +1187,16 @@ func _end_week() -> void:
 
 
 func _plan_next_week() -> void:
+	if GameState.get_player().is_eliminated:
+		ending.present()
+		return
 	planning.visible = true
 	pane.open({"kind": "idle"})
+
+
+func _new_game() -> void:
+	TurnManager.reset()
+	get_tree().reload_current_scene()       ## _ready builds a new city
 
 
 func _on_heat_event(gang_id: String, log: Dictionary) -> void:
@@ -1233,6 +1249,7 @@ func _toggle_personnel() -> void:
 func _on_menu_action(id: String) -> void:
 	match id:
 		"resume": pane.open({"kind": "idle"})
+		"start_anyway": _start_week()
 		"sound": AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
 		"cycle": city_view.set_cycle(not city_view.cycle_on)
 		"fit": city_view.fit_city()
@@ -1243,6 +1260,8 @@ func _on_menu_action(id: String) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if ending.visible:
 		return
 	if _reporting or not planning.visible:       ## only one way to go: on
 		if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:

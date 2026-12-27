@@ -22,6 +22,12 @@ var pending_orders: Array = []   ## {type, block_id, action?}
 var last_results: Array = []
 
 
+## Forget the last game's plan and results (a new game is starting).
+func reset() -> void:
+	pending_orders.clear()
+	last_results.clear()
+
+
 func queue_order(order: Dictionary) -> bool:
 	## Costs order["cost"] actions (default 1), taken from the crew named by
 	## order["crew_id"], or the active crew when that is blank. Returns false
@@ -283,7 +289,7 @@ func _do_siege(gang: GangData, block: Block, biz: Business, committed: int) -> v
 	if result["success"]:
 		_log_result(gang, "took down a front at %s (%d strength committed)." % [block.block_id, committed], block.block_id, true)
 		_tell_paper(gang, {"action": "siege", "outcome": "took", "slot": block.businesses.find(biz), "rival_id": holder})
-		_collapse_if_no_fronts(result["defeated_gang_id"])
+		_collapse_if_no_fronts(result["defeated_gang_id"], gang.gang_id)
 	else:
 		RacketGoals.saw_off_rival(block, holder)
 		_log_result(gang, "assault on the front at %s was repelled." % block.block_id, block.block_id, false)
@@ -296,10 +302,11 @@ func _tell_paper(gang: GangData, about: Dictionary) -> void:
 		last_results.back().merge(about)
 
 
-func _collapse_if_no_fronts(gang_id: String) -> void:
+## by: the gang that took the last front, or "" when it was the police.
+func _collapse_if_no_fronts(gang_id: String, by := "") -> void:
 	## A gang with no front left has no organisation to collect for: every
-	## business paying it goes back to neutral. AI gangs in that state are
-	## wiped out (they take no further turns).
+	## business paying it goes back to neutral, and the gang is finished. For
+	## the player that ends the game.
 	var gang: GangData = GameState.get_gang(gang_id)
 	if gang == null or gang.is_eliminated:
 		return
@@ -316,8 +323,10 @@ func _collapse_if_no_fronts(gang_id: String) -> void:
 				freed += 1
 			if b.backed_by_gang_id == gang_id:
 				b.backed_by_gang_id = ""
-	if not gang.is_player:
-		gang.is_eliminated = true
+	gang.is_eliminated = true
+	if gang.is_player:
+		gang.downfall = "raided" if by == "" else "rivals"
+		gang.downfall_by = by
 	var subject := "You" if gang.is_player else gang.display_name
 	last_results.append({"gang_id": gang_id, "text": "%s: lost the last front. %d businesses stopped paying and are up for grabs." % [subject, freed], "block_id": "", "ok": false})
 	_tell_paper(gang, {"action": "collapse", "outcome": "done"})
@@ -488,11 +497,18 @@ func _resolve_heat_consequences() -> void:
 func _apply_raid_business_loss(gang: GangData) -> Array:
 	## Mid heat threshold: pick one of the gang's own businesses and raid it
 	## (destroyed, same respawn-cooldown cycle as any other destruction).
+	## The last front goes only when there is nothing else left to close: losing
+	## it finishes the gang, and one unlucky raid shouldn't.
 	var owned: Array = []
+	var fronts: Array = []
 	for block in GameState.grid.blocks.values():
 		for biz in block.businesses:
 			if biz.is_controlled_by(gang.gang_id):
 				owned.append(biz)
+				if biz.is_front():
+					fronts.append(biz)
+	if fronts.size() == 1 and owned.size() > 1:
+		owned.erase(fronts[0])
 	if owned.is_empty():
 		return []
 	var target: Business = owned[GameState.rng.randi_range(0, owned.size() - 1)]
