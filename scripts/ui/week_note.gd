@@ -46,6 +46,12 @@ func put(result: Dictionary) -> void:
 		_rows.append([j["text"], "", PEN, 1 if j["ok"] else -1])
 	if done.size() > fit:
 		_rows.append(["and %d more" % (done.size() - fit), "", PEN, 0])
+	if me.is_eliminated:
+		queue_redraw()
+		return
+	if HeatSystem.stage(me.heat) == 2:
+		_rows.append(["", "", PEN, 0])
+		_rows.append(["At %d they come for me" % int(ActionDefs.HEAT_HIGH_THRESHOLD), "", RED, 0])
 	var g := Goals.pinned()
 	_rows.append(["", "", PEN, 0])
 	_rows.append(["Next: %s" % g["title"], "", RED, 0])
