@@ -1361,6 +1361,8 @@ func _place_police() -> void:
 		var from := {"beat": c["lap"][at]}
 		var to := {"beat": c["lap"][(at + 1) % c["lap"].size()]}
 		var w := _walker_route(i, from, to, 0.0)
+		if w.is_empty() or w["cross"].size() < 2:
+			continue                         ## no walk between those two corners: he sets out from the station instead
 		w["lap_at"] = (at + 1) % c["lap"].size()
 		w["seg"] = 1                         ## leg 0 only joins the corner to itself
 		if w["cross"][1] == null:

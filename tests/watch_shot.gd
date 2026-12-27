@@ -108,6 +108,7 @@ func _whole_week() -> void:
 		for lot in _lots(40):
 			if main._lot_problem(id, lot[0], lot[1]) == "":
 				main._aim_at(lot[0], lot[1], Vector2.ZERO, id)
+				main._confirm_aim()
 				break
 	_check("orders planned", TurnManager.pending_orders.size() == 3)
 	await get_tree().create_timer(1.0).timeout
