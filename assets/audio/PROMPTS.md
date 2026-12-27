@@ -2,6 +2,8 @@
 
 Setting for every prompt: a 1920s Prohibition-era American city. No modern sounds (no sirens with electronic wail, no modern engines, no phones ringing digitally).
 
+Racket backgrounds and action effects (gunfire, torching, police): [PROMPTS-ACTIONS.md](PROMPTS-ACTIONS.md). Anything that ships must be generated on a paid ElevenLabs plan; free-plan sounds can't be used commercially.
+
 **How to generate**
 - Loops: use ElevenLabs **Sound Effects**, turn **Loop** on, set duration to the maximum it allows (aim for 20 to 30 s). Generate 3 or 4 and keep the one with no obvious stand-out moment, since that repeats audibly.
 - One-shots: Loop off, short duration as listed.
