@@ -20,16 +20,24 @@ like a real city rather than a prototype.
   land value and higher-end businesses: department stores, upscale residences, banks,
   municipal buildings.
 
-## Have (in the game)
+## Have (in the game), as of 2026-12-24
 - Buildings for every business type (sheets 01, 03-06), six extra tenements (sheet 08)
+- Terraces, semi-detached houses and corner shops, most with backs (`sprites/terraces`)
+- Landmarks: church, factory, pier warehouse, three dock warehouses
+- Destroyed lots: four kinds (`sprites/rubble`)
 - Vehicles in 8 directions: black and green sedans, pickup, canvas truck, police car, taxi; tram (2 views)
-- Trees, parks (statue, fountain, bandstand), lawns, hedges, benches, planters, lamps (sheets 02, 07)
+- Boats in 8 directions: steamer, tug, barge, lighter. Motorway deck and piers
+- Trees, parks (statue, fountain, bandstand), railings, lawns, hedges, benches, planters, lamps
 - Ground: straight roads, crossings, T-junctions, corners, tram track, setts streets and junctions,
-  pavement flags, brick squares, backyards, lawn (roads.jpg + junctions.png)
-- One gangster walk cycle (2 directions)
+  pavement flags, brick squares, backyards, lawn, harbour water
+- Walk sheets (2 drawn directions, mirrored, plus 4 idles): two gangsters and six kinds of citizen
+- 42 portraits by kind and skin tone (`portraits/kinds`)
+
+Stand-ins still waiting for proper art are in `PLACEHOLDERS.md`.
 
 ## Made, not yet used
 - Raised kerb pieces round a block (reference/new/kerbs.png): needs a tile-by-tile kerb pass
+- Quay edge, pier planks, bollard, rope and crates (`sprites/harbour`), park gates (`sprites/park`)
 
 ## UI (HUD)
 
@@ -82,5 +90,6 @@ thin crowns and bare winter branches rather than evergreens.
 - Optional: a few Norway maples and lindens for the central district's better avenues
 
 ### People
-- Walk cycles in all directions for gangsters, then citizens, police and the rival crews (PROMPTS.md #1, #7)
-- Portraits for citizen profiles (later)
+- **Action animations** (throwing, running, shooting, falling, flames...): `ANIMATION-LIST.md`, torch first
+- Walk sheets for police and the rival crews, and more looks and skin tones for everyone (PROMPTS.md #12, #7)
+- More portraits: olive, Asian and dark-skinned men in suits, Asian gangsters and workmen; one of Francie
