@@ -86,6 +86,12 @@ static func build() -> String:
 					for mood in sides[side]:
 						o.append("| %s | %s | %s | %s | %s |" % [_action(a), _words(outcome), who, mood, _said(sides[side][mood])])
 
+	o.append_array(["", "## Rival gangs against you", "", "`rival/<event>/<outcome>/<who>/<number>`. {rival} is the gang.", "", "| Event | Outcome | Who | Lines |", "|---|---|---|---|"])
+	for event in LineDefs.RIVALS:
+		for outcome in LineDefs.RIVALS[event]:
+			for side in LineDefs.RIVALS[event][outcome]:
+				o.append("| %s | %s | %s | %s |" % [event, _words(outcome), "your man" if side == "messenger" else "the owner", _said(LineDefs.RIVALS[event][outcome][side])])
+
 	o.append_array(["", "## The police", "", "`police/<event>/<who>/<number>`", "", "| Event | Who | Lines |", "|---|---|---|"])
 	for event in LineDefs.POLICE:
 		for side in LineDefs.POLICE[event]:
@@ -96,7 +102,7 @@ static func build() -> String:
 ## How many lines there are, in any LineDefs table or part of one.
 static func count(at: Variant = null) -> int:
 	if at == null:
-		at = [LineDefs.GREET, LineDefs.BUSINESS, LineDefs.ACCEPT, LineDefs.OUTCOMES, LineDefs.POLICE]
+		at = [LineDefs.GREET, LineDefs.BUSINESS, LineDefs.ACCEPT, LineDefs.OUTCOMES, LineDefs.RIVALS, LineDefs.POLICE]
 	if at is String:
 		return 1
 	var n := 0

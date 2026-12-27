@@ -60,11 +60,26 @@ static func accepted(order: Dictionary) -> Dictionary:
 ## Everything said about one entry of TurnManager.last_results, in order.
 ## [] for results nobody speaks about (rivals, income).
 static func scene(result: Dictionary) -> Array:
+	var where: Array = result.get("where", [])
+	if where.is_empty():
+		where = [result.get("block_id", ""), result.get("slot", -1)]
+	var out := _said_about(result).filter(func(l): return not l.is_empty())
+	for l in out:
+		if l["block_id"] == "":
+			l["block_id"] = where[0]
+			l["slot"] = where[1]
+		l["result"] = result           ## what it's about, for the map to act out
+	return out
+
+
+static func _said_about(result: Dictionary) -> Array:
 	var action: String = result.get("action", "")
 	if action == "police":
 		return _police_scene(result)
-	if action == "" or result.get("gang_id", "") != GameState.player_gang_id:
+	if action == "":
 		return []
+	if result.get("gang_id", "") != GameState.player_gang_id:
+		return _rival_scene(result) if result.get("rival_id", "") == GameState.player_gang_id else []
 	var out: Array = []
 	var outcome: String = result.get("outcome", "done")
 	var doer := _outcome_pool(action, outcome, "doer")
@@ -90,9 +105,6 @@ static func scene(result: Dictionary) -> Array:
 			victim = speaker_for(b)
 		var mood := mood_of(victim, b) if victim != null else "neutral"
 		out.append(_line(_outcome_pool(action, outcome, "victim", mood), victim, b, -1, target))
-	out = out.filter(func(l): return not l.is_empty())
-	for l in out:
-		l["block_id"] = l["block_id"] if l["block_id"] != "" else result.get("block_id", "")
 	return out
 
 
@@ -209,6 +221,25 @@ static func _extort_voices(targets: Array) -> Array:
 			out.append(_line(_outcome_pool("extort", outcome, "victim", mood), p, b))
 			break
 	return out.slice(0, EXTORT_VOICES)
+
+
+## A rival's move against you: one of your men brings the news, and whoever it
+## was done to has something to say.
+static func _rival_scene(result: Dictionary) -> Array:
+	var action: String = result["action"]
+	var outcome: String = result.get("outcome", "")
+	var b := _business(result.get("block_id", ""), result.get("slot", -1))
+	var me := GameState.get_player()
+	var man: Person = me.crews[0].captain.person() if me.has_crews() and me.crews[0].captain != null else null
+	var out := [_line(_pool(LineDefs.RIVALS, ["rival", action, outcome, "messenger"]), man, null)]
+	if man == null:
+		out = [_boss_line(_pool(LineDefs.RIVALS, ["rival", action, outcome, "messenger"]))]
+	out.append(_line(_pool(LineDefs.RIVALS, ["rival", action, outcome, "victim"]), speaker_for(b), b))
+	var gang := GameState.get_gang(result["gang_id"])
+	for l in out:
+		if not l.is_empty():
+			l["text"] = l["text"].replace("{rival}", gang.display_name if gang != null else "They")
+	return out
 
 
 static func _police_scene(result: Dictionary) -> Array:

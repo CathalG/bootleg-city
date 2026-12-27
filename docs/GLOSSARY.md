@@ -2,7 +2,7 @@
 
 Written by `tools/make_glossary.tscn` from `scripts/data/line_defs.gd` and the asset folders. Change those, not this file, then run it again.
 
-329 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
+336 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
 
 ## Buildings
 
@@ -212,6 +212,17 @@ Said when someone is picked. `greet/<who>/<mood>/<number>`
 | Open racket | done | Francie | | The back room's open. Knock twice.<br>Now it's a business. |
 | Upgrade | done | Francie | | Look at that. You'd nearly pay the prices.<br>It'll earn that back by the summer. |
 | Upgrade | done | the owner | neutral | Customers are asking who died and left us money.<br>I've never seen the place so full. |
+
+## Rival gangs against you
+
+`rival/<event>/<outcome>/<who>/<number>`. {rival} is the gang.
+
+| Event | Outcome | Who | Lines |
+|---|---|---|---|
+| siege | took | your man | {rival} took the place, boss. We couldn't hold it.<br>They came with everything, boss. It's {rival}'s now. |
+| siege | failed | your man | {rival} came for us, boss. They went home lighter.<br>Still ours. Tell {rival} to bring more men next time. |
+| squeeze | done | your man | {rival} are leaning on our people, boss. This one pays them now. |
+| squeeze | done | the owner | They said you couldn't protect me. And where were you?<br>I pay {rival} now. What was I to do? |
 
 ## The police
 

@@ -127,7 +127,7 @@ func _week() -> void:
 		var lines := Dialogue.scene(r)
 		_expect(not lines.is_empty() and lines.all(_good), "%s, %s: %s" % [r.get("action", "?"), r.get("outcome", "?"), " / ".join(lines.map(func(l): return l["text"]))])
 	_expect(TurnManager.last_results[0]["targets"].size() == picks.size(), "extortion reports every shop")
-	_expect(TurnManager.last_results.slice(n).all(func(r): return Dialogue.scene(r).is_empty()), "nobody speaks for the rivals")
+	_expect(TurnManager.last_results.slice(n).all(func(r): return r.get("rival_id", "") == me.gang_id or Dialogue.scene(r).is_empty()), "nobody speaks for the rivals' other business")
 	finished += 1
 
 
@@ -150,6 +150,10 @@ func _every_outcome() -> void:
 			if lines.size() != sides or not lines.all(_good):
 				bad.append("%s/%s" % [action, outcome])
 	_expect(bad.is_empty(), "every outcome is spoken %s" % [bad])
+	for action in LineDefs.RIVALS:
+		for outcome in LineDefs.RIVALS[action]:
+			var lines := Dialogue.scene({"gang_id": "ai_0", "rival_id": _me().gang_id, "action": action, "outcome": outcome, "block_id": lot[0].block_id, "slot": lot[1], "ok": true})
+			_expect(lines.size() == LineDefs.RIVALS[action][outcome].size() and lines.all(_good), "a rival's move: %s, %s" % [action, outcome])
 	for kind in LineDefs.POLICE:
 		_expect(Dialogue.scene({"gang_id": _me().gang_id, "action": "police", "outcome": kind, "people": [owner.id] if kind == "arrested" else []}).size() == LineDefs.POLICE[kind].size(), "police: " + kind)
 	finished += 1

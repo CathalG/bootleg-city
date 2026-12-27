@@ -193,10 +193,13 @@ func _do_extort_block(gang: GangData, block: Block) -> void:
 	var won := 0
 	var hostile := 0
 	var refused := 0
+	var lost := -1                 ## a business that paid the player until now
 	for biz in targets:
 		var result := TerritorySystem.attempt_extort(biz, gang, block, GameState.rng)
 		if result["success"]:
 			won += 1
+			if result.get("annoyed_gang_id", "") == GameState.player_gang_id:
+				lost = block.businesses.find(biz)
 		elif result.get("reason", "") == "hostile":
 			hostile += 1
 		else:
@@ -207,7 +210,8 @@ func _do_extort_block(gang: GangData, block: Block) -> void:
 	if refused > 0:
 		text += " (%d holdouts refused)" % refused
 	_log_result(gang, text + ".", block.block_id, won > 0)
-	_tell_paper(gang, {"action": "squeeze", "outcome": "done" if won > 0 else "failed", "slot": block.businesses.find(targets[0])})
+	_tell_paper(gang, {"action": "squeeze", "outcome": "done" if won > 0 else "failed", "slot": lost if lost >= 0 else block.businesses.find(targets[0]),
+		"rival_id": GameState.player_gang_id if lost >= 0 else ""})
 
 
 ## Per-business extortion (the player's drag-select order): each target is
@@ -348,7 +352,7 @@ func _resolve_player_orders() -> void:
 				var outcome: String = res["outcome"]
 				if outcome == "done" and held_out and biz.status == Business.Status.PAYING and biz.owner_gang_id == player.gang_id:
 					outcome = "gave_in"
-				last_results.back().merge({"action": o.get("action", ""), "outcome": outcome, "slot": slot, "option": o.get("option", ""),
+				last_results.back().merge({"action": o.get("action", ""), "outcome": outcome, "slot": slot, "option": o.get("option", ""), "mode": o.get("mode", "loud"),
 					"rival_id": holder if holder != player.gang_id else "",
 					"person_id": _sent(player, o), "victim_id": owner.id if owner != null else -1})
 				var who := CrewSystem.find_gangster(player, o.get("gangster_id", -1))
@@ -442,14 +446,15 @@ func _resolve_heat_consequences() -> void:
 			heat_log["arrested"] = arrested
 
 		if heat_log["raided"]:
-			_apply_raid_business_loss(gang)
+			heat_log["raided_lot"] = _apply_raid_business_loss(gang)
 			_collapse_if_no_fronts(gang.gang_id)
 
 		if heat_log["attrition_lost"] > 0 or heat_log["raided"] or heat_log["indicted"]:
 			EventBus.heat_event.emit(gang_id, heat_log)
 
 
-func _apply_raid_business_loss(gang: GangData) -> void:
+## Returns where: [block_id, slot], [] if there was nothing to raid.
+func _apply_raid_business_loss(gang: GangData) -> Array:
 	## Mid heat threshold: pick one of the gang's own businesses and raid it
 	## (destroyed, same respawn-cooldown cycle as any other destruction).
 	var owned: Array = []
@@ -458,10 +463,14 @@ func _apply_raid_business_loss(gang: GangData) -> void:
 			if biz.is_controlled_by(gang.gang_id):
 				owned.append(biz)
 	if owned.is_empty():
-		return
+		return []
 	var target: Business = owned[GameState.rng.randi_range(0, owned.size() - 1)]
 	target.status = Business.Status.DESTROYED
 	target.destroyed_on_turn = GameState.current_turn
 	target.respawn_delay_turns = 3
 	target.owner_gang_id = ""
 	EventBus.turn_log.emit("%s's business was raided and shut down." % gang.display_name)
+	for block: Block in GameState.grid.blocks.values():
+		if block.businesses.has(target):
+			return [block.block_id, block.businesses.find(target)]
+	return []
