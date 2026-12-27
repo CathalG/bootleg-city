@@ -296,6 +296,7 @@ var motorway: CityMotorway         ## the elevated motorway and its traffic (scr
 var harbour: CityHarbour           ## boats on the water behind the docks (scripts/ui/city_harbour.gd)
 var outskirts: CityOutskirts       ## the dark city beyond the map's edge (scripts/ui/city_outskirts.gd)
 var orders: OrderMap               ## the week's plan on the map: routes, icons, forts (scripts/ui/order_map.gd)
+var gang: GangMap                   ## the player's people: a face over each (scripts/ui/gang_map.gd)
 var _routes_layer: Node2D          ## dotted order lines on the ground
 var _routes_over: Node2D           ## the same, faint, over the buildings
 var _dark_layer: Node2D            ## the darkness over the outskirts' ground, and black beyond
@@ -403,6 +404,7 @@ func _ready() -> void:
 		var look := citizens.load_sheet(ART + "gangsters/%s-1-any.png" % g)
 		if not look.is_empty():
 			_gang_looks.append(look)
+	citizens.add_gang_looks(_gang_looks)
 	orders = OrderMap.new(self)
 	if ResourceLoader.exists(ART + OrderMap.BAGS_ART + ".png"):
 		_tex[OrderMap.BAGS_ART] = _sprite(ART + OrderMap.BAGS_ART + ".png")
@@ -466,6 +468,8 @@ func _ready() -> void:
 	_beams_layer.material = _beams.material
 	_routes_over = _make_layer(func(): orders.draw_lines(_routes_over, true))
 	_screen_layer = _make_screen_layer(_draw_screen_layer)
+	gang = GangMap.new(self)
+	add_child(gang)
 	_build_weather()
 	_build_perf()
 	resized.connect(_on_resized)
@@ -1101,6 +1105,7 @@ func _apply_camera() -> void:
 	_update_weather()
 	_ground_layer.modulate = mood["ambient"]
 	_screen_layer.queue_redraw()
+	gang.queue_redraw()
 	if _card != null and _card.visible:
 		_place_card()
 
@@ -2054,6 +2059,8 @@ func blocks_between(a: Vector2, b: Vector2) -> Array[Block]:
 func fit_city() -> void:
 	if grid == null or size.x < 10.0:
 		return
+	if _glide != null:
+		_glide.kill()
 	var n := _span()
 	var map_w := n * UNIT_W
 	var map_h := n * UNIT_H
@@ -2074,6 +2081,8 @@ func _on_resized() -> void:
 
 ## Put the camera on a point of the map (in units) at a zoom, at once.
 func look_at_units(at: Vector2, z: float) -> void:
+	if _glide != null:
+		_glide.kill()
 	zoom = clampf(z, 0.15, 2.0)
 	_zoom_target = zoom
 	pan = size * 0.5 - world(at.x, at.y) * zoom
@@ -2091,7 +2100,7 @@ func photograph(at: Vector2, z: float, px: Vector2) -> Image:
 		_glide.kill()
 	var was_zoom := zoom
 	var was_pan := pan
-	var extras: Array = [_wash_layer, _pools_layer, _marks_layer, _routes_layer, _routes_over, _edges_layer, _beams_layer, _screen_layer]
+	var extras: Array = [_wash_layer, _pools_layer, _marks_layer, _routes_layer, _routes_over, _edges_layer, _beams_layer, _screen_layer, gang]
 	extras = extras.filter(func(layer): return layer.visible)
 	for layer in extras:
 		layer.visible = false
@@ -2223,6 +2232,7 @@ func _process(delta: float) -> void:
 			_harbour_layer.queue_redraw()
 		citizens.step(delta)
 		orders.step(delta)
+		gang.step(delta)
 		_step_hover(delta)
 		_sort_movers()
 	if _mood_t < 1.0:
@@ -2364,7 +2374,7 @@ func _sort_movers() -> void:
 		if seen.has_point(world(at.x, at.y)):
 			_gap_movers[_mover_gap(at)].append([at.x + at.y, w, 1])
 	for w in citizens.walkers:
-		if w["state"] == "ride" or w["gone"]:
+		if w["state"] == "ride" or w["gone"] or orders.is_out(w["pid"]):
 			continue
 		var at: Vector2 = w["pos"]
 		if seen.has_point(world(at.x, at.y)):
@@ -3350,7 +3360,8 @@ func _place_prop(prop: Dictionary) -> void:
 	prop["rect"] = Rect2(Vector2(p.x - w * 0.5, p.y - h * foot), Vector2(w, h))
 
 
-## Hoods walking their turf: two on every owned block, and a few strays.
+## Rival hoods walking their turf: two on every owned block, and a few strays.
+## None on the player's: the gangsters there are real, each with his face over him.
 func _spawn_walkers() -> void:
 	if (_walk.get("dl", []).size() < 4 or _walk.get("ul", []).size() < 4) and _gang_looks.is_empty():
 		return
@@ -3358,6 +3369,8 @@ func _spawn_walkers() -> void:
 	rng.seed = 1931
 	for block: Block in grid.blocks.values():
 		var n := 2 if block.territory_owner_id() != "" else (1 if rng.randf() < 0.25 else 0)
+		if block.territory_owner_id() == GameState.player_gang_id:
+			n = 0
 		for j in n:
 			_walkers.append({"block": block, "p": rng.randf() * 4.0 * _ring_side(),
 					"dir": 1.0 if rng.randf() < 0.5 else -1.0, "phase": rng.randf() * 4.0})

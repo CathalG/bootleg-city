@@ -7,6 +7,7 @@ extends Control
 ##   CrewRow     bottom left: Francie and a portrait per captain
 ##   OrderBar    bottom: actions left, the order stack, Start week
 ##   DetailPane  right: one page on whatever is picked, plus People and Businesses
+##   GangMap     on the city: a face over each of your people; click it to give him orders
 ##   SpeakerPane bottom right of the map: whoever is picked, or did something, talking
 ##   OrderDialog bottom middle of the map: the order being given
 ## Planning is four moves: pick someone, pick an action, pick a place, confirm.
@@ -101,7 +102,7 @@ func _build_city() -> void:
 	city_view.offset_right = -Deco.SIDE_W
 	city_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	city_view.gui_input.connect(_on_map_input)
-	city_view.mouse_exited.connect(func(): _set_hot(null, -1))
+	city_view.mouse_exited.connect(func(): _hover_at(Vector2(-1e6, -1e6)))
 	city_view.view_moved.connect(func():
 		if Rect2(Vector2.ZERO, city_view.size).has_point(city_view.get_local_mouse_position()):
 			_hover_at(city_view.get_local_mouse_position()))
@@ -510,6 +511,7 @@ func _refresh_map() -> void:
 func _show_orders() -> void:
 	city_view.orders.set_plan(TurnManager.pending_orders, GameState.current_turn)
 	city_view.orders.pick(_picked_orders())
+	city_view.gang.refresh(_picked_people(), aiming != "")
 	var route := patrol_path.duplicate()
 	var next := aiming == "patrol" and not _drawing and _hot_block != null and _lot_problem("patrol", _hot_block, 0) == "" \
 			and not route.has(_hot_block.block_id)
@@ -591,7 +593,7 @@ func _paint_overlay() -> void:
 
 # ---------------------------------------------------------------- picking things
 
-func _on_page_opened(page: Dictionary, followed: bool) -> void:
+func _on_page_opened(page: Dictionary, go_there: bool) -> void:
 	_stop_aiming()
 	_focus_block = ""
 	_focus_slot = -1
@@ -600,8 +602,6 @@ func _on_page_opened(page: Dictionary, followed: bool) -> void:
 	if page["kind"] == "lot":
 		_spare_crew()
 		_light(page["block"], page["slot"])
-		if followed:
-			city_view.glide_to(city_view.lot_centre_units(page["block"], page["slot"]), maxf(city_view.zoom, 0.7))
 	else:
 		city_view.close_card()
 		if _picked_crew() != null:
@@ -609,6 +609,29 @@ func _on_page_opened(page: Dictionary, followed: bool) -> void:
 	_find_reach()
 	_refresh_all()
 	speaker.say(_greeting(page))
+	var at: Variant = _whereabouts(page) if go_there else null
+	if at != null:
+		city_view.glide_to(at, maxf(city_view.zoom, 0.7))
+
+
+## Where on the map a page's building or gangster is, in lots (null for pages
+## about anything else).
+func _whereabouts(page: Dictionary) -> Variant:
+	if page["kind"] == "lot":
+		return city_view.lot_centre_units(page["block"], page["slot"])
+	var who := _picked_people()
+	return city_view.gang.place_of(who[0]) if not who.is_empty() else null
+
+
+## Who the open page is about, for the faces on the map: person ids, a captain
+## before his men, or GangMap.BOSS.
+func _picked_people() -> Array:
+	if pane.page["kind"] == "boss":
+		return [GangMap.BOSS]
+	var crew := _picked_crew()
+	if crew == null:
+		return []
+	return [pane.page["id"]] if pane.page["kind"] == "person" else crew.people().map(func(g): return g.person_id)
 
 
 ## What the person on a page says as it opens ({} for pages about no one).
@@ -720,16 +743,38 @@ func _click(at: Vector2, screen_at: Vector2) -> void:
 		if block != null:
 			_aim_at(block, hit["slot"], screen_at)
 		return
+	var face := city_view.gang.at(at)
+	if not face.is_empty():
+		pane.open(_page_for(face), true)
+		return
 	var pid := city_view.person_under_mouse()
 	if pid >= 0:
-		pane.open({"kind": "person", "id": pid})
+		pane.open({"kind": "person", "id": pid}, true)
 	elif block != null and hit["slot"] >= 0:
-		pane.open({"kind": "lot", "block": block, "slot": hit["slot"]})
+		pane.open({"kind": "lot", "block": block, "slot": hit["slot"]}, true)
 	elif pane.page["kind"] != "idle":
 		pane.open({"kind": "idle"})
 
 
+## Clicking a face picks him, ready for orders: Francie, a captain with his
+## crew, or a gangster on his own.
+func _page_for(face: Dictionary) -> Dictionary:
+	if face["who"] == GangMap.BOSS:
+		return {"kind": "boss"}
+	if face["captain"]:
+		return {"kind": "crew", "index": face["crew"]}
+	return {"kind": "person", "id": face["who"]}
+
+
 func _hover_at(at: Vector2) -> void:
+	var face := city_view.gang.at(at) if aiming == "" else {}
+	if city_view.gang.hover(face):
+		_set_hot(null, -1)
+		_tag.text = city_view.gang.describe(face) if not face.is_empty() else ""
+		_tag.visible = _tag.text != ""
+		city_view.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not face.is_empty() else (Control.CURSOR_CROSS if aiming != "" else Control.CURSOR_ARROW)
+	if not face.is_empty():
+		return
 	var hit := city_view.pick(at)
 	_set_hot(hit["block"], hit["slot"])
 
@@ -927,7 +972,10 @@ func _on_option_chosen(i: int) -> void:
 
 
 ## Put an order in the week's plan; its card flies from the map to the stack.
+## With one gangster picked, he is the one who goes.
 func _plan(order: Dictionary) -> void:
+	if pane.page["kind"] == "person" and _picked_crew() != null and not TurnManager.is_money_order(order):
+		order["gangster_id"] = pane.page["id"]
 	if ActionSystem.order_cost(order, GameState.get_player()) > _free_cash():
 		_notice("Not enough cash for that this week.")
 		return
