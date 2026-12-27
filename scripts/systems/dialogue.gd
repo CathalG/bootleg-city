@@ -78,7 +78,7 @@ static func _said_about(result: Dictionary) -> Array:
 		return _police_scene(result)
 	if action == "neglect":
 		return _neglect_scene(result)
-	if action == "":
+	if action in ["", "event"]:
 		return []
 	if result.get("gang_id", "") != GameState.player_gang_id:
 		return _rival_scene(result) if result.get("rival_id", "") == GameState.player_gang_id else []

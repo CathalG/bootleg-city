@@ -9,6 +9,54 @@ class_name HeatSystem
 ##   MID  -> raids: lose capos + businesses outright
 ##   HIGH -> player: game over. AI: boss deposed, replaced by right-hand
 ##           (flavor only for V1 - no stat change)
+## stage() names them; forecast() says where the week's plan leads.
+
+
+## 0 quiet, 1 arrests, 2 raids, 3 they come for the boss.
+static func stage(heat: float) -> int:
+	return int(heat >= ActionDefs.HEAT_LOW_THRESHOLD) + int(heat >= ActionDefs.HEAT_MID_THRESHOLD) + int(heat >= ActionDefs.HEAT_HIGH_THRESHOLD)
+
+
+## Heat when the police next look at the gang: now, plus the orders planned,
+## plus what its rackets add this week.
+static func forecast(gang: GangData, orders: Array) -> float:
+	return gang.heat + ActionSystem.pending_heat(orders, gang) + ActionSystem.weekly_heat(gang)
+
+
+## How a week with these orders could finish the player: "indicted", "raided"
+## (one front and nothing else, and hot enough for a raid), or "" when it can't.
+static func danger(gang: GangData, orders: Array) -> String:
+	var s := stage(forecast(gang, orders) + ActionDefs.HEAT_WARN_MARGIN)
+	if s == 3:
+		return "indicted"
+	if s == 2:
+		var held := 0
+		for block: Block in GameState.grid.blocks.values():
+			held += block.businesses.filter(func(b): return b.is_controlled_by(gang.gang_id)).size()
+		if held <= 1:
+			return "raided"
+	return ""
+
+
+## What a cop asks to go easy on the gang: {cost, cool, slow, weeks}. {} when
+## none would come: there is nothing to look away from, or it's too late.
+static func payoff_offer(gang: GangData) -> Dictionary:
+	if stage(gang.heat) in [0, 3]:
+		return {}
+	var cost := (ActionDefs.PAYOFF_BASE + gang.heat * ActionDefs.PAYOFF_PER_HEAT) * (1.0 + gang.payoffs_recent * ActionDefs.PAYOFF_REPEAT)
+	return {"cost": int(snappedf(cost, 10.0)), "cool": ActionDefs.PAYOFF_COOL, "slow": ActionDefs.PAYOFF_SLOW, "weeks": ActionDefs.PAYOFF_WEEKS}
+
+
+## Pay him. False when the gang can't afford it.
+static func pay_off(gang: GangData, offer: Dictionary) -> bool:
+	if offer.is_empty() or gang.cash < offer["cost"]:
+		return false
+	gang.cash -= offer["cost"]
+	gang.heat = maxf(0.0, gang.heat - offer["cool"])
+	gang.heat_slow = offer["slow"]
+	gang.heat_slow_weeks = offer["weeks"]
+	gang.payoffs_recent += 1.0
+	return true
 
 
 ## Add heat to a gang for an action, applying local dampeners based on
@@ -23,7 +71,7 @@ static func add_heat(gang: GangData, base_amount: float, business: Business = nu
 		multiplier *= ActionDefs.PAYROLL_BLOCK_HEAT_DAMPENER
 		multiplier *= ActionSystem.extra_dampener(gang, block)   ## dirty cops cool it further
 
-	gang.heat = clamp(gang.heat + (base_amount * multiplier), 0.0, 150.0)
+	gang.heat = clamp(gang.heat + (base_amount * multiplier * gang.heat_slow), 0.0, 150.0)
 
 
 ## One-off high-level bribe: instant flat heat reduction, costs cash.
@@ -53,6 +101,7 @@ static func resolve_turn(gang: GangData, rng: RandomNumberGenerator) -> Dictiona
 	if gang.heat >= ActionDefs.HEAT_HIGH_THRESHOLD:
 		if gang.is_player:
 			gang.is_eliminated = true
+			gang.downfall = "indicted"
 			log["indicted"] = true
 		else:
 			gang.succession_count += 1
@@ -75,5 +124,9 @@ static func resolve_turn(gang: GangData, rng: RandomNumberGenerator) -> Dictiona
 		log["attrition_lost"] = lost
 
 	gang.heat = max(0.0, gang.heat - ActionDefs.HEAT_NATURAL_DECAY)
+	gang.heat_slow_weeks = maxi(0, gang.heat_slow_weeks - 1)
+	if gang.heat_slow_weeks == 0:
+		gang.heat_slow = 1.0
+	gang.payoffs_recent = maxf(0.0, gang.payoffs_recent - ActionDefs.PAYOFF_FORGET)
 
 	return log

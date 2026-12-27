@@ -63,7 +63,7 @@ static func _find_extort_target(gang: GangData, grid: CityGrid, rng: RandomNumbe
 				continue
 			if biz.status == Business.Status.NEUTRAL:
 				candidates.append({"biz": biz, "block": block})
-			elif biz.status == Business.Status.PAYING and biz.owner_gang_id != gang.gang_id:
+			elif biz.status == Business.Status.PAYING and biz.owner_gang_id != gang.gang_id and not gang.has_truce_with(biz.owner_gang_id):
 				candidates.append({"biz": biz, "block": block})
 	return _pick_preferring_adjacent(candidates, gang, grid, rng)
 
@@ -72,6 +72,6 @@ static func _find_siege_target(gang: GangData, grid: CityGrid, rng: RandomNumber
 	var candidates: Array = []
 	for block in grid.blocks.values():
 		for biz in block.businesses:
-			if biz.status == Business.Status.FRONT and biz.owner_gang_id != gang.gang_id:
+			if biz.status == Business.Status.FRONT and biz.owner_gang_id != gang.gang_id and not gang.has_truce_with(biz.owner_gang_id):
 				candidates.append({"biz": biz, "block": block})
 	return _pick_preferring_adjacent(candidates, gang, grid, rng)

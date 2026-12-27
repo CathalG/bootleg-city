@@ -18,8 +18,15 @@ var pending_orders: Array = []   ## {type, block_id, action?}
 ## {gang_id, text, block_id, ok}. block_id may be "" (no map location).
 ## The player's orders add what Dialogue and the watch phase need: {action,
 ## outcome, slot, option, person_id (the man sent), victim_id (the owner at the
-## time), rival_id (the gang that held the place)}, and for extortion targets: [{block_id, slot, person_id, outcome}]. Rivals' moves carry {action, outcome, slot, rival_id} for Newspaper.
+## time), job (the tag of an order given through an event), rival_id (the gang that held the place)}, and for extortion targets: [{block_id, slot, person_id, outcome}]. Rivals' moves carry {action, outcome, slot, rival_id} for Newspaper.
+## Key events are in here too, with action "event" (EventSystem.week_entries).
 var last_results: Array = []
+
+
+## Forget the last game's plan and results (a new game is starting).
+func reset() -> void:
+	pending_orders.clear()
+	last_results.clear()
 
 
 func queue_order(order: Dictionary) -> bool:
@@ -109,7 +116,7 @@ static func extort_targets(block: Block, gang_id: String) -> Array:
 	if not TerritorySystem.can_operate_in(block, GameState.get_gang(gang_id), GameState.grid):
 		return targets
 	for b in block.businesses:
-		if b.owner_gang_id == gang_id or b.is_police():
+		if b.owner_gang_id == gang_id or b.is_police() or GameState.get_gang(gang_id).has_truce_with(b.owner_gang_id):
 			continue
 		if b.status == Business.Status.NEUTRAL or b.status == Business.Status.PAYING or b.status == Business.Status.RESISTING:
 			targets.append(b)
@@ -179,6 +186,8 @@ func end_turn() -> void:
 		g.reputation = maxf(0.0, g.reputation - 0.01)
 
 	GameState.current_turn += 1
+	GameState.events.new_week(last_results)
+	last_results.append_array(GameState.events.week_entries())
 	turn_started.emit(GameState.current_turn)
 
 
@@ -245,10 +254,11 @@ func _do_extort_list(gang: GangData, crew: Crew, order: Dictionary) -> void:
 			gone += 1
 			continue
 		where[block.block_id] = true
+		var payee := block.businesses[slot].owner_gang_id
 		var result := TerritorySystem.attempt_extort(block.businesses[slot], gang, block, GameState.rng, bonus)
 		var owner := GameState.population.owner_of(block.businesses[slot].business_id)
 		told.append({"block_id": block.block_id, "slot": slot, "person_id": owner.id if owner != null else -1,
-			"outcome": "paid" if result["success"] else str(result["reason"])})
+			"rival_id": payee if payee != gang.gang_id else "", "outcome": "paid" if result["success"] else str(result["reason"])})
 		if result["success"]:
 			won += 1
 			if order.get("mode", "loud") == "loud":
@@ -283,7 +293,7 @@ func _do_siege(gang: GangData, block: Block, biz: Business, committed: int) -> v
 	if result["success"]:
 		_log_result(gang, "took down a front at %s (%d strength committed)." % [block.block_id, committed], block.block_id, true)
 		_tell_paper(gang, {"action": "siege", "outcome": "took", "slot": block.businesses.find(biz), "rival_id": holder})
-		_collapse_if_no_fronts(result["defeated_gang_id"])
+		_collapse_if_no_fronts(result["defeated_gang_id"], gang.gang_id)
 	else:
 		RacketGoals.saw_off_rival(block, holder)
 		_log_result(gang, "assault on the front at %s was repelled." % block.block_id, block.block_id, false)
@@ -296,10 +306,11 @@ func _tell_paper(gang: GangData, about: Dictionary) -> void:
 		last_results.back().merge(about)
 
 
-func _collapse_if_no_fronts(gang_id: String) -> void:
+## by: the gang that took the last front, or "" when it was the police.
+func _collapse_if_no_fronts(gang_id: String, by := "") -> void:
 	## A gang with no front left has no organisation to collect for: every
-	## business paying it goes back to neutral. AI gangs in that state are
-	## wiped out (they take no further turns).
+	## business paying it goes back to neutral, and the gang is finished. For
+	## the player that ends the game.
 	var gang: GangData = GameState.get_gang(gang_id)
 	if gang == null or gang.is_eliminated:
 		return
@@ -316,8 +327,10 @@ func _collapse_if_no_fronts(gang_id: String) -> void:
 				freed += 1
 			if b.backed_by_gang_id == gang_id:
 				b.backed_by_gang_id = ""
-	if not gang.is_player:
-		gang.is_eliminated = true
+	gang.is_eliminated = true
+	if gang.is_player:
+		gang.downfall = "raided" if by == "" else "rivals"
+		gang.downfall_by = by
 	var subject := "You" if gang.is_player else gang.display_name
 	last_results.append({"gang_id": gang_id, "text": "%s: lost the last front. %d businesses stopped paying and are up for grabs." % [subject, freed], "block_id": "", "ok": false})
 	_tell_paper(gang, {"action": "collapse", "outcome": "done"})
@@ -368,7 +381,7 @@ func _resolve_player_orders() -> void:
 				var outcome: String = res["outcome"]
 				if outcome == "done" and held_out and biz.status == Business.Status.PAYING and biz.owner_gang_id == player.gang_id:
 					outcome = "gave_in"
-				last_results.back().merge({"action": res.get("action", o.get("action", "")), "outcome": outcome, "slot": slot, "option": o.get("option", ""), "mode": o.get("mode", "loud"),
+				last_results.back().merge({"action": res.get("action", o.get("action", "")), "outcome": outcome, "slot": slot, "option": o.get("option", ""), "mode": o.get("mode", "loud"), "job": o.get("job", ""),
 					"rival_id": holder if holder != player.gang_id else "",
 					"person_id": _sent(player, o), "victim_id": owner.id if owner != null else -1})
 				var who := CrewSystem.find_gangster(player, o.get("gangster_id", -1))
@@ -488,11 +501,18 @@ func _resolve_heat_consequences() -> void:
 func _apply_raid_business_loss(gang: GangData) -> Array:
 	## Mid heat threshold: pick one of the gang's own businesses and raid it
 	## (destroyed, same respawn-cooldown cycle as any other destruction).
+	## The last front goes only when there is nothing else left to close: losing
+	## it finishes the gang, and one unlucky raid shouldn't.
 	var owned: Array = []
+	var fronts: Array = []
 	for block in GameState.grid.blocks.values():
 		for biz in block.businesses:
 			if biz.is_controlled_by(gang.gang_id):
 				owned.append(biz)
+				if biz.is_front():
+					fronts.append(biz)
+	if fronts.size() == 1 and owned.size() > 1:
+		owned.erase(fronts[0])
 	if owned.is_empty():
 		return []
 	var target: Business = owned[GameState.rng.randi_range(0, owned.size() - 1)]

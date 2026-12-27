@@ -256,6 +256,10 @@ var _cycle_rng := RandomNumberGenerator.new()
 var _mood_redraw := 0.0             ## time since a long fade last re-recorded the mood-tinted layers
 var _cycle_button: Control
 var _mute_button: Control
+## Hour of the day the city is kept at while the week is watched, -1 when the
+## cycle has it; time_flies while main.gd runs it on.
+var held_hour := -1.0
+var time_flies := false
 var _toast := ""
 var _toast_left := 0.0
 var _lights := {}                  ## art name -> lit-window Texture2D (optional)
@@ -301,6 +305,7 @@ var gang: GangMap                   ## the player's people: a face over each (sc
 var stage: WatchStage              ## the week playing out on the streets (scripts/ui/watch_stage.gd)
 var jolt := Vector2.ZERO           ## the city shaking from a blast, in screen px
 var _routes_layer: Node2D          ## dotted order lines on the ground
+var _shine_layer: Node2D           ## light from guns, added on top of the night (WatchStage.draw_shine)
 var _routes_over: Node2D           ## the same, faint, over the buildings
 var _dark_layer: Node2D            ## the darkness over the outskirts' ground, and black beyond
 var _far_layer: Node2D             ## the far shore's buildings, behind everything else
@@ -471,6 +476,10 @@ func _ready() -> void:
 	_beams_layer = _make_layer(_draw_beams_layer)
 	_beams_layer.material = _beams.material
 	_routes_over = _make_layer(func(): orders.draw_lines(_routes_over, true))
+	_shine_layer = _make_layer(func(): stage.draw_shine(_shine_layer))
+	var adds := CanvasItemMaterial.new()
+	adds.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_shine_layer.material = adds
 	_screen_layer = _make_screen_layer(_draw_screen_layer)
 	gang = GangMap.new(self)
 	add_child(gang)
@@ -975,6 +984,7 @@ func _world_layers() -> Array[Node2D]:
 	out.append(_edges_layer)
 	out.append(_beams_layer)
 	out.append(_routes_over)
+	out.append(_shine_layer)
 	return out
 
 
@@ -1386,6 +1396,38 @@ func set_mood(new_name: String, instant := false, ease := 1.5) -> void:
 	_toast = new_name
 	_toast_left = 2.5
 	redraw_all()
+
+
+## Keep the city at this hour (0-24), light and citizens both, until let_time_go().
+## flying: it's on its way to another hour, so only the light follows. With the
+## day cycle turned off the light stays as it is.
+func hold_hour(hour: float, flying := false) -> void:
+	var first := held_hour < 0.0
+	held_hour = fposmod(hour, 24.0)
+	time_flies = flying
+	if not cycle_on:
+		return
+	mood = CityMood.at_hour(held_hour)
+	mood["lights"] = maxf(mood["lights"], 0.011)    ## windows stay recorded, so night can come and go without redrawing every building
+	_mood_t = 1.0
+	if first:
+		redraw_all()
+	else:
+		_apply_mood_light()
+		for layer in _gap_layers:
+			layer.queue_redraw()
+
+
+## Back to the cycle, on a new morning.
+func let_time_go() -> void:
+	if held_hour < 0.0:
+		return
+	held_hour = -1.0
+	time_flies = false
+	if cycle_on:
+		_cycle_part = 1
+		set_mood("Clear day", true)
+		_toast_left = 0.0
 
 
 ## The mood's light on the GPU-side bits only: shader uniforms and layer modulates.
@@ -2103,7 +2145,7 @@ func photograph(at: Vector2, z: float, px: Vector2) -> Image:
 		_glide.kill()
 	var was_zoom := zoom
 	var was_pan := pan
-	var extras: Array = [_wash_layer, _pools_layer, _marks_layer, _routes_layer, _routes_over, _edges_layer, _beams_layer, _screen_layer, gang]
+	var extras: Array = [_wash_layer, _pools_layer, _marks_layer, _routes_layer, _routes_over, _shine_layer, _edges_layer, _beams_layer, _screen_layer, gang]
 	extras = extras.filter(func(layer): return layer.visible)
 	for layer in extras:
 		layer.visible = false
@@ -2153,23 +2195,52 @@ func travel_secs(at: Vector2) -> float:
 	return clampf(0.55 + units_at(size * 0.5).distance_to(at) * 0.045, 0.6, 1.5)
 
 
-func visit(at: Vector2, secs: float) -> void:
+func visit(at: Vector2, secs: float, air := -1.0, rise := 0.0, near := VISIT_ZOOM) -> void:
+	var to := world(at.x, at.y)
+	_fly(to, near.x, air if air > 0.0 else travel_secs(at), rise)
+	_glide.tween_method(func(z: float): _look(to, z), near.x, near.y, maxf(1.0, secs)) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## Go up to where most of the city shows. Returns how long that takes.
+func overlook(secs: float) -> float:
+	secs = maxf(secs, 1.6)
+	_fly(_city_middle(), _wide_zoom() * 1.25, secs, 0.0)
+	return secs
+
+
+## One smooth move to a point (world px) and a zoom, rising on the way: a
+## little for a long hop, and with rise 1 until most of the city shows.
+func _fly(to: Vector2, z1: float, secs: float, rise: float) -> void:
 	if _glide != null:
 		_glide.kill()
 	var from := to_world(size * 0.5)
-	var to := world(at.x, at.y)
 	var z0 := zoom
-	var look := func(centre: Vector2, z: float):
-		zoom = z
-		_zoom_target = z
-		pan = size * 0.5 - centre * z
-		_camera_moved()
+	var top := lerpf(0.0, maxf(0.0, (log(z0) + log(z1)) * 0.5 - log(_wide_zoom() * 1.25)), rise)
+	top = maxf(top, minf(from.distance_to(to) / 9000.0, 0.35))
+	var middle := _city_middle()
 	_glide = create_tween()
-	_glide.tween_method(func(t: float): look.call(from.lerp(to, t), lerpf(z0, VISIT_ZOOM.x, t)), 0.0, 1.0, travel_secs(at)) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_glide.tween_method(func(t: float):
+		var e := smoothstep(0.0, 1.0, t)
+		var up := pow(sin(PI * t), 2.0)
+		_look(from.lerp(to, e).lerp(middle, up * rise * 0.6), exp(lerpf(log(z0), log(z1), e) - top * up)), 0.0, 1.0, secs)
 	_glide.tween_callback(redraw_all)           ## lines sized for here, so nothing has to redraw during the slow part
-	_glide.tween_method(func(z: float): look.call(to, z), VISIT_ZOOM.x, VISIT_ZOOM.y, maxf(1.0, secs)) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _look(centre: Vector2, z: float) -> void:
+	zoom = z
+	_zoom_target = z
+	pan = size * 0.5 - centre * z
+	_camera_moved()
+
+
+func _city_middle() -> Vector2:
+	return world(_span() * 0.5, _span() * 0.5)
+
+
+## The zoom at which the whole city fits (as in fit_city).
+func _wide_zoom() -> float:
+	return clampf(minf((size.x - hud_right - 20.0) / (_span() * UNIT_W), (size.y - hud_top - hud_bottom - 20.0) / (_span() * UNIT_H)), 0.15, 2.0)
 
 
 ## Drag the map by this many pixels.
@@ -2280,7 +2351,7 @@ func _process(delta: float) -> void:
 				_mood_redraw = 0.0
 				for layer in _gap_layers:
 					layer.queue_redraw()
-	elif cycle_on and grid != null:
+	elif cycle_on and grid != null and held_hour < 0.0:
 		_cycle_hold += delta
 		if _cycle_hold >= CYCLE_HOLD:
 			_cycle_next()

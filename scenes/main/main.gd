@@ -21,7 +21,6 @@ extends Control
 ## Look and widgets: Deco. Rules: ActionSystem, CrewSystem, TurnManager.
 
 const EDGE := 18.0
-const CAMERA_RISE := 0.62         ## lots the camera looks above a building, to leave room for the words
 const CLICK_SLOP := 6.0          ## a press that moves further than this drags the map
 const MUSCLE_ORDER := ["extort", "takeover", "intimidate", "assault", "trash", "torch", "raid", "kill", "attack", "scout", "fortify", "patrol"]
 const MONEY_ORDER := ["open_business", "open_racket", "upgrade", "donate", "bribe"]
@@ -36,8 +35,13 @@ var pane: DetailPane
 var personnel: PersonnelScreen       ## P: weapons, cars and thugs
 var extort_area: ExtortArea
 var speaker: SpeakerPane
+var week_dial: WeekDial               ## and when
+var _now := -1.0                      ## hours into the week being watched, -1 when it isn't
+var _passing: Tween                   ## time running on to the next scene
 var event_card: EventCard             ## what the week is showing just now
 var paper: NewspaperScreen           ## the end of the week
+var ending: EndingScreen              ## the end of the game
+var choice: ChoiceCard                ## somebody wants an answer
 
 var overlay := "turf"
 var aiming := ""                     ## ActionCatalog id waiting for a click on the map
@@ -90,6 +94,11 @@ func _ready() -> void:
 	paper = NewspaperScreen.new()
 	paper.closed.connect(_plan_next_week)
 	add_child(paper)
+	choice = ChoiceCard.new()
+	add_child(choice)
+	ending = EndingScreen.new()
+	ending.new_game.connect(_new_game)
+	add_child(ending)
 	_refresh_all()
 	_open_on_home.call_deferred()
 
@@ -189,11 +198,18 @@ func _build_map_widgets() -> void:
 	corner.add_child(speaker)
 	event_card = EventCard.new()
 	event_card.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	event_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	event_card.grow_horizontal = Control.GROW_DIRECTION_END
 	event_card.offset_top = Deco.TOP_H + EDGE
-	event_card.offset_left = -Deco.SIDE_W * 0.5
+	event_card.offset_left = -Deco.SIDE_W * 0.5 - 52
 	event_card.offset_right = event_card.offset_left
 	planning.add_child(event_card)
+	week_dial = WeekDial.new()
+	week_dial.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	week_dial.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	week_dial.offset_top = Deco.TOP_H + EDGE
+	week_dial.offset_left = -Deco.SIDE_W * 0.5 - 64
+	week_dial.offset_right = week_dial.offset_left
+	planning.add_child(week_dial)
 	planning.add_child(corner)
 	_corner = corner
 
@@ -1054,6 +1070,10 @@ func _start_week() -> void:
 		return
 	_stop_aiming()
 	personnel.visible = false
+	## A plan that could finish you is read back once before it goes ahead.
+	if pane.page["kind"] != "danger" and HeatSystem.danger(GameState.get_player(), TurnManager.pending_orders) != "":
+		pane.open({"kind": "danger"})
+		return
 	var before := WatchStage.looks_now()
 	var week := _resolve_week()
 	city_view.stage.hold(week["results"], before)
@@ -1068,7 +1088,7 @@ func _resolve_week() -> Dictionary:
 	_heat_news.clear()
 	TurnManager.end_turn()
 	var after := _tally(me)
-	var out := {"week": week, "results": TurnManager.last_results + _heat_news}
+	var out := {"week": week, "results": WeekClock.arrange(TurnManager.last_results + _heat_news, week)}
 	for k in after:
 		out[k] = after[k] - before[k]
 	return out
@@ -1083,7 +1103,7 @@ static func _tally(me: GangData) -> Dictionary:
 	return t
 
 
-## The week happening: the camera goes to each order in turn, the men on it
+## The week happening, in the order it happened (WeekClock): the camera goes to each thing in turn, the men on it
 ## are seen doing it (WatchStage), and everyone involved says how it went, over
 ## the place. Then the newspaper.
 func _show_week(result: Dictionary) -> void:
@@ -1091,14 +1111,20 @@ func _show_week(result: Dictionary) -> void:
 	pane.open({"kind": "week"})
 	var lines: Array = []
 	for r in result["results"]:
-		lines.append_array(Dialogue.scene(r))
+		if r.get("action", "") == "event":
+			lines.append({"result": r, "block_id": r.get("block_id", ""), "slot": r.get("slot", -1), "silent": true, "text": ""})
+		else:
+			lines.append_array(Dialogue.scene(r))
 	_scene = []
+	_now = WeekClock.FIRST - 1.0
 	if lines.is_empty():
 		_end_week()
 		return
 	_view_before = [city_view.units_at(city_view.size * 0.5), city_view.zoom]
 	_set_hot(null, -1)
 	_set_reporting(true)
+	city_view.hold_hour(_now)
+	week_dial.put(_now)
 	speaker.play(lines)
 
 
@@ -1111,33 +1137,84 @@ func _set_reporting(on: bool) -> void:
 		c.modulate.a = 0.0 if on else 1.0
 	if not on:
 		event_card.clear()
+		week_dial.clear()
 
 
-## A line of the week's report: go to where it happened, if that's somewhere
-## new, and hold the words back until the deed is done.
+## A line of the week's report. When it starts something new, the clock runs on
+## to its hour while the camera travels: a glide to somewhere near, or up over
+## the city and down again when a lot of time goes by. The words are held back
+## until the deed is done.
 func _go_and_see(line: Dictionary) -> void:
-	var block: Block = GameState.grid.blocks.get(line["block_id"])
-	if block == null:                      ## nowhere in particular: the camera stays
-		_scene = []
-		event_card.clear()
-		_focus_lot("", -1)
-		return
-	var here := [line["result"], block, line["slot"]]
+	var here := [line["result"], GameState.grid.blocks.get(line["block_id"]), line["slot"]]
 	if _same_scene(here, _scene):
 		return
 	var fresh: bool = _scene.is_empty() or not is_same(_scene[0], here[0])
 	_scene = here
-	if fresh:
-		event_card.show_scene(here[0], _place_name(block, line["slot"]))
+	var gone: float = maxf(0.0, here[0].get("at", _now) - _now) if fresh else 0.0
+	var clock := _pass_time(gone)
+	var block: Block = here[1]
+	var slot: int = here[2]
 	_focus_lot("", -1)
-	var slot: int = line["slot"]
-	var at := city_view.lot_centre_units(block, slot) if slot >= 0 else city_view.block_centre_units(block)
-	at -= Vector2.ONE * CAMERA_RISE
-	var talk := speaker.time_left(func(l): return l["block_id"] == block.block_id and l["slot"] == slot and is_same(l["result"], here[0]))
-	var travel := city_view.travel_secs(at)
-	var ready := city_view.stage.act(here[0], block, slot, travel * 0.6)
-	city_view.visit(at, maxf(ready, travel) - travel + talk)
-	speaker.wait(maxf(ready, travel))
+	if fresh:
+		event_card.clear()
+		var title := func(): event_card.show_scene(here[0], _place_name(block, slot) if block != null else "")
+		if _passing != null:
+			_passing.tween_callback(title)
+		else:
+			title.call()
+	var ready := 0.0
+	if block == null:                      ## nowhere in particular: the whole city
+		city_view.stage.clear_men()
+		ready = maxf(clock, city_view.overlook(clock)) + 0.3
+	else:
+		var at := city_view.stage.focus(here[0], block, slot)
+		var talk := speaker.time_left(func(l): return l["block_id"] == block.block_id and l["slot"] == slot and is_same(l["result"], here[0]))
+		var travel := maxf(city_view.travel_secs(at), clock + (LANDING if gone >= LONG else 0.0))
+		ready = maxf(city_view.stage.act(here[0], block, slot, travel * 0.6 if gone < LONG else travel - 0.6), travel)
+		city_view.visit(at, ready - travel + talk, travel, clampf(gone / 48.0, 0.0, 1.0), WatchStage.closeness(here[0]))
+	if not line.get("silent", false):
+		speaker.wait(ready)
+		return
+	speaker.wait(INF)
+	_passing = create_tween() if _passing == null else _passing
+	_passing.tween_interval(maxf(0.01, ready - clock))
+	_passing.tween_callback(_put_to_boss.bind(here[0]))
+
+
+const LONG := 16.0                     ## hours from which the camera goes up to watch time pass
+const LANDING := 1.0                   ## seconds it takes to come down after the clock has stopped
+const FLICKERS := 3                    ## nights seen go by at most, however many there were
+
+
+## A key event's turn: everything waits for the boss to decide (events with choices).
+func _put_to_boss(result: Dictionary) -> void:
+	event_card.finish()
+	if has_method("decide"):
+		await call("decide", result.get("event", {}))
+	if _reporting and speaker.is_playing() and is_same(speaker.line.get("result"), result):
+		speaker.next()
+
+
+## Run the clock on by this many hours, and the light with it: day and night
+## go past fast. Returns how many seconds it takes.
+func _pass_time(gone: float) -> float:
+	if _passing != null:
+		_passing.kill()
+		_passing = null
+	if gone < 0.1:
+		return 0.0
+	var from := _now
+	var to := from + gone
+	var days := int(gone / 24.0)
+	## The light leaves out the days there isn't time to show; it still ends on the right hour.
+	var light_from := from + (days - mini(days, FLICKERS - 1)) * 24.0
+	var secs := 0.5 + gone * 0.05 if gone < LONG else 1.0 + 0.65 * (to - light_from) / 24.0
+	_passing = create_tween()
+	_passing.tween_method(func(t: float):
+		_now = lerpf(from, to, t)
+		city_view.hold_hour(lerpf(light_from, to, t), t < 1.0)
+		week_dial.put(_now, get_process_delta_time() if t < 1.0 else 0.0), 0.0, 1.0, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return secs
 
 
 static func _place_name(block: Block, slot: int) -> String:
@@ -1153,7 +1230,7 @@ static func _same_scene(a: Array, b: Array) -> bool:
 
 ## Where the words hang while the week plays: [point, room to stay in], for SpeakerPane.spot.
 func _over_the_scene() -> Array:
-	if not _reporting or _scene.is_empty():
+	if not _reporting or _scene.is_empty() or _scene[1] == null:
 		return []
 	var block: Block = _scene[1]
 	var top: Vector2
@@ -1167,6 +1244,10 @@ func _over_the_scene() -> Array:
 
 ## The week is over: hand the screen to the newspaper.
 func _end_week() -> void:
+	if _passing != null:
+		_passing.kill()
+	_passing = null
+	_now = -1.0
 	_set_reporting(false)
 	speaker.clear()
 	_scene = []
@@ -1174,13 +1255,54 @@ func _end_week() -> void:
 	if not _view_before.is_empty():
 		city_view.look_at_units(_view_before[0], _view_before[1])
 		_view_before = []
+	city_view.let_time_go()
+	await _decide_all("week")
 	planning.visible = false
 	paper.present(pane.last_week, city_view)
 
 
 func _plan_next_week() -> void:
+	if GameState.get_player().is_eliminated:
+		ending.present()
+		return
 	planning.visible = true
 	pane.open({"kind": "idle"})
+	_decide_all("desk")
+
+
+# ---------------------------------------------------------------- choices
+
+## Put an event to the player and wait for the answer. Whatever is showing the
+## week can await this when the event's hour comes; one already answered returns
+## at once, and _end_week() asks any that were passed over, so none can be skipped.
+func decide(e: Dictionary) -> void:
+	if choice.visible or not GameState.events.waiting(e):
+		return
+	var me := GameState.get_player()
+	var cash := me.cash
+	var heat := me.heat
+	choice.ask(e)
+	var out: Array = await choice.answered
+	if e["when"] == "week":               ## it's part of the week the notes sum up
+		pane.last_week["cash"] += me.cash - cash
+		pane.last_week["heat"] += me.heat - heat
+	_refresh_all()
+	var spot := DetailPane.order_lot(out[1]) if not out[1].is_empty() else []
+	if not spot.is_empty():
+		order_bar.land(city_view.global_position + city_view.lot_screen(spot[0], spot[1]).clamp(Vector2.ZERO, city_view.size))
+
+
+## Everything waiting for this moment ("week" or "desk"), one after another.
+func _decide_all(when: String) -> void:
+	var e := GameState.events.next(when)
+	while not e.is_empty():
+		await decide(e)
+		e = GameState.events.next(when)
+
+
+func _new_game() -> void:
+	TurnManager.reset()
+	get_tree().reload_current_scene()       ## _ready builds a new city
 
 
 func _on_heat_event(gang_id: String, log: Dictionary) -> void:
@@ -1233,6 +1355,7 @@ func _toggle_personnel() -> void:
 func _on_menu_action(id: String) -> void:
 	match id:
 		"resume": pane.open({"kind": "idle"})
+		"start_anyway": _start_week()
 		"sound": AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
 		"cycle": city_view.set_cycle(not city_view.cycle_on)
 		"fit": city_view.fit_city()
@@ -1243,6 +1366,8 @@ func _on_menu_action(id: String) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if ending.visible:
 		return
 	if _reporting or not planning.visible:       ## only one way to go: on
 		if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:

@@ -101,6 +101,12 @@ static func build() -> String:
 	for id in LineDefs.NEGLECT:
 		for stage in LineDefs.NEGLECT[id]:
 			o.append("| %s | %s | %s |" % [RacketDefs.racket_name(id), stage, _said(LineDefs.NEGLECT[id][stage])])
+	o.append_array(["", "## Events", "", "People who come to you with a choice (`scripts/data/event_defs.gd`). `event/<name>/<number>` is what they say; what comes of each choice follows it.", "",
+		"| Event | Key | Said | Choices |", "|---|---|---|---|"])
+	for id in EventDefs.EVENTS:
+		var def: Dictionary = EventDefs.EVENTS[id]
+		var picks: Array = def["options"].map(func(c): return "**%s** %s%s" % [c["label"], c["say"], " / " + c["bad"]["say"] if c.has("bad") else ""])
+		o.append("| %s (%s) | %s | %s | %s |" % [def["title"], id, "yes" if def.get("key", false) else "", _said(def["text"]), "<br>".join(picks)])
 	return "\n".join(o) + "\n"
 
 

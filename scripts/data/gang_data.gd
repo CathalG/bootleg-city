@@ -4,7 +4,9 @@ class_name GangData
 @export var gang_id: String = ""
 @export var display_name: String = ""
 @export var is_player: bool = false
-@export var is_eliminated: bool = false   ## true only for player indictment (game over state)
+@export var is_eliminated: bool = false   ## out of the game; for the player, the game is over
+var downfall := ""                         ## what finished the player: "indicted", "raided" (police closed his last front) or "rivals"
+var downfall_by := ""                      ## the gang that did it, when it was rivals
 
 @export var cash: int = 1500
 @export var total_strength: int = 20       ## scalar strength pool for V1 (real unit system is a v2 feature)
@@ -26,6 +28,9 @@ var thugs_hired_total := 0                 ## every thug ever hired (hook for sn
 
 ## Police / heat
 @export var heat: float = 0.0
+var heat_slow := 1.0                       ## heat gained is multiplied by this while a payoff lasts
+var heat_slow_weeks := 0                   ## weeks the payoff still lasts
+var payoffs_recent := 0.0                  ## payoffs the police still remember; each makes the next dearer
 @export var payroll_block_ids: Array[String] = []   ## blocks with beat cops on payroll
 @export var bribe_tiers: Dictionary = {}            ## block_id -> 1 look the other way, 2 dirty cops (ActionCatalog.BRIBES)
 
@@ -39,8 +44,16 @@ func influence() -> float:
 
 @export var boss_name: String = ""          ## for the player: who you are
 
+## A rival: the last turn he leaves the player alone (EventSystem). -1: no truce
+@export var truce_until: int = -1
+
 ## Succession tracking (AI gangs only - flavor-only for V1)
 @export var succession_count: int = 0       ## how many times this gang's boss has been deposed
+
+
+## Is this gang keeping its hands off gang_id this week?
+func has_truce_with(gang_id: String) -> bool:
+	return gang_id == GameState.player_gang_id and truce_until >= GameState.current_turn
 
 
 func has_crews() -> bool:

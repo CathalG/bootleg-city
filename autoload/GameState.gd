@@ -7,6 +7,7 @@ var player_gang_id: String = "player"
 var grid: CityGrid
 var population: Population      ## every citizen: names, families, homes, jobs
 var world_seed: int = 0         ## same seed, same city and same people
+var events: EventSystem       ## people who come to you with a choice
 var gangs: Dictionary = {}   ## gang_id -> GangData
 var rng := RandomNumberGenerator.new()
 
@@ -40,7 +41,7 @@ func reset_new_game(new_seed: int = 0) -> void:
 		var ai := GangData.new()
 		ai.gang_id = "ai_%d" % i
 		ai.display_name = ai_names[i] if i < ai_names.size() else "Gang %d" % i
-		ai.boss_name = ai.display_name + " Boss"
+		ai.boss_name = EventDefs.BOSSES[ai.gang_id][0] if EventDefs.BOSSES.has(ai.gang_id) else ai.display_name + " Boss"
 		gangs[ai.gang_id] = ai
 
 	var all_gang_ids: Array = [player_gang_id]
@@ -51,9 +52,13 @@ func reset_new_game(new_seed: int = 0) -> void:
 	for i in range(all_gang_ids.size()):
 		grid.place_starting_office(positions[i][0], positions[i][1], all_gang_ids[i])
 
+	if population != null:
+		population.police = null      ## they hold each other: let the last city go
 	population = Population.new()
 	population.generate(grid, hash(world_seed))
 	BusinessNames.assign(grid, population, gangs)
+
+	events = EventSystem.new(world_seed)
 
 	## The outfit starts as one crew: a captain and a single gangster.
 	CrewSystem.start_player_crew(player, rng)
