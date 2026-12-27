@@ -6,6 +6,8 @@ class_name SpeakerPane
 ##   say(line)     show it until something else is said ({} hides the pane)
 ##   play(lines)   run through a scene, a few seconds each; click for the next
 ##   clear()       stop and hide
+## A played line with "silent" set shows nothing: it only takes its turn
+## (line_started), and stays until next().
 ## While a scene plays the pane can hang over a spot like a tooltip: set `spot`
 ## to a Callable returning the point (this pane's canvas) and the Rect2 to stay
 ## inside, or [] for its usual place.
@@ -160,6 +162,11 @@ func _show(l: Dictionary) -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_playing() else Control.CURSOR_ARROW
 	if l.is_empty():
 		return
+	if l.get("silent", false):
+		visible = false
+		_wait = INF
+		line_started.emit(l)
+		return
 	_left = _hold(l)
 	_row.add_child(Deco.Picture.new(l["face"], "portrait", FACE, 5.0))
 	var words := Deco.vbox(2)
@@ -167,7 +174,8 @@ func _show(l: Dictionary) -> void:
 	var top := Deco.hbox(10)
 	top.add_child(Deco.label(l["name"], 24, Deco.DARK, Deco.bold(), true))
 	if _queue.size() > 1:
-		top.add_child(Deco.label("%d of %d" % [_at + 1, _queue.size()], 20, Deco.FADED))
+		var said := _queue.filter(func(q): return not q.get("silent", false))
+		top.add_child(Deco.label("%d of %d" % [said.find(l) + 1, said.size()], 20, Deco.FADED))
 		var stop := Deco.Hit.new(Deco.label("Skip", 20, Deco.DARK, Deco.bold()), Deco.box(Deco.PAPER_LO, Color.TRANSPARENT, 0, 4, 4), Deco.box(Deco.BRASS_HI, Color.TRANSPARENT, 0, 4, 4))
 		stop.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		stop.pressed.connect(skip)

@@ -226,6 +226,16 @@ func _step_clock(delta: float) -> void:
 	if test_clock >= 0.0:
 		test_clock += delta / 20.0
 		h = test_clock
+	elif view.held_hour >= 0.0:
+		## The week being watched jumps from hour to hour: everyone is put where
+		## the new hour has them, rather than making all the trips in between.
+		if view.time_flies or absf(fposmod(hour, 24.0) - view.held_hour) < 0.5:
+			return
+		hour = view.held_hour
+		_clock = hour if hour >= DAY_BEGINS else hour + 24.0
+		day += 1
+		_plan_day()
+		return
 	elif view.cycle_on:
 		var part: int = view._cycle_part
 		var prog: float = 0.5 * view._mood_t if view._mood_t < 1.0 else 0.5 + 0.5 * minf(1.0, view._cycle_hold / view.CYCLE_HOLD)
