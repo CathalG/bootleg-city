@@ -4,6 +4,8 @@ class_name CrewRow
 ## ring round a captain is his crew's week, one piece per action; brass ones
 ## are still to spend, and the number says how many.
 
+const SPENT := Color("#33443c")
+
 signal boss_picked
 signal crew_picked(index: int)
 
@@ -35,6 +37,18 @@ func refresh(who: Variant) -> void:
 		add_child(cap)
 
 
+## A round portrait in its ring, w thick: a piece per action when there are any
+## (brass ones still to spend), else plain brass. The map's faces use it too.
+static func draw_cap(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, w: float, brass: int, pieces: int) -> void:
+	ci.draw_circle(c, r, Deco.BG)
+	for i in maxi(pieces, 1):
+		var share := TAU / maxi(pieces, 1)
+		var a := share * i - PI / 2
+		var gap := 0.05 if pieces > 1 else 0.0
+		ci.draw_arc(c, r - w * 0.5, a, a + share - gap, maxi(6, 60 / maxi(pieces, 1)), Deco.BRASS if i < brass or pieces == 0 else SPENT, w, true)
+	Deco.draw_face(ci, tex, c, r - w * 1.5)
+
+
 class Cap extends Control:
 	signal pressed
 	var face: Texture2D
@@ -62,15 +76,7 @@ class Cap extends Control:
 	func _draw() -> void:
 		var r := size.x * 0.5 - 6.0
 		var c := Vector2(size.x * 0.5, size.x * 0.5 + (0.0 if on or _over else 6.0))
-		draw_circle(c, r, Deco.BG)
-		if boss:
-			draw_arc(c, r - 4.0, 0, TAU, 60, Deco.BRASS, 8.0, true)
-		else:
-			for i in total:
-				var a := TAU * i / total - PI / 2
-				var gap := 0.05 if total > 1 else 0.0
-				draw_arc(c, r - 4.0, a, a + TAU / total - gap, maxi(6, 60 / total), Deco.BRASS if i < left else Color("#33443c"), 8.0, true)
-		Deco.draw_face(self, face, c, r - 12.0)
+		CrewRow.draw_cap(self, face, c, r, 8.0, 0 if boss else left, 0 if boss else total)
 		if on:
 			draw_arc(c, r + 2.5, 0, TAU, 60, Deco.INK, 4.0, true)
 		if not boss:

@@ -11,7 +11,7 @@ class_name DetailPane
 ## or the map goes out through the signals; main.gd calls refresh() after.
 
 signal paper_wanted                    ## last week's newspaper, again
-signal opened(page: Dictionary, followed: bool)     ## a new page; followed: from a name on the pane, not the map
+signal opened(page: Dictionary, go_there: bool)     ## a new page; go_there: false when it was picked on the map itself
 signal hover_lot(block_id: String, slot: int)       ## "" clears
 signal cancel_order(index: int)
 signal changed                                      ## something here changed the game
@@ -38,6 +38,8 @@ var _popup: PopupMenu
 var _popup_calls: Array = []
 var _unfolded := {}            ## fold-out title -> open
 var _lots := {}                ## business_id -> [block, slot]
+var _hire_crew: Crew           ## who the People tab hires into
+var _hire_hits: Array = []     ## its Hire buttons, in pool order
 
 
 func _init() -> void:
@@ -82,10 +84,10 @@ func _init() -> void:
 
 # ---------------------------------------------------------------- going places
 
-## Open a page picked on the map or the bars.
-func open(p: Dictionary) -> void:
+## Open a page picked on the bars, or on the map (then the camera stays put).
+func open(p: Dictionary, from_map := false) -> void:
 	_trail.clear()
-	_go_to(p, false)
+	_go_to(p, not from_map)
 
 
 ## Follow a name on the current page.
@@ -113,12 +115,12 @@ func next_tab() -> void:
 	open_tab(ids[(ids.find(tab) + 1) % ids.size()])
 
 
-func _go_to(p: Dictionary, followed: bool) -> void:
+func _go_to(p: Dictionary, go_there: bool) -> void:
 	page = p
 	tab = "details"
 	_unfolded.clear()
 	_scroll.scroll_vertical = 0
-	opened.emit(p, followed)       ## main.gd refreshes the screen, this pane with it
+	opened.emit(p, go_there)       ## main.gd refreshes the screen, this pane with it
 
 
 func refresh() -> void:
@@ -128,6 +130,7 @@ func refresh() -> void:
 		_tabs[id].on = id == tab
 	var keep := _scroll.scroll_vertical
 	Deco.clear(_col)
+	_hire_hits.clear()
 	match tab:
 		"people":
 			_people_tab()
@@ -193,6 +196,21 @@ func _head(tex: Texture2D, kind: String, name: String, lines: Array, tag := "", 
 		chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		chip.add_child(Deco.label(tag, 20, Color.WHITE, Deco.bold()))
 		v.add_child(chip)
+	row.add_child(v)
+	_col.add_child(row)
+
+
+## The back room's picture beside the racket's name and what it takes in.
+func _racket_head(b: Business, block: Block) -> void:
+	var r := RacketDefs.get_def(b.racket_id)
+	var row := Deco.hbox(18)
+	row.add_child(Deco.Picture.new(RacketDefs.picture(b.racket_id), "scene", PIC, 6.0))
+	var v := Deco.vbox(0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(Deco.label(r["name"], 26, Deco.DARK, Deco.title(), true))
+	v.add_child(Deco.label("Takes in", 20, Deco.FADED))
+	v.add_child(Deco.label("%s a week" % HudStyle.money(RacketDefs.weekly_income(b, block, GameState.grid)), 28, Deco.GREEN_INK, Deco.bold(), true))
+	v.add_child(Deco.label("%.1f heat a week" % r.get("heat", 0.0), 20, Deco.RED_INK))
 	row.add_child(v)
 	_col.add_child(row)
 
@@ -326,6 +344,18 @@ static func order_lot(o: Dictionary) -> Array:
 
 
 ## "Torch Rafferty's Bar, after dark"
+## Where an order goes: a building, a block, or how many of them.
+static func order_target(o: Dictionary) -> String:
+	if o.has("targets") and o["targets"].size() > 1:
+		return "%d businesses" % o["targets"].size()
+	if o.has("path"):
+		return "%d block%s" % [o["path"].size(), "" if o["path"].size() == 1 else "s"]
+	if o.has("slot") or o.has("targets"):
+		var spot := order_lot(o)
+		return spot[0].businesses[spot[1]].display_name
+	return "Block %s" % o["block_id"].replace(",", "-")
+
+
 static func order_line(o: Dictionary) -> String:
 	var id := order_id(o)
 	var t := ActionCatalog.action_name(id)
@@ -360,6 +390,8 @@ static func standing(b: Business) -> Array:
 	var me := GameState.player_gang_id
 	var other: GangData = GameState.get_gang(b.owner_gang_id)
 	var rival := other.display_name.trim_prefix("The ") if other != null else "a rival"
+	if b.is_police():
+		return ["The law", Deco.BLUE_INK]
 	match b.status:
 		Business.Status.PAYING:
 			return ["Pays you", Deco.BLUE_INK] if b.owner_gang_id == me else ["Pays the %s" % rival, Deco.RED_INK]
@@ -466,6 +498,10 @@ func _page_idle() -> void:
 		if _biz(lot).racket_id == "" and not RacketDefs.fitting(_biz(lot).econ_type).is_empty():
 			tips.append([lot, "Room for a racket"])
 			break
+	for lot in held["fronts"]:
+		if RacketGoals.is_ready(_biz(lot)):
+			tips.append([lot, "Racket ready to upgrade"])
+			break
 	if not tips.is_empty() and me.active_crew() != null:
 		_h2("%s thinks" % me.active_crew().captain.person().first_name)
 		for t in tips:
@@ -486,6 +522,9 @@ func _page_lot() -> void:
 	var known := mine or b.is_scouted_by(me.gang_id, GameState.current_turn)
 	var tag := standing(b)
 	_head(city_view.building_texture(b), "building", b.display_name, [kind_name(b), _cap(_district(block.block_id))], tag[0], tag[1])
+	if b.is_police():
+		_station_part(b, block)
+		return
 
 	var ad := BusinessNames.ad(b)
 	if ad != "" and b.status != Business.Status.DESTROYED:
@@ -518,11 +557,17 @@ func _page_lot() -> void:
 	if b.racket_id != "" and known:
 		_h2("In the back room")
 		var r := RacketDefs.get_def(b.racket_id)
-		_p("[b]%s[/b], about %s a week and %s heat. %s" % [r["name"], HudStyle.money(RacketDefs.weekly_income(b, block, GameState.grid)), "%.1f" % r.get("heat", 0.0), r.get("blurb", "")])
+		_racket_head(b, block)
+		_p(r.get("blurb", ""))
 		if mine:
 			var pair := RacketDefs.pairing_note(b, block, GameState.grid)
 			if pair != "":
 				_p(pair)
+			_booze_runs(b)
+			_racket_goals(b)
+			var care := _care_note(b)
+			if care != "":
+				_p(care)
 	elif mine and b.is_front():
 		var fits := RacketDefs.pairing_note(b, block, GameState.grid)
 		_h2("In the back room")
@@ -545,6 +590,63 @@ func _page_lot() -> void:
 	_fold("The block", func(): _block_facts(block))
 
 
+## Who runs a police station, who is on duty and what each of them is doing.
+func _station_part(b: Business, block: Block) -> void:
+	var pop := GameState.population
+	var hour: float = city_view.citizens.hour
+	var ids := pop.staff_of(b.business_id)
+	_p("%d officers in three shifts, covering the %d blocks around it." % [ids.size(), pop.police.blocks_covered(b.business_id)])
+	var captain := pop.police.captain_of(b.business_id)
+	if captain != null:
+		_h2("In charge")
+		_person_row(captain, "%s, %d" % [captain.occupation, captain.age])
+	var on := ids.filter(func(id): return pop.police.duty(id, hour) != "home" and (captain == null or id != captain.id))
+	_h2("On duty now")
+	for id in on:
+		_person_row(pop.get_person(id), _cap(city_view.citizens.police_status(id)))
+	_fold("Off duty", func():
+		for id in ids:
+			if pop.police.duty(id, hour) == "home":
+				_person_row(pop.get_person(id), pop.get_person(id).occupation))
+	_fold("The block", func(): _block_facts(block))
+
+
+## How far a racket of yours is from its next level.
+func _racket_goals(b: Business) -> void:
+	_h2("Level %d of %d" % [b.racket_level, RacketGoals.MAX_LEVEL])
+	if RacketGoals.is_top(b):
+		_p("As big as it gets.")
+		return
+	_bars(RacketGoals.progress(b).map(func(g): return [g["name"], minf(1.0, float(g["have"]) / g["need"]), g["text"], Deco.GREEN_INK if g["done"] else Deco.BLUE_INK]))
+	if RacketGoals.is_ready(b):
+		_p("[b]Ready to upgrade[/b] for %s." % HudStyle.money(ActionSystem.upgrade_price(b)))
+	else:
+		_p("Meet any one of these to upgrade it." if RacketGoals.needed(b) == 1 else "Meet any %d of these to upgrade it." % RacketGoals.needed(b))
+
+
+## How a racket of yours is being looked after ("" for the headquarters).
+func _care_note(b: Business) -> String:
+	if b.econ_type == Business.EconType.OFFICE:
+		return ""
+	var weeks := RacketCare.weeks_unseen(b, GameState.current_turn)
+	var grip := RacketCare.grip(b)
+	if grip < 1.0:
+		return "[b]Neglected.[/b] Nobody has been by in %d weeks, so it earns %d%% of what it could. Any job on this block, or a patrol through it, puts it right." % [weeks, int(round(grip * 100.0))]
+	return "Your men were here %s. It slips if nobody comes by for more than %d weeks. While it's looked after its territory spreads, further with each upgrade." % [
+			"this week" if weeks == 0 else ("last week" if weeks == 1 else "%d weeks ago" % weeks), RacketCare.GRACE]
+
+
+## The other end of this business's booze: who it supplies, or who supplies it.
+func _booze_runs(b: Business) -> void:
+	var book := Booze.ledger(b.owner_gang_id, GameState.grid)
+	var here := Booze.entry_for(book, b)
+	for run in book["runs"]:
+		for ends in [["source", "place", "%s a week go here"], ["place", "source", "%s a week come from here"]]:
+			if is_same(run[ends[0]], here):
+				var other: Dictionary = run[ends[1]]
+				_lot_row(other["block"], other["slot"], ends[2] % Booze.crates(run["crates"]))
+
+
 func _block_facts(block: Block) -> void:
 	var me := GameState.get_player()
 	var held := 0
@@ -552,18 +654,25 @@ func _block_facts(block: Block) -> void:
 		if b.is_controlled_by(me.gang_id):
 			held += 1
 	var crew := me.active_crew()
-	var facts := ["You hold %d of %d here." % [held, block.businesses.size()]]
+	var facts := ["You hold %d of %d here." % [held, block.businesses.filter(func(b): return not b.is_police()).size()]]
 	if TerritorySystem.is_fully_controlled(block, me.gang_id):
-		facts.append("The whole block is yours, so the blocks beside it are open to you.")
+		facts.append("The whole block is yours, so you can extort in the blocks beside it.")
 	elif not CrewSystem.reachable_blocks(me, crew).has(block.block_id):
-		facts.append("Out of reach. Take a whole block next to it, or get the crew a car.")
+		facts.append("Too far to extort. Take a whole block next to it, or get the crew a car.")
 	facts.append("A new squeeze meets trouble %d times in a hundred." % int(round(TerritorySystem.hostility_for(block, me, GameState.grid) * 100.0)))
+	if TerritorySystem.holdout_hostility(block, GameState.grid) > 0.0:
+		facts.append("Holdouts here or next door are giving the others ideas.")
+	if TerritorySystem.distance_hostility(block, me.gang_id, GameState.grid) > 0.0:
+		facts.append("It's a long way from your nearest racket, so fewer here fear your name.")
 	var guard := ActionSystem.guard_for(block, me.gang_id)
 	if guard > 0.0:
 		facts.append("Your men are guarding it this week.")
 	match me.bribe_tiers.get(block.block_id, 0):
 		1: facts.append("The beat cops look away.")
 		2: facts.append("The beat cops work for you.")
+	var beat := GameState.population.police.on_beat(block.block_id, city_view.citizens.hour)
+	if not beat.is_empty():
+		facts.append("On this beat now: %s." % ", ".join(beat.map(func(id): return GameState.population.get_person(id).full_name())))
 	_p(" ".join(facts))
 	_bars([["Fear", block.fear.get(me.gang_id, 0.0), "%d" % int(round(block.fear.get(me.gang_id, 0.0) * 100)), Deco.FEAR_INK],
 		["Goodwill", block.goodwill.get(me.gang_id, 0.0), "%d" % int(round(block.goodwill.get(me.gang_id, 0.0) * 100)), Deco.BLUE_INK]])
@@ -610,6 +719,12 @@ func _page_person() -> void:
 			_hire_buttons(i)
 	if g != null:
 		_gangster_part(p, g)
+
+	var police := GameState.population.police
+	if police.is_officer(p.id):
+		var shift: Dictionary = PoliceForce.SHIFTS[police.officers[p.id]["shift"]]
+		_h2("On the force")
+		_p("Works the %s shift, %s. Right now: %s." % [shift["name"], shift["hours"], city_view.citizens.police_status(p.id)])
 
 	var home := _locate(p.home_business_id)
 	var work := _locate(p.job_business_id)
@@ -680,6 +795,38 @@ func _hire_buttons(index: int) -> void:
 	_buttons(acts)
 
 
+## The crew the People tab hires into: the one last picked, else the first.
+func _hiring_crew() -> Crew:
+	var crews := GameState.get_player().crews
+	return _hire_crew if crews.has(_hire_crew) else crews[0]
+
+
+## With more than one crew: which one the Hire buttons below fill.
+func _hire_into_line() -> void:
+	_col.add_child(_text_button("Joining the %s  ▾" % _hiring_crew().display_name(), func():
+		var items: Array = []
+		for c in GameState.get_player().crews:
+			var to: Crew = c
+			items.append({"label": "The %s" % c.display_name(), "cb": func():
+				_hire_crew = to
+				refresh()})
+		_menu(items)))
+
+
+## One click takes on the candidate in the row above, lined up under his name.
+func _hire_button(index: int) -> void:
+	var me := GameState.get_player()
+	var into := _hiring_crew()
+	var b := Deco.small("Hire, %s" % HudStyle.money(CrewDefs.HIRE_COST), func(): _after(CrewSystem.hire(me, index, into)),
+			"He joins the %s and can act this week. Then %s a week." % [into.display_name(), HudStyle.money(me.recruit_pool[index]["wage"])])
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", int(ROW_PIC) + 20)
+	m.add_theme_constant_override("margin_bottom", 8)
+	m.add_child(_afford(b, CrewDefs.HIRE_COST))
+	_col.add_child(m)
+	_hire_hits.append(b)
+
+
 func _crew_line(index: int) -> void:
 	var c: Crew = GameState.get_player().crews[index]
 	_row(Portraits.of(c.captain.person(), true), "portrait", c.display_name(), "%d of %d actions left" % [c.actions_left, CrewSystem.max_actions(c)],
@@ -738,19 +885,10 @@ func _page_order() -> void:
 	var money := TurnManager.is_money_order(o)
 	var night: bool = o.get("mode", "loud") == "quiet"
 	var spot := order_lot(o)
-	var where := ""
-	if o.has("targets") and o["targets"].size() > 1:
-		where = "%d businesses" % o["targets"].size()
-	elif o.has("path"):
-		where = "%d blocks" % o["path"].size()
-	elif o.has("slot") or o.has("targets"):
-		where = spot[0].businesses[spot[1]].display_name
-	else:
-		where = "Block %s" % o["block_id"].replace(",", "-")
 	var when := ""
 	if ActionCatalog.uses_mode(id):
 		when = ("Quietly" if night else "For all to see") if money else ("After dark" if night else "By day")
-	_head(Deco.order_icon(o), "icon", ActionCatalog.action_name(id), [where, _choice(o), when])
+	_head(Deco.order_icon(o), "icon", ActionCatalog.action_name(id), [order_target(o), _choice(o), when])
 	_p(ActionCatalog.get_def(id)["tip"])
 	var rows: Array = []
 	var heat := ActionSystem.order_heat(o, me)
@@ -759,6 +897,8 @@ func _page_order() -> void:
 	if cost > 0:
 		rows.append(["Cash", float(cost) / maxf(1.0, me.cash), HudStyle.money(cost), Deco.GREEN_INK])
 	if not money:
+		var sent := OrderDialog.people_going(o, TurnManager.order_crew(me, o))
+		rows.append(["People", float(sent) / maxf(1.0, me.max_actions()), str(sent)])
 		rows.append(["Actions", float(o.get("cost", 1)) / maxf(1.0, me.max_actions()), str(o.get("cost", 1))])
 	_bars(rows)
 	var acts: Array = []
@@ -805,7 +945,7 @@ func _page_order() -> void:
 
 
 ## The sub-choice made for an order: which racket, donation, bribe.
-func _choice(o: Dictionary) -> String:
+static func _choice(o: Dictionary) -> String:
 	var opt: String = o.get("option", "")
 	match order_id(o):
 		"open_racket": return RacketDefs.racket_name(opt)
@@ -884,6 +1024,18 @@ func _page_cash() -> void:
 		["Protection and rackets", flow["illegal"] / top, HudStyle.money(flow["illegal"]), Deco.GREEN_INK],
 		["Wages and bribes", flow["upkeep"] / top, HudStyle.money(-flow["upkeep"]), Deco.RED_INK]])
 	_p("[b]%s a week[/b] when it's all counted." % HudStyle.signed_money(flow["net"]))
+	var book := Booze.ledger(me.gang_id, GameState.grid)
+	if book["made"] > 0 or book["wanted"] > 0:
+		_h2("Booze")
+		var most := maxf(1.0, maxf(book["made"], book["wanted"]))
+		_bars([["You bring in", book["made"] / most, Booze.crates(book["made"]), Deco.GREEN_INK],
+			["Your places can pour", book["wanted"] / most, Booze.crates(book["wanted"]), Deco.BLUE_INK]])
+		var words := "Worth %s a week, counted in the takings above." % HudStyle.money(book["worth"])
+		if book["made"] < book["wanted"]:
+			words += " Another source would find buyers in your own back rooms."
+		elif book["sold"] > 0:
+			words += " %s sold to strangers. Another bar or card table would make more of them." % RacketDefs._cap(Booze.crates(book["sold"]))
+		_p(words)
 	var held := _holdings()
 	var earners: Array = held["fronts"] + held["paying"]
 	earners.sort_custom(func(a, b): return weekly_take(_biz(a), a[0]) > weekly_take(_biz(b), b[0]))
@@ -992,9 +1144,13 @@ func _people_tab() -> void:
 	_h2("Looking for work")
 	if me.recruit_pool.is_empty():
 		_p("Nobody's asking this week. More influence brings more men.")
-	for r in me.recruit_pool:
+	elif me.crews.size() > 1:
+		_hire_into_line()
+	for i in me.recruit_pool.size():
+		var r: Dictionary = me.recruit_pool[i]
 		var p: Person = GameState.population.get_person(r["person_id"])
 		_person_row(p, "%s, %s a week" % [_cap(p.best_role()), HudStyle.money(r["wage"])], true)
+		_hire_button(i)
 	if not me.in_custody.is_empty():
 		_h2("In police cells")
 		for id in me.in_custody:
@@ -1015,7 +1171,7 @@ func _businesses_tab() -> void:
 			var b := _biz(lot)
 			var note := "%s, %s a week" % [kind_name(b), HudStyle.money(weekly_take(b, lot[0]))]
 			if group[0] == "fronts":
-				note = "%s, %s a week" % [RacketDefs.racket_name(b.racket_id) if b.racket_id != "" else "No racket yet", HudStyle.money(weekly_take(b, lot[0]))]
+				note = "%s, %s a week" % ["%s, level %d" % [RacketDefs.racket_name(b.racket_id), b.racket_level] if b.racket_id != "" else "No racket yet", HudStyle.money(weekly_take(b, lot[0]))]
 			elif group[0] == "holdouts":
 				note = "%s, %s" % [kind_name(b), _nerve_word(b.resistance).to_lower()]
 			_lot_row(lot[0], lot[1], note)

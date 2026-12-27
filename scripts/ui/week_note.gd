@@ -8,6 +8,7 @@ const LINE := 38.0                 ## between the ruled lines
 const TOP := 104.0                 ## the first of them
 const LEFT := 40.0
 const JOBS := 9
+const RAID_TROUBLE := {"failed": "shotgun", "police": "police came", "rivals": "rival gang", "neighbours": "street rose", "empty": "empty till"}
 const PEN := Color("#23304f")
 const RED := Color("#a3271b")
 const GREEN := Color("#2c6b43")
@@ -81,6 +82,9 @@ static func jobs(results: Array) -> Array:
 					text = "Arrested: %s" % ", ".join(r.get("people", []).map(func(id): return Dialogue._person(id).last_name))
 				bad.append({"text": text, "ok": false})
 				continue
+			"neglect":
+				bad.append({"text": "%s: %s" % ["Slipping" if outcome == "slipping" else "Nearly gone", RacketDefs.racket_name(b.racket_id).to_lower()], "ok": false})
+				continue
 			"extort":
 				var all: Array = r["targets"]
 				if all.size() == 1:
@@ -107,6 +111,8 @@ static func jobs(results: Array) -> Array:
 				text = "%s %s" % [ActionCatalog.action_name(action), place]
 		if outcome in ["called_off", "broke"]:
 			text += {"called_off": " (called off)", "broke": " (no money)"}[outcome]
+		elif action == "raid" and RAID_TROUBLE.has(outcome):
+			text += " (%s)" % RAID_TROUBLE[outcome]
 		out.append({"text": text, "ok": r["ok"]})
 	return bad + out
 

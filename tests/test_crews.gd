@@ -38,6 +38,16 @@ func _ready() -> void:
 	_expect(crew.members.size() == 2 and me.max_actions() == 3, "hired gangster adds an action")
 	_expect(me.actions_remaining() == 3, "new hire can act this week")
 
+	# Joining the outfit puts a man in a gangster's hat; a woman keeps her face.
+	var changed := 0
+	var women := 0
+	for p: Person in gs.population.people:
+		if p.gender == "F" and p.age >= 16:
+			women += 1
+			if Portraits.of(p, true) != Portraits.of(p) or Portraits.sheet_for(p, true) != Portraits.sheet_for(p):
+				changed += 1
+	_expect(women > 0 and changed == 0, "women keep their portrait when hired (%d of %d changed)" % [changed, women])
+
 	# Vehicles and thugs.
 	me.cash = 5000
 	_expect(CrewSystem.buy_vehicle(me, crew, "jalopy") == "", "buy a jalopy")

@@ -3,7 +3,7 @@ extends Node
 ## Run: godot --headless --path . res://tests/test_dialogue.tscn
 
 const Glossary := preload("res://tools/make_glossary.gd")
-const ORDERS := ["intimidate", "assault", "trash", "torch", "kill", "raid", "scout", "fortify", "patrol", "open_business", "open_racket", "upgrade", "donate", "bribe"]
+const ORDERS := ["intimidate", "assault", "trash", "torch", "kill", "raid", "takeover", "scout", "fortify", "patrol", "open_business", "open_racket", "upgrade", "donate", "bribe"]
 
 var failures := 0
 var finished := 0              ## sections that ran to the end (a script error stops one short)
@@ -41,7 +41,7 @@ func _words() -> void:
 	for id in ActionCatalog.ACTIONS:
 		_expect(LineDefs.ACCEPT.has(id) and LineDefs.OUTCOMES.has(id), "%s has words for taking it on and for how it went" % id)
 	for key in Business.EconType.keys():
-		_expect(LineDefs.BUSINESS.has(key) or key in ["RESIDENCE", "CHURCH"], "%s owners have a greeting" % key)
+		_expect(LineDefs.BUSINESS.has(key) or key in ["RESIDENCE", "CHURCH", "POLICE_STATION"], "%s owners have a greeting" % key)
 	for id in ActionCatalog.DONATIONS:
 		_expect(LineDefs.STOCK.has(id) and LineDefs.OUTCOMES["donate"]["done"].has(id), "%s says thank you" % id)
 	for id in ActionCatalog.BRIBES:
@@ -112,7 +112,7 @@ func _week() -> void:
 		else:
 			for bid in reach:
 				for i in GameState.grid.blocks[bid].businesses.size():
-					if not o.has("slot") and not taken.has([bid, i]) and ActionSystem.business_problem(id, GameState.grid.blocks[bid], i, me, reach) == "":
+					if not o.has("slot") and not taken.has([bid, i]) and ActionSystem.business_problem(id, GameState.grid.blocks[bid], i, me) == "":
 						o["block_id"] = bid
 						o["slot"] = i
 			if not id in ["fortify", "upgrade", "open_racket"]:
@@ -127,7 +127,7 @@ func _week() -> void:
 		var lines := Dialogue.scene(r)
 		_expect(not lines.is_empty() and lines.all(_good), "%s, %s: %s" % [r.get("action", "?"), r.get("outcome", "?"), " / ".join(lines.map(func(l): return l["text"]))])
 	_expect(TurnManager.last_results[0]["targets"].size() == picks.size(), "extortion reports every shop")
-	_expect(TurnManager.last_results.slice(n).all(func(r): return Dialogue.scene(r).is_empty()), "nobody speaks for the rivals")
+	_expect(TurnManager.last_results.slice(n).all(func(r): return r.get("rival_id", "") == me.gang_id or Dialogue.scene(r).is_empty()), "nobody speaks for the rivals' other business")
 	finished += 1
 
 
@@ -150,6 +150,10 @@ func _every_outcome() -> void:
 			if lines.size() != sides or not lines.all(_good):
 				bad.append("%s/%s" % [action, outcome])
 	_expect(bad.is_empty(), "every outcome is spoken %s" % [bad])
+	for action in LineDefs.RIVALS:
+		for outcome in LineDefs.RIVALS[action]:
+			var lines := Dialogue.scene({"gang_id": "ai_0", "rival_id": _me().gang_id, "action": action, "outcome": outcome, "block_id": lot[0].block_id, "slot": lot[1], "ok": true})
+			_expect(lines.size() == LineDefs.RIVALS[action][outcome].size() and lines.all(_good), "a rival's move: %s, %s" % [action, outcome])
 	for kind in LineDefs.POLICE:
 		_expect(Dialogue.scene({"gang_id": _me().gang_id, "action": "police", "outcome": kind, "people": [owner.id] if kind == "arrested" else []}).size() == LineDefs.POLICE[kind].size(), "police: " + kind)
 	finished += 1

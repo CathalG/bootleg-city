@@ -18,6 +18,8 @@ const ASSIGNEE_SWING_MAX := 0.12
 # --- Actions
 const ACTIONS_PER_HEAD := 1         ## every gangster (captain included) is one action a week
 const EXTORT_PER_ACTION := 2        ## one action leans on this many businesses
+const MOB_SWING := 0.08             ## each person sent beyond what an order needs: +8% on how it goes
+const MOB_SWING_MAX := 0.4
 
 # --- Thugs: hired muscle for one week, always worse than real gangsters
 const THUG_COST := 60               ## per thug, for this week only
@@ -55,13 +57,14 @@ const CAPTAIN_STATS := {
 	"upgrade":       ["business", "brains"],
 	"patrol":        ["fists", "menace"],
 	"attack":        ["firearms", "nerve"],
+	"takeover":      ["menace", "nerve"],
 	"siege":         ["firearms", "nerve"],
 	"open_business": ["business", "brains"],
 	"open_racket":   ["business", "brains"],
 }
 
 ## Orders where weapons count.
-const VIOLENT := ["assault", "trash", "torch", "kill", "kidnap", "raid", "heist", "fortify", "patrol", "attack", "siege"]
+const VIOLENT := ["assault", "trash", "torch", "kill", "kidnap", "raid", "heist", "fortify", "patrol", "attack", "takeover", "siege"]
 
 ## Each gangster or thug carries at most one weapon; the crew's best are used.
 const WEAPONS := {
@@ -72,12 +75,12 @@ const WEAPONS := {
 }
 
 ## Vehicles: one more action a week each (a car needs people to fill it, so at
-## most one per two heads counts), longer reach for jobs away from your turf,
-## and a bonus on some orders. Kidnaps and far raids want one.
+## most one per two heads counts), longer reach for extorting away from your turf,
+## and a bonus on some orders.
 const VEHICLES := {
 	"jalopy": {"name": "Used jalopy",    "price": 350,  "reach": 1, "bonus": {"raid": 0.05, "scout": 0.05}},
 	"truck":  {"name": "Delivery truck", "price": 700,  "reach": 1, "bonus": {"raid": 0.10, "heist": 0.10, "open_racket": 0.10}},
-	"sedan":  {"name": "Touring sedan",  "price": 1100, "reach": 2, "bonus": {"raid": 0.15, "kidnap": 0.25, "attack": 0.10, "scout": 0.10, "kill": 0.10}},
+	"sedan":  {"name": "Touring sedan",  "price": 1100, "reach": 2, "bonus": {"raid": 0.15, "kidnap": 0.25, "attack": 0.10, "takeover": 0.10, "scout": 0.10, "kill": 0.10}},
 }
 
 

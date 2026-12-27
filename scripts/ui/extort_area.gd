@@ -4,7 +4,7 @@ class_name ExtortArea
 ## city and every business the brush passes over is picked, until the crew's
 ## actions run out (then the remaining targets go dim and the brush stops);
 ## right-click or right-drag de-paints. main.gd feeds it mouse events, and
-## shows the count with the Send them and Cancel buttons.
+## shows the order in the OrderDialog.
 ## Lives over the IsoCityView (same coordinates).
 
 signal picks_changed

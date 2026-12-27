@@ -49,7 +49,7 @@ static func build() -> String:
 		if not sounds.is_empty():
 			var found := sounds.filter(func(s): return not CityAudio._load_variants("shops", "shop_" + s, false).is_empty())
 			sound = "`shop_%s`" % found[0] if not found.is_empty() else "%s `shop_%s`" % [MISSING, sounds[0]]
-		var said: String = {"RESIDENCE": "see Greetings, landlord", "CHURCH": "see Greetings, priest"}.get(key, "")
+		var said: String = {"RESIDENCE": "see Greetings, landlord", "CHURCH": "see Greetings, priest", "POLICE_STATION": "see Greetings, police"}.get(key, "")
 		o.append("| %s | %s | %s | %s |" % [BusinessDefs.display_name(Business.EconType[key]), picture, sound, said if said != "" else _said(LineDefs.BUSINESS.get(key, []))])
 
 	o.append_array(["", "## People", "", "| Who | Portraits | Walk sheet | Greetings used | Voice |", "|---|---|---|---|---|"])
@@ -86,17 +86,28 @@ static func build() -> String:
 					for mood in sides[side]:
 						o.append("| %s | %s | %s | %s | %s |" % [_action(a), _words(outcome), who, mood, _said(sides[side][mood])])
 
+	o.append_array(["", "## Rival gangs against you", "", "`rival/<event>/<outcome>/<who>/<number>`. {rival} is the gang.", "", "| Event | Outcome | Who | Lines |", "|---|---|---|---|"])
+	for event in LineDefs.RIVALS:
+		for outcome in LineDefs.RIVALS[event]:
+			for side in LineDefs.RIVALS[event][outcome]:
+				o.append("| %s | %s | %s | %s |" % [event, _words(outcome), "your man" if side == "messenger" else "the owner", _said(LineDefs.RIVALS[event][outcome][side])])
+
 	o.append_array(["", "## The police", "", "`police/<event>/<who>/<number>`", "", "| Event | Who | Lines |", "|---|---|---|"])
 	for event in LineDefs.POLICE:
 		for side in LineDefs.POLICE[event]:
 			o.append("| %s | %s | %s |" % [event, "the man taken" if side == "victim" else "the police", _said(LineDefs.POLICE[event][side])])
+
+	o.append_array(["", "## A neglected racket", "", "Said by whoever minds the shop over it. `neglect/<racket>/<stage>/<number>`. {gang} is the nearest rival.", "", "| Racket | Stage | Lines |", "|---|---|---|"])
+	for id in LineDefs.NEGLECT:
+		for stage in LineDefs.NEGLECT[id]:
+			o.append("| %s | %s | %s |" % [RacketDefs.racket_name(id), stage, _said(LineDefs.NEGLECT[id][stage])])
 	return "\n".join(o) + "\n"
 
 
 ## How many lines there are, in any LineDefs table or part of one.
 static func count(at: Variant = null) -> int:
 	if at == null:
-		at = [LineDefs.GREET, LineDefs.BUSINESS, LineDefs.ACCEPT, LineDefs.OUTCOMES, LineDefs.POLICE]
+		at = [LineDefs.GREET, LineDefs.BUSINESS, LineDefs.ACCEPT, LineDefs.OUTCOMES, LineDefs.RIVALS, LineDefs.POLICE, LineDefs.NEGLECT]
 	if at is String:
 		return 1
 	var n := 0

@@ -38,7 +38,7 @@ static func start_player_crew(gang: GangData, rng: RandomNumberGenerator) -> voi
 
 
 static func _fit_young_man(p: Person) -> bool:
-	return p.gender == "M" and p.age >= 20 and p.age <= 38 and not p.is_business_owner
+	return p.gender == "M" and p.age >= 20 and p.age <= 38 and not p.is_business_owner and not GameState.population.police.is_officer(p.id)
 
 
 static func _find_brothers(pop: Population, group: String) -> Array:
@@ -169,6 +169,27 @@ static func assignee_bonus(crew: Crew, action_key: String, person_id: int) -> fl
 	return clampf((fit_for(g, action_key) - 5.0) * CrewDefs.ASSIGNEE_SWING, -CrewDefs.ASSIGNEE_SWING_MAX, CrewDefs.ASSIGNEE_SWING_MAX)
 
 
+## Fewest actions an order can take: one, or enough for the shops being extorted.
+static func base_cost(order: Dictionary) -> int:
+	return maxi(1, TurnManager.extort_cost(order["targets"].size())) if order.has("targets") else 1
+
+
+## Most actions (one per person) that can go on one order: everyone who is still free.
+static func mob_room(crew: Crew, base: int) -> int:
+	return maxi(base, mini(crew.actions_left, crew.headcount() + crew.thugs)) if crew != null else base
+
+
+## People sent beyond what the order needs.
+static func extra_people(order: Dictionary) -> int:
+	return maxi(0, int(order.get("cost", 1)) - base_cost(order))
+
+
+## What the extra people add to how an order goes, on top of the captain and
+## the gangster leading it.
+static func mob_bonus(order: Dictionary) -> float:
+	return minf(extra_people(order) * CrewDefs.MOB_SWING, CrewDefs.MOB_SWING_MAX)
+
+
 static func member(crew: Crew, person_id: int) -> Gangster:
 	if crew == null:
 		return null
@@ -208,7 +229,7 @@ static func reach(crew: Crew) -> int:
 	return r
 
 
-## Blocks this crew can work: the usual expansion rule (presence, or next to a
+## Blocks this crew can extort in (no other order is limited): the usual expansion rule (presence, or next to a
 ## block you hold completely), plus, with a vehicle, anything within its reach
 ## of a block where you have presence. Returns block_id -> true.
 static func reachable_blocks(gang: GangData, crew: Crew) -> Dictionary:
@@ -363,7 +384,7 @@ static func _candidates(gang: GangData) -> Array:
 			taken[id] = true
 	var out: Array = []
 	for p in pop.people:
-		if p.age < CrewDefs.MIN_AGE or p.age > CrewDefs.MAX_AGE or p.is_business_owner or taken.has(p.id):
+		if p.age < CrewDefs.MIN_AGE or p.age > CrewDefs.MAX_AGE or p.is_business_owner or taken.has(p.id) or pop.police.is_officer(p.id):
 			continue
 		if not near.is_empty() and not near.has(p.home_block_id):
 			continue

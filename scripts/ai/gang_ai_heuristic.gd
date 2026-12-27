@@ -59,6 +59,8 @@ static func _find_extort_target(gang: GangData, grid: CityGrid, rng: RandomNumbe
 		if not TerritorySystem.can_operate_in(block, gang, grid):
 			continue
 		for biz in block.businesses:
+			if biz.is_police():
+				continue
 			if biz.status == Business.Status.NEUTRAL:
 				candidates.append({"biz": biz, "block": block})
 			elif biz.status == Business.Status.PAYING and biz.owner_gang_id != gang.gang_id:
