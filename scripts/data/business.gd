@@ -41,6 +41,7 @@ enum EconType {
 	WAREHOUSE,   ## docks: a single-lot brick store
 	FACTORY,     ## docks: a landmark works filling its whole block
 	DOCK_SHED,   ## docks: the pier warehouse that spans two blocks
+	POLICE_STATION,   ## a precinct's station: no trade, and no gang can hold it
 }
 
 @export var business_id: String = ""
@@ -67,6 +68,13 @@ enum EconType {
 
 ## Actions overhaul (ActionSystem)
 @export var racket_id: String = ""              ## RacketDefs id hidden in this front ("" none)
+@export var racket_level: int = 1               ## 1 to RacketGoals.MAX_LEVEL
+## Progress to the next level (RacketGoals); starts again at each level
+@export var racket_earned: int = 0              ## what it has taken in
+@export var racket_weeks: int = 0               ## weeks open for business
+@export var racket_defended: int = 0            ## rival moves on its block beaten back
+@export var racket_seen_on: int = -1             ## last week (turn) a crew was at that racket, see RacketCare
+@export var racket_growth: float = 0.0           ## good weeks behind that racket: how far its territory has spread
 @export var damaged_until: int = -1             ## trashed: takings halved through this turn
 @export var scouted_until: Dictionary = {}      ## gang_id -> last turn their scouting report is fresh
 @export var manager_id: String = ""             ## gangster assigned to run this front (crews system fills it)
@@ -78,6 +86,10 @@ func is_scouted_by(gang_id: String, turn: int) -> bool:
 
 func is_residence() -> bool:
 	return econ_type == EconType.RESIDENCE
+
+
+func is_police() -> bool:
+	return econ_type == EconType.POLICE_STATION
 
 
 func is_front() -> bool:

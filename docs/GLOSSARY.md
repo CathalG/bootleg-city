@@ -2,7 +2,7 @@
 
 Written by `tools/make_glossary.tscn` from `scripts/data/line_defs.gd`, `scripts/data/voice_defs.gd` and the asset folders. Change those, not this file, then run it again.
 
-647 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
+749 lines in all. A voice recording for a line is to be named after its key: `greet/owner/afraid/0` is the first line under Greetings, owner, afraid. No voices are recorded yet.
 
 Contents: [Torch, for the first voices](#torch-for-the-first-voices), [Buildings](#buildings), [People](#people), [Greetings](#greetings), [Communities](#communities), [Taking an order](#taking-an-order), [Doing the job](#doing-the-job), [How it went](#how-it-went), [Bystanders](#bystanders), [The police](#the-police).
 
@@ -105,6 +105,7 @@ The greeting is what an owner says who has no strong feelings about you.
 | Warehouse | 3 looks | none planned | If it's not on the manifest, it's not here.<br>Mind the hoist. It dropped a piano last week. |
 | Factory | `landmarks/factory` | none planned | Forty men, two whistles, one of me. Be quick.<br>Can't hear you. Nobody can. What? |
 | Pier warehouse | `landmarks/pier-warehouse` | none planned | Tide's turning. Talk while I count.<br>Crates come in, crates go out, some go missing. |
+| Police station | `police/station` | none planned | see Greetings, police |
 
 ## People
 
@@ -119,7 +120,7 @@ The greeting is what an owner says who has no strong feelings about you.
 | Woman, evening dress | 1 (light) | `woman-evening` | as above | **needed** |
 | Older woman | 5 (light, dark, olive) | `older-woman` | as above | **needed** |
 | Child | 5 (light, dark, olive) | `newsboy` | child | **needed** |
-| Policeman | 1 (light) | **needed** | police | **needed** |
+| Policeman | 1 (light) | `police` | police | **needed** |
 | Priest | 1 (light) | **needed** | priest | **needed** |
 
 ## Greetings
@@ -344,6 +345,7 @@ How each community talks, on top of the lines everyone shares. Citizens greet yo
 | Kill | You're sure? Then don't tell me {his} kids' names.<br>{He} won't see the weekend. |
 | Raid | In, out, and nobody's a hero.<br>I'll bring a big bag. |
 | Attack | Every man we've got? About time.<br>Tell the boys to say their prayers and load up. |
+| Take over | I'll bring the deed. {He} can bring the pen.<br>Tell {him} to pack a bag. Or don't. |
 | Scout | I'll sit across the road with a paper.<br>{He} won't sneeze without me writing it down. |
 | Fortify | Sandbags and coffee. We're not going anywhere.<br>Nobody gets through that door. |
 | Patrol | We'll stretch our legs and show our faces.<br>A nice walk. With company. |
@@ -355,7 +357,7 @@ How each community talks, on top of the lines everyone shares. Citizens greet yo
 
 ## Doing the job
 
-What your man says in the middle of it. Hotheads (aggressive) and loyal men (respectful) mix in their own. Not shown in the game until the watch phase. `doing/<action>/<mood>/<number>`
+What your man says in the middle of it. Hotheads (aggressive) and loyal men (respectful) mix in their own. Not played in the game yet. `doing/<action>/<mood>/<number>`
 
 | Order | Mood | Lines |
 |---|---|---|
@@ -383,6 +385,9 @@ What your man says in the middle of it. Hotheads (aggressive) and loyal men (res
 | Attack | neutral | Go! Go! Through the front!<br>Keep firing! Watch the upstairs window! |
 | Attack | aggressive | Come out, you cowards! Come on out! |
 | Attack | respectful | This is {boss}'s street now! |
+| Take over | neutral | Keys on the counter. You don't work here any more.<br>Sign it. The pen works, I checked. |
+| Take over | aggressive | Out! It's my door you're standing in now! |
+| Take over | respectful | This place belongs to {boss} from tonight. |
 | Scout | neutral | Opens at eight. Walks to the bank at noon. Alone.<br>Two on the door, one asleep. |
 | Scout | aggressive | Three hours looking at a door. Let me kick it. |
 | Scout | respectful | The boss will want to know about that side gate. |
@@ -453,6 +458,14 @@ What your man says in the middle of it. Hotheads (aggressive) and loyal men (res
 | Raid | done | the owner | respectful | You could have asked me for it, {boss}. I'd have given it. |
 | Raid | failed | your man | | {He} had a shotgun under the counter! Back in the car!<br>Who keeps a gun behind the bread? |
 | Raid | failed | the owner | | Come back any time. I've got the other barrel.<br>Run! Go on, run, you cowards! |
+| Raid | police | your man | | Cops! Out the back, out the back!<br>Nobody knows us on that street, boss. Somebody rang the precinct before we'd our hats off. |
+| Raid | police | the owner | | Officer! Over here! That's them!<br>The police come when I call. Remember that. |
+| Raid | rivals | your man | | There were men sitting inside, boss, and they weren't customers.<br>That place is spoken for. They made sure we knew it. |
+| Raid | rivals | the owner | | You see? This is what I pay them for.<br>My friends in the back would like a word with you. |
+| Raid | neighbours | your man | | The whole street came out, boss. Rolling pins, the lot.<br>I can't shoot a grandmother. We left. |
+| Raid | neighbours | the owner | | That's my neighbors out there. All of them. Now get out.<br>You picked the wrong street, mister. |
+| Raid | empty | your man | | Eleven cents and a button, boss. That was the till.<br>{He}'d been to the bank already. We were an hour late. |
+| Raid | empty | the owner | | Look all you like. It went to the bank this morning.<br>You're robbing me? Get in line behind the landlord. |
 | Raid | own kept | your man | | Robbed one of our own. {He} took it as a lesson. |
 | Raid | own kept | the owner | | But I pay you! All right. All right. I understand. |
 | Raid | own lost | your man | | {He}'s finished with us, boss. Can't say I blame {him}. |
@@ -463,6 +476,14 @@ What your man says in the middle of it. Hotheads (aggressive) and loyal men (res
 | Attack | destroyed | the owner | | You've started something now. You know that? |
 | Attack | failed | your man | | Too many of them! Fall back!<br>They were waiting for us, boss. We lost good men. |
 | Attack | failed | the owner | | That all you brought? Send flowers next time.<br>Crawl home and tell them how it went. |
+| Take over | took | your man | | {He}'s on the sidewalk and we're behind the counter.<br>Changed the locks already, boss. |
+| Take over | took | the owner | afraid | Let me get my coat. Please, just my coat.<br>Take the keys. Take them. I never want to see the place again. |
+| Take over | took | the owner | aggressive | My name's over that door! You hear me? Mine!<br>Enjoy it. I'll be back with a crowbar. |
+| Take over | took | the owner | respectful | I'd have sold to you, {boss}. You only had to ask. |
+| Take over | signed | your man | | {He} signed. Didn't even read it.<br>Not a hand laid on {him}. {He} had the pen out before I sat down. |
+| Take over | signed | the owner | | There. It's signed. Now will you leave us be?<br>It's only a building. That's what I'll tell the family. It's only a building. |
+| Take over | failed | your man | | We got as far as the door, boss. Then the door hit back.<br>{He}'s barricaded in. We'll have to wear {him} down first. |
+| Take over | failed | the owner | | You'll carry me out of here in a box, and not today!<br>Tell your boss it's not for sale, and it's not for stealing. |
 | Scout | done | your man | | I know when {he} opens, when {he} shuts and where {he} sleeps.<br>Sat there all week. I could draw you the place. |
 | Fortify | done | your man | | Let them come. We've a man on every window.<br>Nobody's getting in there without knocking. |
 | Fortify | done | the owner | neutral | Is all this going to be bad for trade?<br>I'll sleep tonight, at least. Thanks, {boss}. |
@@ -486,7 +507,7 @@ What your man says in the middle of it. Hotheads (aggressive) and loyal men (res
 
 ## Bystanders
 
-What people nearby make of it, by how they feel about you. Half the time they use their community's words instead. Not shown in the game until the watch phase. `react/<action>/<mood>/<number>`
+What people nearby make of it, by how they feel about you. Half the time they use their community's words instead. Not played in the game yet. `react/<action>/<mood>/<number>`
 
 | Order | Mood | Lines |
 |---|---|---|
@@ -522,6 +543,10 @@ What people nearby make of it, by how they feel about you. Half the time they us
 | Attack | afraid | Get under something! Stay down! |
 | Attack | aggressive | Shoot each other somewhere else! |
 | Attack | respectful | Good. That other crowd had it coming. |
+| Take over | neutral | They went in as customers. I don't think they're coming out as customers. |
+| Take over | afraid | They've put {him} out of {his} own shop. Say nothing. |
+| Take over | aggressive | That's {his} place! You can't just take it! |
+| Take over | respectful | New owner. I'd say the hours will improve. |
 | Scout | neutral | Same fella, same newspaper, three hours now. |
 | Scout | afraid | Somebody's watching the shop. Pull the blind. |
 | Scout | aggressive | Can I help you, or are you just nailed there? |
@@ -592,6 +617,17 @@ Children, priests and policemen have their own. A policeman you pay is under res
 | police | you open for business | neutral | I'll be looking in on that place. Often. |
 | police | you open for business | respectful | Grand opening, is it? I'll not be wanting to see the back. |
 
+## Rival gangs against you
+
+`rival/<event>/<outcome>/<who>/<number>`. {rival} is the gang.
+
+| Event | Outcome | Who | Lines |
+|---|---|---|---|
+| siege | took | your man | {rival} took the place, boss. We couldn't hold it.<br>They came with everything, boss. It's {rival}'s now. |
+| siege | failed | your man | {rival} came for us, boss. They went home lighter.<br>Still ours. Tell {rival} to bring more men next time. |
+| squeeze | done | your man | {rival} are leaning on our people, boss. This one pays them now. |
+| squeeze | done | the owner | They said you couldn't protect me. And where were you?<br>I pay {rival} now. What was I to do? |
+
 ## The police
 
 `police/<event>/<who>/<number>`
@@ -602,3 +638,46 @@ Children, priests and policemen have their own. A policeman you pay is under res
 | arrested | the police | In the wagon, sunshine.<br>You're pinched. Mind your head. |
 | raided | the police | This is a raid! Everybody against the wall!<br>Padlock it. All of it. |
 | indicted | the police | {boss}? You'd better come with us. |
+
+## A neglected racket
+
+Said by whoever minds the shop over it. `neglect/<racket>/<stage>/<number>`. {gang} is the nearest rival.
+
+| Racket | Stage | Lines |
+|---|---|---|
+| Speakeasy | slipping | You got to start showing your face in this bar. Half of them are drinking on the cuff. I think I even saw one of {gang} at the back table.<br>Fellas are bringing their own bottles in, {boss}. Nobody's here to tell them no. |
+| Speakeasy | fading | I poured four drinks tonight, {boss}, and two were mine. |
+| Moonshine still | slipping | Nobody's been by the still in weeks. Jars are walking off, and I'm not a big man, {boss}.<br>One of {gang} was sniffing round the still. Said he liked the smell. |
+| Moonshine still | fading | The mash has turned and the fire's out. Send somebody, or I'm pouring it down the drain. |
+| Brewery | slipping | Barrels are going out the side door, {boss}, and not to our customers.<br>One of {gang} had a tour of the vats. I don't know who let him in. Nobody's here to stop him. |
+| Brewery | fading | The vats are cold and the brewer's looking for honest work. |
+| Distillery | slipping | The men are watering the good stuff, {boss}, and drinking the difference. They need to see you.<br>One of {gang} wanted to know how many cases we run. He knew already. |
+| Distillery | fading | Not a drop this week. Copper that size makes an awful lonely sound. |
+| Rum running | slipping | The boats come in and nobody's here to count the crates, {boss}. So the crates come up short.<br>One of {gang} was waving a lantern on our stretch of water. A boat went to him. |
+| Rum running | fading | No boats tonight, nor last night. The skippers think we've shut. |
+| Import ring | slipping | The customs man wants his envelope from a face he knows, {boss}. He hasn't seen one in weeks.<br>A cargo was signed for by {gang}. Our cargo, our pier. |
+| Import ring | fading | The ships tie up at somebody else's pier now, {boss}. I just watch them. |
+| Card games | slipping | You got to start showing your face around this card game. People are stopping to pay. I think I even saw one of {gang} over here.<br>They're playing on promises, {boss}. A promise is no good to the house. |
+| Card games | fading | It's two old fellas playing for matches now, {boss}. |
+| Dice games | slipping | Somebody's brought his own dice, {boss}, and nobody's here to check them.<br>One of {gang} was holding the stakes last night. Our stakes. |
+| Dice games | fading | The blanket's rolled up. They shoot craps down the street now. |
+| Gambling den | slipping | The big losers have noticed nobody comes to collect, {boss}. They're losing bigger.<br>One of {gang} stood by the wheel all evening, counting. He wasn't counting his chips. |
+| Gambling den | fading | The wheel hasn't turned since Tuesday. I dust it. |
+| Numbers racket | slipping | The runners are coming in light, {boss}. They know nobody's checking the slips.<br>Two of my runners are carrying slips for {gang} as well. They didn't even hide it. |
+| Numbers racket | fading | I had nine bets today. My own mother plays somewhere else. |
+| Prizefight ring | slipping | The fighters want to know who's paying them, {boss}. So do I. Come and stand ringside.<br>One of {gang} told my best boy when to fall down. He fell down. |
+| Prizefight ring | fading | No crowd, no purse, no fighters. It's just a rope and a floor. |
+| Casino | slipping | The dealers are dealing to their cousins, {boss}. A place like this wants watching.<br>One of {gang} took the good table and asked for the manager. I said you were busy. |
+| Casino | fading | The carriage trade's gone home, {boss}. I've sent the band home too. |
+| Brothel | slipping | My girls want a man on the door, {boss}, and there hasn't been one in weeks.<br>One of {gang} offered to mind the house for me. I didn't care for how he said it. |
+| Brothel | fading | Three rooms empty and the rest packing. I can't keep a house nobody protects. |
+| Grifters | slipping | The boys are working the crowds, {boss}, and keeping the lot. Who's to stop them?<br>My best dip is showing his takings to {gang} now. Says at least they turn up. |
+| Grifters | fading | There's one lad left on the corner, and I think he's robbing us. |
+| Counterfeit press | slipping | Fellas are taking samples home, {boss}. Then spending them. Come and put a scare in somebody.<br>One of {gang} asked me what I print. I said wedding cards. He laughed too long. |
+| Counterfeit press | fading | Out of ink, out of paper, and the printer's gone back to wedding cards. |
+| Loan shark | slipping | They owed six by Friday, {boss}. It's Monday, and nobody's scared.<br>Folks are paying off {gang} first and us after. They know who'll come knocking. |
+| Loan shark | fading | The book's full of names and the drawer's empty, {boss}. |
+| Insider trading | slipping | Our friends on the exchange have stopped ringing, {boss}. They like to be taken to lunch.<br>I hear one of {gang} is getting the tips before we do. That's rather the whole business. |
+| Insider trading | fading | I read it in the paper this morning, {boss}, same as everybody else. |
+| Teamsters | slipping | The drivers are missing their dues, {boss}. They say the union's never at the union hall.<br>One of {gang} stood on a truck and made a speech. They clapped. |
+| Teamsters | fading | The hall's empty and the trucks are rolling without us. |

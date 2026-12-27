@@ -219,7 +219,7 @@ func _gear_row(me: GangData, crew: Crew) -> Control:
 		for a in def["bonus"]:
 			bonus.append("%s +%d%%" % [a, int(def["bonus"][a] * 100)])
 		var b := PersonCard.card_button("+ %s %s" % [def["name"], HudStyle.money(def["price"])],
-			"+1 action a week (one car per two people counts). Reach: jobs up to %d block%s from your turf.\nBonus: %s" % [def["reach"], "" if def["reach"] == 1 else "s", ", ".join(bonus)],
+			"+1 action a week (one car per two people counts). Reach: extort up to %d block%s from your turf.\nBonus: %s" % [def["reach"], "" if def["reach"] == 1 else "s", ", ".join(bonus)],
 			func(): _after(CrewSystem.buy_vehicle(me, crew, kind)))
 		b.disabled = me.cash < def["price"]
 		v_line.add_child(b)

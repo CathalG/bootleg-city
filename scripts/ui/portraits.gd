@@ -67,8 +67,14 @@ static func kind_portrait(p: Person, gangster := false) -> String:
 	return ""
 
 
+## The gangster pictures are all men, so a woman in the outfit keeps the face
+## she had as a citizen.
+static func _keeps_her_own(p: Person) -> bool:
+	return p.gender == "F"
+
+
 static func _kinds_for(p: Person, gangster: bool) -> Array:
-	if gangster:
+	if gangster and not _keeps_her_own(p):
 		return ["gangster"]
 	if p.age < 16:
 		return ["newsboy"]
@@ -106,6 +112,7 @@ static func _skins_for(p: Person) -> Array:
 
 ## Which walk sheet a person wears (same rules as CityCitizens._look_for).
 static func sheet_for(p: Person, gangster := false) -> String:
+	gangster = gangster and not _keeps_her_own(p)
 	var folder := GANGSTERS if gangster else CITIZENS
 	var kinds := _index(folder)
 	if kinds.is_empty():
@@ -121,6 +128,8 @@ static func sheet_for(p: Person, gangster := false) -> String:
 			kind = "newsboy"
 		elif p.gender == "F":
 			kind = "older-woman" if p.age >= 55 else ("woman-evening" if p.age < 30 and p.id % 3 == 0 else "woman-day")
+		elif "police" in p.occupation.to_lower():
+			kind = "police"
 		elif _manual(p):
 			kind = "workman"
 		if not kinds.has(kind):

@@ -14,7 +14,7 @@ class_name VoiceDefs
 ## Which kind of thing an action is to someone watching. Fire and killing are
 ## kinds of their own.
 const KINDS := {
-	"assault": "violence", "trash": "violence", "raid": "violence", "attack": "violence",
+	"assault": "violence", "trash": "violence", "raid": "violence", "attack": "violence", "takeover": "violence",
 	"torch": "torch", "kill": "kill", "extort": "squeeze", "intimidate": "squeeze",
 	"donate": "kindness", "bribe": "law", "scout": "presence", "patrol": "presence", "fortify": "presence",
 	"open_business": "trade", "open_racket": "trade", "upgrade": "trade",
@@ -225,6 +225,11 @@ const REACT := {
 		"afraid": ["Get under something! Stay down!"],
 		"aggressive": ["Shoot each other somewhere else!"],
 		"respectful": ["Good. That other crowd had it coming."]},
+	"takeover": {
+		"neutral": ["They went in as customers. I don't think they're coming out as customers."],
+		"afraid": ["They've put {him} out of {his} own shop. Say nothing."],
+		"aggressive": ["That's {his} place! You can't just take it!"],
+		"respectful": ["New owner. I'd say the hours will improve."]},
 	"scout": {
 		"neutral": ["Same fella, same newspaper, three hours now."],
 		"afraid": ["Somebody's watching the shop. Pull the blind."],
@@ -334,6 +339,10 @@ const DOING := {
 		"neutral": ["Go! Go! Through the front!", "Keep firing! Watch the upstairs window!"],
 		"aggressive": ["Come out, you cowards! Come on out!"],
 		"respectful": ["This is {boss}'s street now!"]},
+	"takeover": {
+		"neutral": ["Keys on the counter. You don't work here any more.", "Sign it. The pen works, I checked."],
+		"aggressive": ["Out! It's my door you're standing in now!"],
+		"respectful": ["This place belongs to {boss} from tonight."]},
 	"scout": {
 		"neutral": ["Opens at eight. Walks to the bank at noon. Alone.", "Two on the door, one asleep."],
 		"aggressive": ["Three hours looking at a door. Let me kick it."],

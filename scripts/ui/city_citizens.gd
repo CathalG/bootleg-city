@@ -11,6 +11,12 @@ class_name CityCitizens
 ## when one comes by) or, for the better off and nights out, by taxi (hail one
 ## at the kerb outside). Indoors, people are unseen: they vanish at the door.
 ## Visitors at night spots and cafes often stand about outside the door.
+## The police (PoliceForce) are all here: at home, in the station, or walking
+## their beat round the blocks, stopping at corners to look the street over.
+##
+## The player's gangsters (set_crew) are citizens too, with a gangster's day:
+## the office, calls round the neighbourhood, a night out. They never leave the
+## map or ride out of sight, so whereabouts() can always say where they are.
 ##
 ## IsoCityView owns one of these: it calls step() each frame, add_obstacles()
 ## so cars stop for people on a crossing, collects visible walkers for its
@@ -34,6 +40,7 @@ const SHEETS := "res://assets/art/sprites/citizens/"
 ## Where on the clock each part of IsoCityView.CYCLE_DAY begins, and how long it lasts.
 const PART_START := [6.0, 10.0, 17.0, 20.0]
 const PART_HOURS := [4.0, 7.0, 3.0, 10.0]
+const WATCH_SHARE := 0.4             ## how often an officer stops at a corner
 const DAY_BEGINS := 4.0              ## a citizen's day runs 4am to 4am, so a night out is one day
 const NIGHT_SPOTS := ["BAR", "NIGHTCLUB", "RESTAURANT", "POOL_HALL"]
 const DAY_SPOTS := ["CAFE", "DELI", "RESTAURANT"]
@@ -58,11 +65,16 @@ var step_ms := 0.0                   ## time the last step() took
 var _time := 0.0
 
 var _looks := []                     ## [{walk_dl, walk_ul, idle}] per sprite sheet
+var _gang_first := 0                 ## the gangster sheets in _looks start here (add_gang_looks)
 var _looks_by_kind := {}             ## "businessman" etc -> {skin tone -> [look index]}
 var _people: Array[Dictionary] = []  ## the citizens with a day: {pid, home, look, at, busy}
 var _trips: Array = []               ## today's trips, by start time: [clock, citizen index, to place, linger hours]
 var _next_trip := 0
+var _cops: Array[int] = []            ## the officers, as indexes into _people
+var _cop_next := 0
 var _active := 0
+var _crew_ids: Array = []            ## the player's gangsters (person ids): always somewhere on the map
+var _crew_at := {}                   ## person id -> index in _people, for them
 
 ## Places: a door ({"door": key}) or away off the map by tram ({"away": stop node}).
 var _doors := {}                     ## business_id -> {pos, a, b, side corners, block, type, name}
@@ -89,6 +101,7 @@ func setup(v, p: Population) -> void:
 	grid = v.grid
 	walkers.clear()
 	_people.clear()
+	_crew_at.clear()
 	_trips.clear()
 	_dist_cache.clear()
 	_warm = 0
@@ -98,6 +111,7 @@ func setup(v, p: Population) -> void:
 	_build_doors()
 	_pick_people()
 	_plan_day()
+	_place_police()
 
 
 # ---------------------------------------------------------------- sprites
@@ -126,6 +140,12 @@ func _load_looks() -> void:
 			_looks_by_kind[kind][skin] = []
 		_looks_by_kind[kind][skin].append(_looks.size())
 		_looks.append(look)
+
+
+## The gangsters' own sheets, for the player's men.
+func add_gang_looks(looks: Array) -> void:
+	_gang_first = _looks.size()
+	_looks.append_array(looks)
 
 
 ## One walk sheet (6 x 3 cells, see assets/art/tools/slice_walk_sheet.py) cut
@@ -163,6 +183,8 @@ func _look_for(p: Person) -> int:
 		kind = "newsboy"
 	elif p.gender == "F":
 		kind = "older-woman" if p.age >= 55 else ("woman-evening" if p.age < 30 and p.id % 3 == 0 else "woman-day")
+	elif "police" in p.occupation.to_lower():
+		kind = "police"
 	elif _manual(p):
 		kind = "workman"
 	if not _looks_by_kind.has(kind):
@@ -412,7 +434,7 @@ func _build_doors() -> void:
 					a = _node(gx + 1, gy, -1, 1)
 					bb = _node(gx + 1, gy + 1, -1, -1)
 			var kind: String = Business.EconType.keys()[b.econ_type]
-			_doors[b.business_id] = {"pos": pos, "a": a, "b": bb, "block": block, "type": kind,
+			_doors[b.business_id] = {"pos": pos, "a": a, "b": bb, "block": block, "slot": i, "type": kind,
 					"name": b.display_name, "along": Vector2(1, 0) if side in ["mv", "pv"] else Vector2(0, 1),
 					"out": {"mv": Vector2(0, -1), "pv": Vector2(0, 1), "mu": Vector2(-1, 0), "pu": Vector2(1, 0)}[side],
 					"biz": b}
@@ -424,9 +446,21 @@ func _build_doors() -> void:
 # ---------------------------------------------------------------- who goes where
 
 func _pick_people() -> void:
+	_cops.clear()
 	if pop == null:
 		return
+	for id: int in pop.police.officers:
+		var p: Person = pop.people[id]
+		if _doors.has(p.home_business_id) and _doors.has(p.job_business_id):
+			_cops.append(_people.size())
+			_people.append({"pid": id, "home": p.home_business_id, "look": _look_for(p), "at": {"door": p.home_business_id},
+					"busy": false, "doing": "", "day": false, "lap": _lap_of(pop.police.officers[id]["beat"])})
 	for p: Person in pop.people:
+		if pop.police.is_officer(p.id):
+			continue
+		if _crew_ids.has(p.id):
+			_add_crewman(p)
+			continue
 		if p.deceased or p.home_business_id == "" or not _doors.has(p.home_business_id) or p.age < 7:
 			continue
 		var r := _hash01(p.id, 7)
@@ -434,6 +468,121 @@ func _pick_people() -> void:
 			continue
 		_people.append({"pid": p.id, "home": p.home_business_id, "look": _look_for(p), "at": {"door": p.home_business_id},
 				"busy": false, "doing": "", "day": r < SHARE})
+
+
+# ---------------------------------------------------------------- the player's gangsters
+
+const CREW_DIGS := 10.0              ## a gangster living further than this (lots) from the office sleeps there
+const CREW_ROUND := 4.5              ## how far from the office his calls and nights out take him
+
+
+## Who works for the player. New men walk over from wherever they are.
+func set_crew(ids: Array) -> void:
+	if ids == _crew_ids:
+		return
+	var was := _crew_ids
+	_crew_ids = ids.duplicate()
+	if pop == null or grid == null:
+		return                           ## setup() picks them up
+	for id: int in was:
+		if ids.has(id):
+			continue
+		var i: int = _crew_at[id]
+		_crew_at.erase(id)
+		_people[i]["crew"] = false
+		_people[i]["look"] = _look_for(pop.people[id])
+		_replan(i)
+	for id: int in ids:
+		if was.has(id):
+			continue
+		var i := _people.find_custom(func(c): return c["pid"] == id)
+		if i < 0:
+			i = _people.size()
+			_add_crewman(pop.people[id])
+		else:
+			_people[i]["crew"] = true
+			_people[i]["look"] = _crew_look(id)
+			_crew_at[id] = i
+		_replan(i)
+	_trips.sort_custom(func(x, y): return x[0] < y[0])
+
+
+func _add_crewman(p: Person) -> void:
+	var home := p.home_business_id if _doors.has(p.home_business_id) else _crew_base()
+	_crew_at[p.id] = _people.size()
+	_people.append({"pid": p.id, "home": home, "look": _crew_look(p.id), "at": {"door": home},
+			"busy": false, "doing": "", "day": _hash01(p.id, 7) < SHARE, "crew": true})
+
+
+## The gangster sheets come after the citizens' own. OrderMap dresses him the same.
+func _crew_look(id: int) -> int:
+	return _gang_first + posmod(id, _looks.size() - _gang_first) if _looks.size() > _gang_first else -1
+
+
+## The office: where the player's gangsters are when they've nowhere to be.
+func _crew_base() -> String:
+	var hq := Goals.headquarters()
+	if not hq.is_empty() and _doors.has(hq[0].businesses[hq[1]].business_id):
+		return hq[0].businesses[hq[1]].business_id
+	return _doors.keys()[0]
+
+
+## Somebody joined or left the crew: a new rest of the day, starting with the
+## walk from where he is to where it has him.
+func _replan(i: int) -> void:
+	_trips = _trips.slice(_next_trip).filter(func(t): return t[1] != i)
+	_next_trip = 0
+	var c: Dictionary = _people[i]
+	var old: Dictionary = c["at"]
+	_plan_for(i, RandomNumberGenerator.new())
+	c.erase("queued")
+	if old.has("door") and c["at"] != old:
+		var to: Dictionary = c["at"]
+		c["at"] = old
+		_start_trip(i, to, 0.0, c["doing"])
+
+
+## A gangster's day: in to the office, a call or two on the neighbourhood's
+## businesses (yours first), a night out for most, then home.
+func _crew_plan(c: Dictionary, rng: RandomNumberGenerator) -> Array:
+	var base := {"door": _crew_base()}
+	var at: Vector2 = _doors[base["door"]]["pos"]
+	var digs := {"door": c["home"]}
+	if _doors[c["home"]]["pos"].distance_to(at) > CREW_DIGS:
+		digs = base
+	var plan := [[rng.randf_range(7.5, 9.0), base, 0.0, "reporting in"]]
+	for t: float in [rng.randf_range(9.8, 10.6), rng.randf_range(13.3, 14.8)]:
+		var spot := _crew_call(at, rng)
+		if spot != "":
+			plan.append([t, {"door": spot}, 0.0, "paying a call"])
+			plan.append([t + rng.randf_range(1.4, 2.2), base, 0.0, "back to the office"])
+	if rng.randf() < 0.7:
+		var spot := _venue_near(at, NIGHT_SPOTS, rng, CREW_ROUND)
+		if spot != "":
+			plan.append([rng.randf_range(19.0, 21.0), {"door": spot}, 0.0, "out for the night"])
+	plan.append([rng.randf_range(24.0, 26.0), digs, 0.0, "heading home"])
+	return plan
+
+
+## Somewhere to call: one of the player's own places near the office, or
+## failing that a cafe or shop.
+func _crew_call(at: Vector2, rng: RandomNumberGenerator) -> String:
+	var ours: Array = _doors.keys().filter(func(id): return _doors[id]["biz"].is_controlled_by(GameState.player_gang_id) \
+			and _doors[id]["pos"].distance_to(at) < CREW_ROUND and id != _crew_base())
+	if not ours.is_empty() and rng.randf() < 0.7:
+		return ours[rng.randi() % ours.size()]
+	return _venue_near(at, DAY_SPOTS + SHOPS, rng, CREW_ROUND)
+
+
+## Where one of the player's gangsters is: {"at": his point on the street, in
+## lots}, or {"door": business id} when he's indoors. {} for anybody else.
+func whereabouts(person_id: int) -> Dictionary:
+	if not _crew_at.has(person_id):
+		return {}
+	var c: Dictionary = _people[_crew_at[person_id]]
+	if c["busy"]:
+		return {"at": c["walker"]["pos"]}
+	return {"door": c["at"]["door"] if c["at"].has("door") else _crew_base()}
 
 
 func _hash01(a: int, b: int) -> float:
@@ -447,81 +596,94 @@ func _plan_day() -> void:
 	_trips.clear()
 	var rng := RandomNumberGenerator.new()
 	for i in _people.size():
-		var c: Dictionary = _people[i]
-		var p: Person = pop.people[c["pid"]]
-		rng.seed = hash([c["pid"], day, 31])
-		var home := {"door": c["home"]}
-		var plan := []                       ## [clock, to, linger hours, doing]
-		var job: String = p.job_business_id
-		var work = null
-		if not c["day"]:
-			pass                             ## only their nights out are seen
-		elif job != "" and _doors.has(job):
-			work = {"door": job}
-		elif p.is_working() or p.occupation == "School":
-			work = {"away": _nearest_stop(_doors[c["home"]]["pos"])}
-		if work != null:
-			var kind: String = _doors[job]["type"] if job != "" and _doors.has(job) else ""
-			var go := rng.randf_range(6.6, 8.6)
-			var back := rng.randf_range(17.0, 18.8)
-			if p.occupation == "School":
-				go = rng.randf_range(7.6, 8.4)
-				back = rng.randf_range(15.0, 15.8)
-			elif kind in EVENING_SHIFT:
-				go = rng.randf_range(16.0, 18.0)
-				back = rng.randf_range(24.6, 26.5)
-			elif kind in EARLY_SHIFT:
-				go = rng.randf_range(5.0, 6.6)
-				back = rng.randf_range(15.0, 17.0)
-			plan.append([go, work, 0.0, "going to work" if p.occupation != "School" else "off to school"])
-			# a lunchtime bite near work for some
-			if work.has("door") and back - go > 7.0 and rng.randf() < 0.12:
-				var lunch := _venue_near(_doors[job]["pos"], DAY_SPOTS, rng, 6.0)
-				if lunch != "":
-					var t := rng.randf_range(12.0, 13.2)
-					plan.append([t, {"door": lunch}, rng.randf_range(0.4, 0.8), "out for lunch"])
-					plan.append([t + 0.9, work, 0.0, "back to work"])
-			plan.append([back, home, 0.0, "heading home"])
-		elif p.is_adult() and c["day"]:
-			# home in the day: shopping, a coffee, the pool hall
-			if rng.randf() < 0.55:
-				var kinds: Array = SHOPS if p.occupation == "Homemaker" else DAY_SPOTS + ["POOL_HALL", "BAR"]
-				var spot := _venue_near(_doors[c["home"]]["pos"], kinds, rng, 9.0)
-				if spot != "":
-					var t := rng.randf_range(9.5, 15.5)
-					var stay := rng.randf_range(0.3, 1.5)
-					plan.append([t, {"door": spot}, stay, "out on errands" if p.occupation == "Homemaker" else "out for the afternoon"])
-					plan.append([t + stay + 0.05, home, 0.0, "heading home"])
-		# a night out
-		var free_evening: bool = work == null or plan[plan.size() - 1][0] < 20.0
-		var p_job: String = p.job_business_id
-		if not c["day"] and _doors.has(p_job) and _doors[p_job]["type"] in EVENING_SHIFT:
-			free_evening = false             ## working the bar themselves
-		if p.is_adult() and p.age < 62 and free_evening:
-			var keen := 0.32 if p.gender == "M" else 0.2
-			if p.age > 45:
-				keen *= 0.5
-			if rng.randf() < keen:
-				var spot := _venue_near(_doors[c["home"]]["pos"], NIGHT_SPOTS, rng, 16.0)
-				if spot != "":
-					var kind: String = _doors[spot]["type"]
-					var t := rng.randf_range(18.6, 20.5) if kind == "RESTAURANT" else rng.randf_range(19.8, 23.5)
-					var stay := rng.randf_range(1.0, 2.5) if kind == "RESTAURANT" else rng.randf_range(1.2, 3.5)
-					plan.append([t, {"door": spot}, stay, "out for the night"])
-					plan.append([t + stay, home, 0.0, "heading home"])
-		plan.sort_custom(func(x, y): return x[0] < y[0])
-		# where are they now?
-		c["at"] = home
-		c["doing"] = ""
-		c["until"] = 0.0
-		for step in plan:
-			if step[0] <= _clock:
-				c["at"] = step[1]
-				c["doing"] = step[3]
-			else:
-				_trips.append([step[0], i, step[1], step[2], step[3]])
+		if not _people[i].has("lap"):        ## the police keep their own hours (_step_police)
+			_plan_for(i, rng)
 	_trips.sort_custom(func(x, y): return x[0] < y[0])
 	_next_trip = 0
+
+
+## One person's day: puts them where it has them now, and adds the rest to _trips.
+func _plan_for(i: int, rng: RandomNumberGenerator) -> void:
+	var c: Dictionary = _people[i]
+	var p: Person = pop.people[c["pid"]]
+	if p.deceased:
+		return
+	var crew: bool = c.get("crew", false)
+	rng.seed = hash([c["pid"], day, 31])
+	var home := {"door": c["home"]}
+	var plan := []                       ## [clock, to, linger hours, doing]
+	var job: String = p.job_business_id
+	var work = null
+	if crew:
+		plan = _crew_plan(c, rng)
+	elif not c["day"]:
+		pass                             ## only their nights out are seen
+	elif job != "" and _doors.has(job):
+		work = {"door": job}
+	elif p.is_working() or p.occupation == "School":
+		work = {"away": _nearest_stop(_doors[c["home"]]["pos"])}
+	if work != null:
+		var kind: String = _doors[job]["type"] if job != "" and _doors.has(job) else ""
+		var go := rng.randf_range(6.6, 8.6)
+		var back := rng.randf_range(17.0, 18.8)
+		if p.occupation == "School":
+			go = rng.randf_range(7.6, 8.4)
+			back = rng.randf_range(15.0, 15.8)
+		elif kind in EVENING_SHIFT:
+			go = rng.randf_range(16.0, 18.0)
+			back = rng.randf_range(24.6, 26.5)
+		elif kind in EARLY_SHIFT:
+			go = rng.randf_range(5.0, 6.6)
+			back = rng.randf_range(15.0, 17.0)
+		plan.append([go, work, 0.0, "going to work" if p.occupation != "School" else "off to school"])
+		# a lunchtime bite near work for some
+		if work.has("door") and back - go > 7.0 and rng.randf() < 0.12:
+			var lunch := _venue_near(_doors[job]["pos"], DAY_SPOTS, rng, 6.0)
+			if lunch != "":
+				var t := rng.randf_range(12.0, 13.2)
+				plan.append([t, {"door": lunch}, rng.randf_range(0.4, 0.8), "out for lunch"])
+				plan.append([t + 0.9, work, 0.0, "back to work"])
+		plan.append([back, home, 0.0, "heading home"])
+	elif p.is_adult() and c["day"]:
+		# home in the day: shopping, a coffee, the pool hall
+		if rng.randf() < 0.55:
+			var kinds: Array = SHOPS if p.occupation == "Homemaker" else DAY_SPOTS + ["POOL_HALL", "BAR"]
+			var spot := _venue_near(_doors[c["home"]]["pos"], kinds, rng, 9.0)
+			if spot != "":
+				var t := rng.randf_range(9.5, 15.5)
+				var stay := rng.randf_range(0.3, 1.5)
+				plan.append([t, {"door": spot}, stay, "out on errands" if p.occupation == "Homemaker" else "out for the afternoon"])
+				plan.append([t + stay + 0.05, home, 0.0, "heading home"])
+	# a night out
+	var free_evening: bool = not crew and (work == null or plan[plan.size() - 1][0] < 20.0)
+	var p_job: String = p.job_business_id
+	if not c["day"] and _doors.has(p_job) and _doors[p_job]["type"] in EVENING_SHIFT:
+		free_evening = false             ## working the bar themselves
+	if p.is_adult() and p.age < 62 and free_evening:
+		var keen := 0.32 if p.gender == "M" else 0.2
+		if p.age > 45:
+			keen *= 0.5
+		if rng.randf() < keen:
+			var spot := _venue_near(_doors[c["home"]]["pos"], NIGHT_SPOTS, rng, 16.0)
+			if spot != "":
+				var kind: String = _doors[spot]["type"]
+				var t := rng.randf_range(18.6, 20.5) if kind == "RESTAURANT" else rng.randf_range(19.8, 23.5)
+				var stay := rng.randf_range(1.0, 2.5) if kind == "RESTAURANT" else rng.randf_range(1.2, 3.5)
+				plan.append([t, {"door": spot}, stay, "out for the night"])
+				plan.append([t + stay, home, 0.0, "heading home"])
+	plan.sort_custom(func(x, y): return x[0] < y[0])
+	# where are they now?
+	c["at"] = plan[-1][1] if crew else home      ## a gangster may sleep at the office
+	c["doing"] = ""
+	c["until"] = 0.0
+	for step in plan:
+		if step[0] <= _clock:
+			c["at"] = step[1]
+			c["doing"] = step[3]
+		else:
+			_trips.append([step[0], i, step[1], step[2], step[3]])
+	if crew and c["busy"]:
+		c["at"] = c["walker"]["to"]      ## still on his way: the day goes on from there
 
 
 ## A venue of one of these kinds near a point, nearer ones likelier
@@ -586,7 +748,7 @@ func _start_trip(i: int, to: Dictionary, linger: float, doing: String) -> void:
 	var from: Dictionary = c["at"]
 	c["at"] = to
 	c["doing"] = doing
-	if _active >= MAX_ACTIVE or c["look"] < 0 or from == to:
+	if (_active >= MAX_ACTIVE and not c.has("lap") and not c.get("crew", false)) or c["look"] < 0 or from == to:
 		return
 	var w := _walker_for(i, from, to, linger)
 	if w.is_empty():
@@ -597,6 +759,7 @@ func _start_trip(i: int, to: Dictionary, linger: float, doing: String) -> void:
 	else:
 		walkers.append(w)
 	c["busy"] = true
+	c["walker"] = w
 	_active += 1
 
 
@@ -652,13 +815,18 @@ func _walker_route(i: int, from: Dictionary, to: Dictionary, linger: float) -> D
 			"speed": SPEED * rng.randf_range(0.85, 1.15), "state": "walk", "t": 0.0, "linger": linger,
 			"head": Vector2(0, 1), "pos": start["pos"], "ped": true, "to": to, "gone": false}
 	var straight: float = start["pos"].distance_to(finish["pos"])
+	var rides: bool = not _people[i].get("crew", false)      ## the player's men stay in sight
 	if from.has("away"):
 		# stepping off the tram at their stop
 		_route_into(w, finish, start["pos"], [start["node"]])
 	elif to.has("away"):
 		_route_into(w, finish, start["pos"], start["nodes"])
 		w["then"] = "board"
-	elif straight > RIDE_OVER * 0.7 and from.has("door") and _wants_taxi(i, to, rng):
+	elif to.has("beat"):
+		_route_into(w, finish, start["pos"], start["nodes"])
+		w["then"] = "patrol"
+		w["node"] = to["beat"]
+	elif rides and straight > RIDE_OVER * 0.7 and from.has("door") and _wants_taxi(i, to, rng):
 		# hail a cab at the kerb outside
 		var d: Dictionary = _doors[from["door"]]
 		w["pts"] = PackedVector2Array([start["pos"]])
@@ -668,7 +836,7 @@ func _walker_route(i: int, from: Dictionary, to: Dictionary, linger: float) -> D
 		w["after"] = [-1, finish, to]
 		w["ride"] = straight / TAXI_SPEED
 		return w
-	elif straight > RIDE_OVER and not _stops.is_empty():
+	elif rides and straight > RIDE_OVER and not _stops.is_empty():
 		var stop_a := _nearest_stop(start["pos"])
 		var stop_b := _nearest_stop(finish["pos"])
 		if stop_a != stop_b and _node_pos[stop_a].distance_to(_node_pos[stop_b]) > RIDE_OVER * 0.5:
@@ -700,13 +868,15 @@ func _wants_taxi(i: int, to: Dictionary, rng: RandomNumberGenerator) -> bool:
 	return rng.randf() < odds
 
 
-## A place's door point and the corners it can be reached from.
+## A place's door point (or a corner of a beat) and the corners it can be reached from.
 func _place_ends(place: Dictionary) -> Dictionary:
 	if place.has("door"):
 		var d = _doors.get(place["door"])
 		if d == null:
 			return {}
 		return {"pos": d["pos"], "nodes": [d["a"], d["b"]]}
+	if place.has("beat"):
+		return {"pos": _node_pos[place["beat"]], "nodes": [place["beat"]]}
 	var k: int = place["away"]
 	if k < 0:
 		return {}
@@ -782,6 +952,7 @@ func step(delta: float) -> void:
 		var t: Array = _trips[_next_trip]
 		_next_trip += 1
 		_start_trip(t[1], t[2], t[3], t[4])
+	_step_police()
 	var seen: Rect2 = view._seen_last
 	var keep: Array[Dictionary] = []
 	_stepping = true
@@ -805,6 +976,7 @@ func step(delta: float) -> void:
 			_active -= 1
 			var c: Dictionary = _people[w["ci"]]
 			c["busy"] = false
+			c.erase("walker")
 			if c.has("queued"):
 				var q: Array = c["queued"]
 				c.erase("queued")
@@ -834,6 +1006,11 @@ func _move(w: Dictionary, dt: float) -> bool:
 				w["state"] = "walk"
 				w["cleared"] = true
 				_free_slot(w)
+			return true
+		"watch":                             ## an officer standing at a corner of his beat
+			w["t"] -= dt
+			if w["t"] <= 0.0:
+				_walk_beat(w)
 			return true
 		"loiter":                            ## outside the door, chatting (and now and then pacing)
 			w["t"] -= dt
@@ -941,7 +1118,8 @@ func _walk(w: Dictionary, dt: float) -> bool:
 		else:
 			left = 0.0
 		var dir := (b - a) / maxf(length, 0.001)
-		w["head"] = dir
+		if length > 0.001:
+			w["head"] = dir
 		var lane: float = 0.03 + w["jit"].x * 0.05      ## keep to the right, each at their own spot
 		var seg: int = w["seg"]
 		var t := clampf(w["s"] / maxf(length, 0.001), 0.0, 1.0)
@@ -1009,6 +1187,15 @@ func _kerb_spot(w: Dictionary, at: Vector2, ahead: Vector2) -> Vector2:
 
 func _arrive(w: Dictionary) -> bool:
 	match w["then"]:
+		"patrol":
+			if _rng.randf() < WATCH_SHARE:
+				w["state"] = "watch"
+				w["t"] = _rng.randf_range(3.0, 8.0)
+				w["face"] = [0, 0, 1, 3][_rng.randi() % 4]
+				w["fflip"] = _rng.randf() < 0.5
+			else:
+				_walk_beat(w)
+			return true
 		"loiter":
 			var d: Dictionary = _doors.get(w["to"]["door"], {})
 			if d.is_empty():
@@ -1134,6 +1321,124 @@ func _mill(w: Dictionary, dt: float) -> void:
 		_loiter_spot(w, d, false)
 	else:
 		_face_crowd(w, d)
+
+
+# ---------------------------------------------------------------- the police
+
+## The corners an officer walks, in order: right round each block of his beat
+## in turn. Where a building spans two blocks, the side it shares is skipped.
+func _lap_of(beat: Array) -> Array[int]:
+	var lap: Array[int] = []
+	for id: String in beat:
+		var block: Block = grid.blocks[id]
+		var x := block.grid_x
+		var y := block.grid_y
+		var ring := [_node(x, y, 1, 1), _node(x + 1, y, -1, 1), _node(x + 1, y + 1, -1, -1), _node(x, y + 1, 1, -1)]
+		var partner: Block = grid.blocks.get(block.partner_id)
+		if partner != null:
+			ring = [ring[1], ring[2]] if partner.grid_x < x else [ring[0], ring[3]]
+		else:
+			ring.append(ring[0])
+		for k: int in ring:
+			if lap.is_empty() or lap[-1] != k:
+				lap.append(k)
+	if lap.size() > 1 and lap[-1] == lap[0]:
+		lap.pop_back()
+	return lap
+
+
+## Everyone where the clock says they should be, the patrols part way round.
+func _place_police() -> void:
+	for i in _cops:
+		var c: Dictionary = _people[i]
+		var duty := pop.police.duty(c["pid"], hour)
+		if duty == "home":
+			continue
+		c["at"] = {"door": pop.people[c["pid"]].job_business_id}
+		if duty != "beat" or c["look"] < 0 or c["lap"].size() < 2:
+			continue
+		var at: int = _rng.randi() % c["lap"].size()
+		var from := {"beat": c["lap"][at]}
+		var to := {"beat": c["lap"][(at + 1) % c["lap"].size()]}
+		var w := _walker_route(i, from, to, 0.0)
+		if w.is_empty() or w["cross"].size() < 2:
+			continue                         ## no walk between those two corners: he sets out from the station instead
+		w["lap_at"] = (at + 1) % c["lap"].size()
+		w["seg"] = 1                         ## leg 0 only joins the corner to itself
+		if w["cross"][1] == null:
+			w["s"] = _rng.randf() * 0.9 * w["pts"][1].distance_to(w["pts"][2])
+		w["doing"] = "walking the beat"
+		walkers.append(w)
+		c["at"] = to
+		c["doing"] = w["doing"]
+		c["busy"] = true
+		_active += 1
+
+
+## Send officers where their shift wants them: to the station for roll call,
+## out on the beat, home after. A few are looked at each frame.
+func _step_police() -> void:
+	for n in mini(3, _cops.size()):
+		_cop_next = (_cop_next + 1) % _cops.size()
+		var i := _cops[_cop_next]
+		var c: Dictionary = _people[i]
+		var p: Person = pop.people[c["pid"]]
+		if c["busy"] or p.deceased:
+			continue
+		var station := {"door": p.job_business_id}
+		var home := {"door": c["home"]}
+		var duty := pop.police.duty(p.id, hour)
+		if duty == "home":
+			if c["at"] != home:
+				_start_trip(i, home, 0.0, "off duty, heading home")
+		elif c["at"] != station:
+			_start_trip(i, station, 0.0, "going on duty")
+		elif duty == "beat" and c["lap"].size() > 1:
+			_start_trip(i, {"beat": c["lap"][0]}, 0.0, "walking the beat")
+
+
+## From the corner he's at: on to the next one, or in to the station when the
+## shift is over.
+func _walk_beat(w: Dictionary) -> void:
+	var c: Dictionary = _people[w["ci"]]
+	var here: int = w["node"]
+	w.erase("door_from")                     ## that was the way out of the station
+	w["state"] = "walk"
+	w["cleared"] = false
+	if pop.police.duty(w["pid"], hour) != "beat":
+		c["at"] = {"door": pop.people[w["pid"]].job_business_id}
+		c["doing"] = "going off duty"
+		w["doing"] = c["doing"]
+		w["to"] = c["at"]
+		w["then"] = "enter"
+		_route_into(w, _place_ends(c["at"]), w["pos"], [here])
+		_door_in_at_end(w)
+		return
+	var lap: Array = c["lap"]
+	w["lap_at"] = (w.get("lap_at", 0) + 1) % lap.size()
+	w["node"] = lap[w["lap_at"]]
+	var next: PackedInt32Array = _towards(w["node"])[1]
+	var pts := PackedVector2Array([_node_pos[here]])
+	var cross := []
+	while here != w["node"] and next[here] >= 0:
+		cross.append(_crossing(here, next[here]))
+		here = next[here]
+		pts.append(_node_pos[here])
+	w["pts"] = pts
+	w["cross"] = cross
+	w["seg"] = 0
+	w["s"] = 0.0
+
+
+## What an officer is doing right now, for the pane.
+func police_status(id: int) -> String:
+	for i in _cops:
+		if _people[i]["pid"] == id:
+			var c: Dictionary = _people[i]
+			if c["busy"]:
+				return c["doing"]
+			return "off duty, at home" if c["at"] == {"door": c["home"]} else "in the station"
+	return ""
 
 
 ## Real seconds one hour of the clock takes just now.
@@ -1263,6 +1568,8 @@ func describe(w: Dictionary) -> String:
 			where = " to " + str(_doors[to["door"]]["name"]) if w["state"] != "loiter" else " at " + str(_doors[to["door"]]["name"])
 		elif to.has("away"):
 			where = " (tram)"
+		elif to.has("beat"):
+			where = ", %s" % _doors[p.job_business_id]["name"]
 		text += "\n" + doing.capitalize().substr(0, 1) + doing.substr(1) + where
 	match w["state"]:
 		"wait":

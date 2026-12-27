@@ -41,6 +41,7 @@ func _ready() -> void:
 	_check("ground it would win is hatched", view._turf.fill_mat.get_shader_parameter("plan_on") == 1.0)
 	var spot := _lot(func(b, s): return main._lot_problem("torch", b, s) == "" and not _planned(b, s))
 	main._aim_at(spot[0], spot[1], Vector2.ZERO, "torch")
+	main._confirm_aim()
 	pane.open({"kind": "crew", "index": 0})
 	await _wait(1.0)
 	await _shot("orders-1-crew")
@@ -52,6 +53,7 @@ func _ready() -> void:
 
 	spot = _lot(func(b, s): return main._lot_problem("open_business", b, s) == "" and main._price("open_business", b, s) < 4000 and b.grid_x >= 4 and not _planned(b, s))
 	main._aim_at(spot[0], spot[1], Vector2.ZERO, "open_business")
+	main._confirm_aim()
 	pane.open({"kind": "order", "index": 2})
 	await _wait(1.0)
 	_check("one picked order, one line", view.orders._lines.size() == 1)
@@ -84,10 +86,16 @@ func _ready() -> void:
 	pane.open({"kind": "order", "index": 3})
 	await _wait(3.0)
 	_check("two men walk it", view.orders._beats.size() == 2)
+	_check("the man on patrol has his face over him", view.gang._faces.any(func(f): return f["who"] == view.orders._beats[0]["who"] and f["door"] == ""))
+	view.fit_city()
+	pane.open({"kind": "person", "id": TurnManager.pending_orders[3]["gangster_id"]})
+	await _wait(1.0)
+	_check("picking the man on patrol goes to his beat", _centre(view).distance_to(view.orders._beats[0]["at"]) < 1.0)
 	await _shot("orders-5-patrol")
 
 	var mine := _lot(func(b, s): return main._lot_problem("fortify", b, s) == "" and b != hq[0])
 	main._aim_at(mine[0], mine[1], Vector2.ZERO, "fortify")
+	main._confirm_aim()
 	var roofs: Array = []                  ## two with the door round the back: dug in, and only planned
 	for i in 8:
 		if roofs.size() < 2 and view.lot_side(mine[0], i) in ["mu", "mv"] and mine[0].shape == Block.Shape.STREET:
@@ -96,6 +104,7 @@ func _ready() -> void:
 	if roofs.size() == 2:
 		mine[0].businesses[roofs[0]].garrison_strength = 10
 		main._aim_at(mine[0], roofs[1], Vector2.ZERO, "fortify")
+		main._confirm_aim()
 		await _frames(3)
 		_check("forts on the roof when the door is hidden", view.orders.roof_state(mine[0].block_id).size() == 2)
 	pane.open({"kind": "idle"})
@@ -103,11 +112,77 @@ func _ready() -> void:
 	await _frames(5)
 	_check("no lines with nothing picked", view.orders._lines.is_empty())
 	await _shot("orders-6-fortify")
+
+	## Take a building across the city, and put a racket in it the same week.
+	me.crews[0].actions_left = 9
+	me.cash = 9000
+	var far := _lot(func(b, s): return main._lot_problem("takeover", b, s) == "" and main._lot_problem("extort", b, s) != "" and not b.businesses[s].is_front() and not b.businesses[s].is_residence() and not TurnManager.pending_orders.any(func(o): return o["block_id"] == b.block_id))
+	pane.open({"kind": "lot", "block": far[0], "slot": far[1]})
+	view.look_at_units(view.lot_centre_units(far[0], far[1]), 1.2)
+	await _frames(5)
+	_check("a far building offers a takeover but no racket yet", main.action_menu._tiles.has("takeover") and not main.action_menu._tiles.has("open_racket"))
+	await _shot("orders-7-takeover-menu")
+	main._on_action_picked("takeover")
+	await _frames(3)
+	main._confirm_aim()
+	await _frames(3)
+	_check("the takeover is planned", TurnManager.pending_orders.back()["action"] == "takeover" and _planned(far[0], far[1]))
+	pane.open({"kind": "lot", "block": far[0], "slot": far[1]})
+	await _frames(3)
+	_check("now a racket can follow", main.action_menu._tiles.has("open_racket"))
+	await _shot("orders-8-takeover-planned")
+	main._on_action_picked("open_racket")
+	await _frames(3)
+	main._on_option_chosen(main._options.get_item_id(0))
+	main._options.hide()
+	main._confirm_aim()
+	_check("the racket is planned behind it", TurnManager.pending_orders.back()["action"] == "open_racket")
+	pane.open({"kind": "crew", "index": 0})
+	main._on_action_picked("takeover")
+	view.look_at_units(view.block_centre_units(hq[0]), 0.4)
+	await _shot("orders-9-takeover-aim")
+	main._stop_aiming()
 	main._start_week()
 	await _wait(0.5)
 	_check("the week clears the map", view.orders._beats.is_empty() and view._turf.fill_mat.get_shader_parameter("plan_on") == 0.0)
+	await _camera(view, pane, hq)
 	print("ORDER MAP CHECKS ", "FAILED" if _failed else "PASSED")
 	get_tree().quit(1 if _failed else 0)
+
+
+## Picking someone or something on the panes moves the camera there; picking it
+## on the map doesn't.
+func _camera(view: IsoCityView, pane: DetailPane, hq: Array) -> void:
+	var home := view.lot_centre_units(hq[0], hq[1])
+	var id: int = GameState.get_player().crews[0].captain.person_id
+	var shop := _lot(func(b, _s): return b.grid_x == 8)
+	var there := view.lot_centre_units(shop[0], shop[1])
+	pane.follow({"kind": "lot", "block": shop[0], "slot": shop[1]})
+	await _wait(1.0)
+	_check("a building named on the pane", _centre(view).distance_to(there) < 0.1)
+	pane.open({"kind": "crew", "index": 0})
+	var man: Dictionary = view.citizens._people[view.citizens._crew_at[id]]
+	view.citizens._trips.clear()
+	view.citizens.walkers = view.citizens.walkers.filter(func(w): return w["pid"] != id)
+	man.merge({"busy": false, "at": {"door": hq[0].businesses[hq[1]].business_id}}, true)
+	man.erase("queued")
+	pane.open({"kind": "crew", "index": 0})
+	await _wait(1.0)
+	_check("a captain indoors is at his building", _centre(view).distance_to(home) < 0.1)
+	var stroll: Dictionary = view.citizens.walkers[0].duplicate()
+	stroll.merge({"uid": -1, "ci": view.citizens._crew_at[id], "pid": id, "gone": false, "state": "loiter", "t": 9.0, "pos": there}, true)
+	man.merge({"busy": true, "walker": stroll}, true)
+	pane.open({"kind": "person", "id": id})
+	await _wait(0.6)
+	_check("a gangster out walking is found", _centre(view).distance_to(there) < 1.0)
+	pane.open({"kind": "lot", "block": hq[0], "slot": hq[1]}, true)
+	await _wait(0.6)
+	_check("picked on the map, the camera stays", _centre(view).distance_to(there) < 1.0)
+
+
+## The middle of the view, in lots.
+func _centre(view: IsoCityView) -> Vector2:
+	return view.units_at(view.size * 0.5)
 
 
 ## Up to four neighbouring blocks a patrol could take.
@@ -115,11 +190,11 @@ func _route(me: GangData) -> Array:
 	var best: Array = []
 	for start: Block in GameState.grid.blocks.values():
 		var path: Array = [start]
-		if ActionSystem.path_problem([], start, me) != "":
+		if ActionSystem.path_problem([], start) != "":
 			continue
 		for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
 			var next := GameState.grid.get_block(path[-1].grid_x + d.x, path[-1].grid_y + d.y)
-			if ActionSystem.path_problem(path.map(func(b): return b.block_id), next, me) == "":
+			if ActionSystem.path_problem(path.map(func(b): return b.block_id), next) == "":
 				path.append(next)
 		if path.size() > best.size():
 			best = path

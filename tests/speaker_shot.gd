@@ -32,10 +32,12 @@ func _ready() -> void:
 	await _shot("owner-feared")
 	main.pane.open({"kind": "lot", "block": spot[0], "slot": spot[1]})
 	main._on_action_picked("assault")
+	main._confirm_aim()
 	await _shot("accepted")
 	main._on_action_picked("donate")
 	main._on_option_chosen(0)
 	main._options.hide()
+	main._confirm_aim()
 	me.heat = 85.0          ## enough for arrests
 	main._start_week()
 	await _shot("week-1")

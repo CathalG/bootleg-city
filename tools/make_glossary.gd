@@ -55,7 +55,7 @@ static func build() -> String:
 		if not sounds.is_empty():
 			var found := sounds.filter(func(s): return not CityAudio._load_variants("shops", "shop_" + s, false).is_empty())
 			sound = "`shop_%s`" % found[0] if not found.is_empty() else "%s `shop_%s`" % [MISSING, sounds[0]]
-		var said: String = {"RESIDENCE": "see Greetings, landlord", "CHURCH": "see Greetings, priest"}.get(key, "")
+		var said: String = {"RESIDENCE": "see Greetings, landlord", "CHURCH": "see Greetings, priest", "POLICE_STATION": "see Greetings, police"}.get(key, "")
 		o.append("| %s | %s | %s | %s |" % [BusinessDefs.display_name(Business.EconType[key]), picture, sound, said if said != "" else _said(LineDefs.BUSINESS.get(key, []))])
 
 	o.append_array(["", "## People", "", "| Who | Portraits | Walk sheet | Greetings used | Voice |", "|---|---|---|---|---|"])
@@ -90,7 +90,7 @@ static func build() -> String:
 	for a in LineDefs.ACCEPT:
 		o.append("| %s | %s |" % [_action(a), _said(LineDefs.ACCEPT[a])])
 
-	o.append_array(["", "## Doing the job", "", "What your man says in the middle of it. Hotheads (aggressive) and loyal men (respectful) mix in their own. Not shown in the game until the watch phase. `doing/<action>/<mood>/<number>`", "", "| Order | Mood | Lines |", "|---|---|---|"])
+	o.append_array(["", "## Doing the job", "", "What your man says in the middle of it. Hotheads (aggressive) and loyal men (respectful) mix in their own. Not played in the game yet. `doing/<action>/<mood>/<number>`", "", "| Order | Mood | Lines |", "|---|---|---|"])
 	for a in VoiceDefs.DOING:
 		for mood in VoiceDefs.DOING[a]:
 			o.append("| %s | %s | %s |" % [_action(a), "Francie" if ActionCatalog.is_money(a) else mood, _said(VoiceDefs.DOING[a][mood])])
@@ -110,7 +110,7 @@ static func build() -> String:
 					for mood in sides[side]:
 						o.append("| %s | %s | %s | %s | %s |" % [_action(a), _words(outcome), who, mood, _said(sides[side][mood])])
 
-	o.append_array(["", "## Bystanders", "", "What people nearby make of it, by how they feel about you. Half the time they use their community's words instead. Not shown in the game until the watch phase. `react/<action>/<mood>/<number>`", "", "| Order | Mood | Lines |", "|---|---|---|"])
+	o.append_array(["", "## Bystanders", "", "What people nearby make of it, by how they feel about you. Half the time they use their community's words instead. Not played in the game yet. `react/<action>/<mood>/<number>`", "", "| Order | Mood | Lines |", "|---|---|---|"])
 	for a in VoiceDefs.REACT:
 		for mood in VoiceDefs.REACT[a]:
 			o.append("| %s | %s | %s |" % [_action(a), mood, _said(VoiceDefs.REACT[a][mood])])
@@ -123,10 +123,21 @@ static func build() -> String:
 			for mood in said:
 				o.append("| %s | %s | %s | %s |" % [who, KIND_WORDS[kind], mood, _said(said[mood])])
 
+	o.append_array(["", "## Rival gangs against you", "", "`rival/<event>/<outcome>/<who>/<number>`. {rival} is the gang.", "", "| Event | Outcome | Who | Lines |", "|---|---|---|---|"])
+	for event in LineDefs.RIVALS:
+		for outcome in LineDefs.RIVALS[event]:
+			for side in LineDefs.RIVALS[event][outcome]:
+				o.append("| %s | %s | %s | %s |" % [event, _words(outcome), "your man" if side == "messenger" else "the owner", _said(LineDefs.RIVALS[event][outcome][side])])
+
 	o.append_array(["", "## The police", "", "`police/<event>/<who>/<number>`", "", "| Event | Who | Lines |", "|---|---|---|"])
 	for event in LineDefs.POLICE:
 		for side in LineDefs.POLICE[event]:
 			o.append("| %s | %s | %s |" % [event, "the man taken" if side == "victim" else "the police", _said(LineDefs.POLICE[event][side])])
+
+	o.append_array(["", "## A neglected racket", "", "Said by whoever minds the shop over it. `neglect/<racket>/<stage>/<number>`. {gang} is the nearest rival.", "", "| Racket | Stage | Lines |", "|---|---|---|"])
+	for id in LineDefs.NEGLECT:
+		for stage in LineDefs.NEGLECT[id]:
+			o.append("| %s | %s | %s |" % [RacketDefs.racket_name(id), stage, _said(LineDefs.NEGLECT[id][stage])])
 	return "\n".join(o) + "\n"
 
 
@@ -159,7 +170,7 @@ static func _torch() -> Array:
 ## How many lines there are, in any LineDefs table or part of one.
 static func count(at: Variant = null) -> int:
 	if at == null:
-		at = [LineDefs.GREET, LineDefs.BUSINESS, LineDefs.ACCEPT, LineDefs.OUTCOMES, LineDefs.POLICE, VoiceDefs.GROUPS, VoiceDefs.REACT, VoiceDefs.ROLE_REACT, VoiceDefs.DOING]
+		at = [LineDefs.GREET, LineDefs.BUSINESS, LineDefs.ACCEPT, LineDefs.OUTCOMES, LineDefs.RIVALS, LineDefs.POLICE, LineDefs.NEGLECT, VoiceDefs.GROUPS, VoiceDefs.REACT, VoiceDefs.ROLE_REACT, VoiceDefs.DOING]
 	if at is String:
 		return 1
 	var n := 0

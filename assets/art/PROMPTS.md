@@ -304,3 +304,12 @@ Using the attached image as the exact style reference (same 2:1 isometric camera
 ```
 Repeat with: a coal BARGE (long flat black hull, low deckhouse at the stern, heaped cargo), a covered LIGHTER (low hull, tarpaulin-covered cargo and crates), and a small coastal STEAMER (black hull, white two-deck superstructure, two buff funnels).
 
+## 29. Policeman on the beat (attach reference/walk-sheets-2026-12-19/businessman sheet for size and style)
+(#26 to #28 are the torch, running and flame prompts.) Use the prompt in #12 with this character line. Cut with `slice_walk_sheet.py` and save as `sprites/citizens/police-1-<skin>.png`, over the recoloured ones (skin = light, olive, brown, dark).
+- **police**: a 1920s American city patrolman: knee-length dark navy double-breasted wool coat with two rows of brass buttons, a silver shield on the left breast, eight-point peaked cap with a small silver badge, black trousers and boots, a short wooden nightstick held in one hand.
+
+## 30. Police precinct station, one lot (attach reference/sheet-01-reference.png)
+Save as `sprites/police/station.png`, then run `make_lights.py` on the folder. It always stands on a block's near corner and is never mirrored, so the sign can be real lettering.
+```
+A single isometric building for a 1920s American city game, same 2:1 isometric camera, light from the upper left, outline weight and palette as the attached reference: a three-storey police precinct station on a square corner lot. Rusticated limestone ground floor, dark red brick above, heavy stone cornice, a short flight of steps up to arched double doors on the left-hand street face, a blue glass lantern on an iron bracket either side of the doors, barred ground-floor windows, a carved stone sign over the doors reading "POLICE". A flagpole on the roof with no flag. A narrow stone pavement around the lot as in the reference. Nobody in the picture, no vehicles. Flat solid magenta (#FF00FF) background, no shadow outside the lot, nothing cropped.
+```
