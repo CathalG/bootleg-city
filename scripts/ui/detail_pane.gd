@@ -989,11 +989,13 @@ func _page_influence() -> void:
 
 func _page_heat() -> void:
 	var me := GameState.get_player()
-	var plan := ActionSystem.pending_heat(TurnManager.pending_orders, me)
+	var after := HeatSystem.forecast(me, TurnManager.pending_orders)
 	var now := int(round(me.heat))
 	_col.add_child(Deco.label("Heat %d" % now, 34, Deco.DARK, Deco.title()))
 	_p("How badly the police want you. It cools by %d a week if you leave it alone." % int(ActionDefs.HEAT_NATURAL_DECAY))
-	_bars([["Now", me.heat / 100.0, str(now), Deco.RED_INK], ["After plan", (me.heat + plan) / 100.0, str(int(round(me.heat + plan))), Deco.RED]])
+	_bars([["Now", me.heat / 100.0, str(now), Deco.RED_INK], ["End of week", after / 100.0, str(int(round(after))), Deco.RED]])
+	if me.heat_slow_weeks > 0:
+		_p("A paid cop is slowing things down: %d%% less heat from everything for %s." % [int(round((1.0 - me.heat_slow) * 100)), "this week" if me.heat_slow_weeks == 1 else "%d more weeks" % me.heat_slow_weeks])
 	_h2("What happens when")
 	var marks := [[ActionDefs.HEAT_LOW_THRESHOLD, "Your men start getting arrested"], [ActionDefs.HEAT_MID_THRESHOLD, "Raids on your businesses"], [ActionDefs.HEAT_HIGH_THRESHOLD, "They come for you, and it's over"]]
 	for i in marks.size():
@@ -1010,6 +1012,21 @@ func _page_heat() -> void:
 		_p("Nothing the police would mind.")
 	_h2("Cool it down")
 	_row(HudBrass.icon_tex("bribe"), "icon", "Bribe the police", "From %s's own pocket" % me.boss_name.get_slice(" ", 0), func(): follow({"kind": "boss"}))
+
+
+## This week's plan could end the game: say so before it is carried out.
+func _page_danger() -> void:
+	var me := GameState.get_player()
+	var heat := int(round(HeatSystem.forecast(me, TurnManager.pending_orders)))
+	var how := HeatSystem.danger(me, TurnManager.pending_orders)
+	_col.add_child(Deco.label("This could finish you", 34, Deco.RED_INK, Deco.title()))
+	if how == "raided":
+		_p("Heat should reach about [b]%d[/b] this week. From %d the police raid you, and you have only one place left for them to close. Lose it and the game is over." % [heat, int(ActionDefs.HEAT_MID_THRESHOLD)])
+	else:
+		_p("Heat should reach about [b]%d[/b] this week, and a job that goes wrong adds a few more. At %d they arrest %s and the game is over." % [heat, int(ActionDefs.HEAT_HIGH_THRESHOLD), me.boss_name])
+	_bars([["Now", me.heat / 100.0, str(int(round(me.heat))), Deco.RED_INK], ["After plan", heat / 100.0, str(heat), Deco.RED]])
+	_p("Take violent jobs off the plan, do them at night, or pay the police.")
+	_buttons([Deco.big("See what brings heat", func(): follow({"kind": "heat"})), Deco.big("Go ahead anyway", func(): menu_action.emit("start_anyway"), "", true)])
 
 
 func _page_cash() -> void:
@@ -1089,6 +1106,8 @@ func _page_week() -> void:
 	_buttons([Deco.big("Read the newspaper", func(): paper_wanted.emit(), "", true)])
 	var groups := {"Your outfit": [], "The police": [], "Rivals": []}
 	for r in last_week["results"]:
+		if r["text"] == "":               ## a key event not answered yet
+			continue
 		groups["The police" if r.get("police", false) else ("Your outfit" if r["gang_id"] == GameState.player_gang_id else "Rivals")].append(r)
 	for k in groups:
 		if groups[k].is_empty():

@@ -233,7 +233,7 @@ static func order_heat(order: Dictionary, gang: GangData) -> float:
 	var slot: int = order.get("slot", -1)
 	if action == "takeover" and block != null and slot >= 0:
 		action = takeover_kind(block.businesses[slot])
-	var heat := ActionCatalog.heat_for(action, mode)
+	var heat := ActionCatalog.heat_for(action, mode) * gang.heat_slow
 	if action == "patrol" and mode == "quiet":
 		return 0.0
 	if block == null:
@@ -288,6 +288,19 @@ static func guard_for(block: Block, gang_id: String) -> float:
 	if gang != null and gang.bribe_tiers.get(block.block_id, 0) >= 2:
 		g = maxf(g, ActionCatalog.DIRTY_COP_GUARD)
 	return g
+
+
+## Heat a gang's rackets will add this week, dampened as HeatSystem.add_heat does.
+static func weekly_heat(gang: GangData) -> float:
+	var total := 0.0
+	for block: Block in _grid().blocks.values():
+		for b in block.businesses:
+			if b.racket_id != "" and b.is_controlled_by(gang.gang_id):
+				var h: float = RacketDefs.get_def(b.racket_id).get("heat", 0.0) * ActionDefs.HOME_TERRITORY_HEAT_DAMPENER * gang.heat_slow
+				if gang.payroll_block_ids.has(block.block_id):
+					h *= ActionDefs.PAYROLL_BLOCK_HEAT_DAMPENER * extra_dampener(gang, block)
+				total += h
+	return total
 
 
 ## Rackets add heat every week they run, and get closer to an upgrade.

@@ -22,6 +22,7 @@ var note: WeekNote
 var _desk: ColorRect
 var _flash: ColorRect
 var _go: Deco.Hit
+var _go_word: Label
 
 
 func _init() -> void:
@@ -60,6 +61,7 @@ func _init() -> void:
 
 	var word := Deco.label("Plan next week", 36, Deco.ON_BRASS, Deco.title())
 	word.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_go_word = word
 	var g := Deco.box(Deco.BRASS, Deco.DARK, 3, 8)
 	var gh := Deco.box(Deco.BRASS_HI, Deco.DARK, 3, 8)
 	for s in [g, gh]:
@@ -104,6 +106,9 @@ func present(result: Dictionary, city_view: IsoCityView) -> void:
 	photos[1] = edition["stories"][0]["photo"].get("face")
 	sheet.put(edition, photos)
 	note.put(result)
+	var over := GameState.get_player().is_eliminated
+	_go_word.text = "It's over" if over else "Plan next week"
+	_go.tooltip_text = "How it ended (Enter)" if over else "Back to the city (Enter)"
 	visible = true
 	## The photographer's flash, and the paper lands on the desk.
 	_flash.modulate.a = 0.9

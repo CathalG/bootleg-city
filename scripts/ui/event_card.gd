@@ -9,7 +9,7 @@ class_name EventCard
 const SIGNS := {"extort": "Collecting", "intimidate": "A friendly warning", "assault": "A beating", "trash": "Smashing the place up", "torch": "Fire!",
 		"raid": "Hold-up", "kill": "A killing", "attack": "Shoot-out", "siege": "They're hitting us!", "squeeze": "Moving in on us", "scout": "Watching",
 		"fortify": "Digging in", "patrol": "On patrol", "donate": "Good works", "bribe": "An envelope", "open_business": "Under new management",
-		"open_racket": "The back room", "upgrade": "Moving up", "arrested": "Pinched!", "raided": "Police raid!", "indicted": "Indicted",
+		"open_racket": "The back room", "event": "Somebody wants a word", "upgrade": "Moving up", "arrested": "Pinched!", "raided": "Police raid!", "indicted": "Indicted",
 		"takeover": "Taking the place over", "neglect": "Word from the back room"}
 const INKS := {"extort": Color("#7a5a1e"), "intimidate": Color("#8a4b12"), "assault": Color("#8d2f1b"), "trash": Color("#3f5b66"), "torch": Color("#b4400f"),
 		"raid": Color("#6b3a5e"), "takeover": Color("#7a3a1e"), "neglect": Color("#55503f"), "kill": Color("#5a1216"), "attack": Color("#96301c"), "siege": Color("#96301c"), "squeeze": Color("#96301c"),
