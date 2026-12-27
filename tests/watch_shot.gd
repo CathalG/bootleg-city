@@ -19,6 +19,7 @@ var _failed := false
 
 
 func _ready() -> void:
+	EventSystem.muted = true
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out_dir = args[0]

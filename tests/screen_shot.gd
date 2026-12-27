@@ -11,6 +11,7 @@ var _mouse_at := Vector2.ZERO
 
 
 func _ready() -> void:
+	EventSystem.muted = true
 	if OS.get_cmdline_user_args().size() > 0:
 		out_dir = OS.get_cmdline_user_args()[0]
 	main = load("res://scenes/main/Main.tscn").instantiate()
